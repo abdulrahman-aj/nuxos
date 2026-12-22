@@ -29,9 +29,11 @@ in
 {
   fonts.packages = with pkgs; [
     noto-fonts adwaita-fonts # NixOS already adds Noto CJK
-    # Only the family we use: 41 of the package's 240 MB.
+    # Only the family we use: 41 of the package's 240 MB. From its source, because that is 6 MiB to
+    # download and the package 125.
     (runCommand "jetbrains-mono-nerd-font" { } ''
-      install -Dt $out/share/fonts ${nerd-fonts.jetbrains-mono}/share/fonts/truetype/NerdFonts/JetBrainsMono/JetBrainsMonoNerdFont-*
+      mkdir -p $out/share/fonts
+      tar -xf ${nerd-fonts.jetbrains-mono.src} -C $out/share/fonts --wildcards 'JetBrainsMonoNerdFont-*'
     '')
   ];
   # The default families, weakly bound. NixOS's own defaultFonts binds its families strongly,
