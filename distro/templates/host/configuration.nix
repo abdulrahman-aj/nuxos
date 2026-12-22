@@ -6,23 +6,38 @@ let
   userName = "nuxos";
   fullName = "NuxOS user";
   timeZone = "UTC";
-  locale = "en_US.UTF-8";
+  locale = "en_US.UTF-8"; # language of messages and menus
+  formatsLocale = "en_US.UTF-8"; # numbers, dates, currency and measurements, such as "ar_JO.UTF-8"
+  # The console and the disk-unlock prompt follow the keyboard too.
   keyboardLayout = "us"; # comma-separated, such as "us,ara"
-  keyboardOptions = ""; # such as "grp:alts_toggle"
+  keyboardVariant = ""; # one per layout, such as "dvorak" or "," for two defaults
+  keyboardOptions = ""; # such as "grp:alt_shift_toggle", which also works on the console
 in
 {
   networking.hostName = hostName;
   time.timeZone = timeZone;
   i18n.defaultLocale = locale;
-  services.xserver.xkb = { layout = keyboardLayout; options = keyboardOptions; };
+  i18n.extraLocaleSettings = {
+    LC_ADDRESS = formatsLocale;
+    LC_IDENTIFICATION = formatsLocale;
+    LC_MEASUREMENT = formatsLocale;
+    LC_MONETARY = formatsLocale;
+    LC_NAME = formatsLocale;
+    LC_NUMERIC = formatsLocale;
+    LC_PAPER = formatsLocale;
+    LC_TELEPHONE = formatsLocale;
+    LC_TIME = formatsLocale;
+  };
+  services.xserver.xkb = { layout = keyboardLayout; variant = keyboardVariant; options = keyboardOptions; };
 
   users.users.${userName} = {
     isNormalUser = true;
     description = fullName;
     extraGroups = [ "wheel" "networkmanager" ];
     # No password here, plain or hashed: this file lives in a git repository. The installer
-    # sets it in the installed system's /etc/shadow (chpasswd in the target), and with
-    # users.mutableUsers at its default (true) rebuilds keep it.
+    # sets it at install time, writing the hash to the installed system's /etc/shadow
+    # (usermod -p in the target, after nixos-install). With users.mutableUsers at its
+    # default (true), rebuilds keep it. Change it with `passwd`.
   };
 
   boot.loader.systemd-boot.enable = true;

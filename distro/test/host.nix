@@ -24,7 +24,8 @@ in
 assert lib.assertMsg (missing == [ ]) "template values not filled: ${toString missing}";
 {
   imports = [ (builtins.toFile "configuration.nix" text) ];
-  # Stands in for the installer's chpasswd, test only: the password is "nuxos-test".
+  # Stands in for the installer, which sets the hash at install time (usermod -p in the
+  # target). Test only: the password is "nuxos-test".
   users.users.${values.userName}.initialHashedPassword =
     "$6$nuxostest$ugU2cGKUbMzLI.x12Rv.zpSf9zctahQE5o75hMqGPdn.tk77PZ0DIuxZhpqrzWstqgF3d08LqK85jxzJUlQBW/";
 }
