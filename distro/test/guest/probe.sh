@@ -13,9 +13,10 @@ mkdir -p /tmp/nuxos
     done
     # An empty Python install dir, so uv has no managed Python yet. Without the
     # preference, uv then falls back to nixpkgs' python3, whose NumPy import fails.
+    # The archive is cached, so that only the first context downloads its 37 MB.
     dir=$(mktemp -d)
     cd "$dir" || exit 1
-    UV_PYTHON_INSTALL_DIR=$dir/pythons uv run --no-project --with numpy \
+    UV_PYTHON_INSTALL_DIR=$dir/pythons UV_PYTHON_CACHE_DIR=$HOME/.cache/uv-python uv run --no-project --with numpy \
         python -c 'import numpy, sys; print("uv-numpy:", sys.executable, numpy.__version__)' 2>&1 | tail -3
     echo "uv-numpy: exit=${PIPESTATUS[0]}"
     npm install -g cowsay && cowsay ok

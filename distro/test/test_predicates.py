@@ -115,7 +115,7 @@ table_cases = {
     "read failed": ((1, parse_cases(TSV), EXPECTED), False),
 }
 cases_cases = {
-    "two rows": (TSV, {"agent-claude": (0, "2.1.353 (Claude Code)"), "venv-pip-numpy": (1, "ImportError: libstdc++.so.6")}),
+    "two rows": (TSV, {"agent-claude": (0, "1", "2.1.353 (Claude Code)"), "venv-pip-numpy": (1, "3", "ImportError: libstdc++.so.6")}),
     "empty": ("", {}),
 }
 

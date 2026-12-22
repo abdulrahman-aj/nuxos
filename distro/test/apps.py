@@ -19,7 +19,7 @@ for case, name in {
 machine.execute("mkdir -p /tmp/apps && mv /tmp/apps-*.png /tmp/apps/")
 machine.copy_from_machine("/tmp/apps", "shots")
 
-user("dms ipc call spotlight open")
-time.sleep(3)
+open_launcher()
+time.sleep(1)  # its opening animation
 shot("apps-launcher")
 machine.send_key("esc")

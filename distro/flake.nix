@@ -59,6 +59,7 @@
         distro-negative = import ./test/distro.nix { negative = true; };
         desktop = import ./test/desktop.nix { };
         desktop-negative = import ./test/desktop.nix { negative = true; };
+        cases = import ./test/cases.nix;
         generations = import ./test/generations.nix;
         update = import ./test/update.nix;
       } // {

@@ -97,10 +97,10 @@ def case_table_ok(status, rows, expected):
 
 
 def parse_cases(tsv):
-    """cases.sh TSV rows (name, exit status, seconds, last line) as {name: (status, last)}."""
+    """cases.sh TSV rows (name, exit status, seconds, last line) as {name: (status, seconds, last)}."""
     rows = {}
     for line in tsv.splitlines():
         parts = line.split("\t")
         if len(parts) == 4 and parts[1].isdigit():
-            rows[parts[0]] = (int(parts[1]), parts[3])
+            rows[parts[0]] = (int(parts[1]), parts[2], parts[3])
     return rows

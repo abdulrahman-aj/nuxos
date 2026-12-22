@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# run-suites.sh [SUITE...]: build the VM suites (all four by default) and run them side by
+# run-suites.sh [SUITE...]: build the VM suites (all five by default) and run them side by
 # side, each once vm-gate.sh finds room for it. They run outside the Nix sandbox, because
 # the guest needs PyPI, npm and Flathub. Each suite's log, results.json and screenshots go
 # to out/TIME/SUITE. Fails if any suite does.
@@ -7,7 +7,7 @@ set -u
 here=$(cd "$(dirname "$0")" && pwd)
 P=$(cd "$here/../.." && pwd) # the repository, which ignores out/
 out=$P/out/$(date +%m%d-%H%M%S)
-(($#)) || set -- desktop distro distro-negative desktop-negative # longest first
+(($#)) || set -- cases distro desktop distro-negative desktop-negative # longest first
 mkdir -p "$out" "$P/out/tmp" # out/tmp holds the guests' disks; it may link to another drive
 
 installables=("${@/#/path:$P/distro#checks.x86_64-linux.}")

@@ -1,8 +1,8 @@
 # Distro suite (test/distro.nix). Boot 1 logs in as a fresh user with an empty home, so the
 # keys, first-day defaults and lock checks exercise what NuxOS ships. On the way it installs
-# tools as README.md describes and two agent CLIs, the home's only setup. Boot 2 starts a
-# session with them installed and runs every launch context. The run fails unless exactly the
-# expected checks fail (none, or the negative control's).
+# Node, uv and two agent CLIs, the home's only setup. Boot 2 starts a session with them
+# installed and runs every launch context. The run fails unless exactly the expected checks
+# fail (none, or the negative control's).
 import socket
 import subprocess
 
@@ -35,6 +35,14 @@ def poll(cmd, ok, timeout=20):
             return True, out
         time.sleep(1)
     return False, out
+
+
+def dux_volume(percent):
+    """Set the volume and wait until Dux knows and answers within a second. The first change
+    makes it load its sounds, over 2 seconds on a busy host, and `dms ipc call` repeats a call
+    that takes so long: a key pressed for that first change would count twice."""
+    user(f"wpctl set-volume @DEFAULT_AUDIO_SINK@ {percent}%; for _ in $(seq 60); do "
+         f"timeout 1 dms ipc call audio status | grep -q 'Output: {percent}%' && break; sleep 0.5; done")
 
 
 def layouts(name):
@@ -74,7 +82,6 @@ user(f"mkdir -p ~/.local/share/applications && printf '%s\\n' '[Desktop Entry]' 
 machine.wait_until_succeeds("pgrep -u dms-greeter -x niri", timeout=180)
 greeter_layouts = layouts("dms-greeter")
 graphical_login("boot1")
-no_failed_units("boot1")
 journal_portal("boot1")
 seed_check("boot1", "first", [f"owner-mode={USER}:users 644", "writable=yes", "edit-valid=yes"])
 check("boot1: skel copied ~/.bash_profile", "stat -c '%U %a' ~/.bash_profile && cat ~/.bash_profile",
@@ -101,8 +108,11 @@ check("boot1: Flathub is there the first time Flatpak runs", f"{G}/spawned 'flat
 check("boot1: Dux switches the power profile",
       "dms ipc call powerprofile set power-saver; sleep 1; dms ipc call powerprofile status; powerprofilesctl get; "
       "dms ipc call powerprofile set balanced", ok=lambda s, o: o.split().count("power-saver") == 2)
-home_setup()
+# Only what this suite uses: the cases suite follows the README, whose compiler is a large download.
+check("setup: Node from nix profile", "nix profile add nixpkgs#nodejs 2>&1 && node --version")
 check("boot1: npm install -g puts a command on PATH", "npm install -g cowsay 2>&1 && cowsay ok")
+# Late, so that units which fail some time after login count.
+no_failed_units("boot1")
 
 # --- Real key presses through QMP. Super is Niri's Mod on a TTY session.
 count = "niri msg -j windows | jq '[.[]|select(.app_id==\"Alacritty\")]|length'"
@@ -113,21 +123,20 @@ record("keys: Mod+T opens a terminal window", "pass" if ok else "fail", f"Alacri
 shot("keys-mod-t")
 user("niri msg -j windows | jq '.[]|select(.app_id==\"Alacritty\").id' | xargs -rn1 niri msg action close-window --id")
 
-layers = "niri msg -j layers | jq -c '[.[]|{namespace, keyboard_interactivity}]|sort'"
-before = user(layers)[1].strip()
-qmp_keys("meta_l", "spc")
-ok, after = poll(layers, lambda o: launcher_opened(before, o), timeout=10)
-record("keys: Mod+Space opens the Dux launcher", "pass" if ok else "fail", f"layers before {before}\nafter {after.strip()}")
+open_launcher(timeout=300)  # the slow first time, so that the key's own limit can be short
+user("dms ipc call spotlight close")
+poll("niri msg -j layers", lambda o: "dms:spotlight" not in o)
+ok, detail = open_launcher(lambda: qmp_keys("meta_l", "spc"), timeout=15)
+record("keys: Mod+Space opens the Dux launcher", "pass" if ok else "fail", detail)
 shot("keys-mod-space")
 machine.send_key("esc")
 time.sleep(2)
 
-user("wpctl set-volume @DEFAULT_AUDIO_SINK@ 0.40")
-time.sleep(1)
+for percent in (30, 40):  # two values, because one could be the volume it has
+    dux_volume(percent)
 before = user("wpctl get-volume @DEFAULT_AUDIO_SINK@")[1]
 qmp_keys("volumeup")
-time.sleep(3)
-after = user("wpctl get-volume @DEFAULT_AUDIO_SINK@")[1]
+_, after = poll("wpctl get-volume @DEFAULT_AUDIO_SINK@", lambda o: o != before, timeout=10)
 step = volume_step(before, after)
 record("keys: the volume key steps the volume by 3%", "pass" if step == 0.03 else "fail",
        f"{before.strip()} -> {after.strip()} (step {step})")
@@ -141,9 +150,10 @@ def locked():
 def suspend_and_resume():
     """Suspend through logind, as closing the lid does. pm_test stops the kernel after it has
     frozen every process, and thaws them 5 seconds later: the virtio-fs store refuses the next
-    step, suspending devices."""
+    step, suspending devices. The kernel first writes the disk out, for over a minute when the
+    host's is busy."""
     machine.succeed("echo freezer >/sys/power/pm_test; systemctl suspend")
-    machine.wait_until_succeeds("journalctl -b -k -o cat | grep -x 'PM: suspend exit'", timeout=60)
+    machine.wait_until_succeeds("journalctl -b -k -o cat | grep -x 'PM: suspend exit'", timeout=300)
 
 
 def lock_checks():
@@ -166,18 +176,21 @@ def lock_checks():
     if after:
         machine.send_chars(PASSWORD, delay=dt.timedelta(milliseconds=100))
         machine.send_key("ret")
-        time.sleep(5)
-        state = locked()
+        _, out = poll("dms ipc call lock isLocked", lambda o: o.strip() == "false", timeout=15)
+        state = lock_answer(0, out)
         record("lock: the password unlocks the session", "pass" if state is False else "fail", f"locked={state}")
 
     # The change goes through Dux, as from its Settings window, and must outlive the shell.
-    _, out = user("dms ipc call settings set acLockTimeout 20 >/dev/null; sleep 1; systemctl --user restart dms.service; sleep 15; "
-                  f"{get}; cat ~/.config/dms/config.d/*.json")
+    user("dms ipc call settings set acLockTimeout 20 >/dev/null; sleep 1; systemctl --user restart dms.service")
+    dux_answers()
+    _, out = user(f"{get}; cat ~/.config/dms/config.d/*.json")
     states = [locked()]
     time.sleep(30)
     states.append(locked())
     record("lock: a timeout changed in Dux survives a restart and locks the idle session",
            "pass" if out.split()[1:2] == ["20"] and states == [False, True] else "fail", f"locked={states} {out}")
+    # Or boot 2 would lock before its probes, and a locked Niri ignores what it is asked to start.
+    user("dms ipc call settings set acLockTimeout 600; sleep 1")
 
 
 def ssh(cmd, key, port, timeout=900):
@@ -188,6 +201,7 @@ def ssh(cmd, key, port, timeout=900):
 
 
 def setup_for_boot2():
+    check("setup: uv from nix profile", "nix profile add nixpkgs#uv 2>&1 && uv --version")
     agents_setup()
     check("setup: the home has no PATH setup of its own", "ls -A ~ ~/.config",
           ok=lambda s, o: s == 0 and ".bashrc" not in o and "environment.d" not in o and ".profile" not in o)
@@ -207,13 +221,8 @@ def launch_contexts():
     user(f"niri msg action spawn -- bash -c '{G}/probe.sh bash-c'")
     judge_probe("bash -c", probe_file("bash-c"))
 
-    user("dms ipc call spotlight open")
-    time.sleep(3)
-    machine.send_chars("NuxOS Probe")
-    time.sleep(3)
-    shot("launcher-query")
-    machine.send_key("ret")
-    judge_probe("launcher", probe_file("launcher"))
+    started = launch("NuxOS Probe", "/tmp/nuxos/probe-launcher.txt")
+    judge_probe("launcher", probe_file("launcher") if started else "the launcher didn't start the probe")
 
     # SSH from the host: sshd runs the command in a non-login, non-interactive bash.
     key = OUT / "ssh-id"

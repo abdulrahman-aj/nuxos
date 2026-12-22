@@ -47,9 +47,10 @@ def check(name, cmd, ok=lambda status, out: status == 0, timeout=900):
 
 def probe_file(ctx, timeout=900):
     try:
+        machine.wait_until_succeeds(f"test -e /tmp/nuxos/probe-{ctx}.txt", timeout=60)  # its first act
         machine.wait_until_succeeds(f"test -e /tmp/nuxos/probe-{ctx}.done", timeout=timeout)
     except Exception as e:
-        return f"probe {ctx} never finished: {e}"
+        return f"probe {ctx} never started or never finished: {e}"
     return machine.succeed(f"cat /tmp/nuxos/probe-{ctx}.txt")
 
 
@@ -90,10 +91,23 @@ def click(x, y, w=1920, h=1080):
         time.sleep(0.1)
 
 
+def dux_answers():
+    """Wait until Dux has loaded: it loses what it is asked before, 60 seconds on a busy host."""
+    for _ in range(180):
+        if lock_answer(*user("dms ipc call lock isLocked")) is not None:
+            return
+        time.sleep(1)
+    raise Exception("Dux never answered")
+
+
 def graphical_login(tag):
     machine.wait_until_succeeds("pgrep -u dms-greeter -f quickshell", timeout=180)
-    time.sleep(15)
-    shot(f"{tag}-greeter")
+    # The greeter is black until it has loaded, then drawn at once. Look again a second later.
+    drawn = 0
+    end = time.time() + 90
+    while drawn < 2 and time.time() < end:
+        time.sleep(1)
+        drawn = drawn + 1 if luminance(shot(f"{tag}-greeter")) > 1 else 0
     # Same sequence as arch-niri-dux's pinned upstream greeter: focus, pick the user, type.
     click(960, 540)
     time.sleep(1)
@@ -107,14 +121,16 @@ def graphical_login(tag):
     try:
         machine.wait_until_succeeds(f"pgrep -u {USER} -x niri", timeout=90)
         machine.wait_until_succeeds(f"ls /run/user/$(id -u {USER})/niri.wayland-1.*.sock", timeout=60)
-        # Dux loses what it is asked before it has loaded, which took 60 seconds on a busy host.
-        for _ in range(180):
-            if lock_answer(*user("dms ipc call lock isLocked")) is not None:
-                break
-            time.sleep(1)
-        else:
-            raise Exception("Dux never answered")
-        time.sleep(20)
+        # Asked while it still unpacks its interface, Dux can fail to start: both `dms` processes
+        # clean up the same directory.
+        machine.wait_until_succeeds(f"systemctl --user -M {USER}@ is-active dms.service", timeout=300)
+        dux_answers()
+        # The session has settled once its units have started, except the distro suite's probe,
+        # which downloads, and default.target, which waits for it. On the first login, Dux's Welcome
+        # window comes last and takes the focus.
+        welcome = "&& niri msg -j windows | jq -e 'any(.title == \"Welcome\")'" if tag == "boot1" else ""
+        user("for _ in $(seq 60); do [ -z \"$(systemctl --user list-jobs --no-legend | grep -Ev 'nuxos-probe|default.target')\" ] "
+             f"{welcome} && break; sleep 0.5; done")
         record(f"{tag}: greeter login", "pass")
         # Long cases run unattended; the launcher context needs an unlocked screen.
         user("dms ipc call inhibit enable")
@@ -123,6 +139,33 @@ def graphical_login(tag):
         shot(f"{tag}-login-failed")
         raise  # nothing after this is meaningful without a session
     shot(f"{tag}-desktop")
+
+
+def open_launcher(press=lambda: user("dms ipc call spotlight open"), timeout=90):
+    """Open Dux's launcher with PRESS, wait until it is on screen, and return whether it is and
+    the layers before and after. The first open after login checks about 29,000 icon paths. That
+    took 1 to 26 seconds here, because the guest's Nix store is shared from the host, and keys
+    typed before the launcher appears go to the focused window."""
+    layers = "niri msg -j layers | jq -c '[.[]|{namespace, keyboard_interactivity}]|sort'"
+    before = after = user(layers)[1].strip()
+    press()
+    end = time.time() + timeout
+    while not (opened := launcher_opened(before, after)) and time.time() < end:
+        time.sleep(0.5)
+        after = user(layers)[1].strip()
+    return opened, f"layers before {before}\nafter {after}"
+
+
+def launch(app, started):
+    """Start APP from the Dux launcher by typing its name, as people do. Returns whether STARTED,
+    the first file APP writes, appeared within a minute, so that nobody waits for an app that
+    never started as long as for its downloads."""
+    open_launcher()
+    machine.send_chars(app)
+    time.sleep(3)
+    shot("launcher-query")
+    machine.send_key("ret")
+    return machine.execute(f"timeout 60 sh -c 'until test -e {started}; do sleep 0.5; done'")[0] == 0
 
 
 def keyring(tag):
@@ -137,12 +180,16 @@ def keyring(tag):
 
 
 def dux_settings(tag):
-    _, out = user("for k in niriLayoutGapsOverride popupTransparency clockDateFormat; do "
-                  "printf '%s=' $k; dms ipc call settings get $k; done; "
-                  "grep -h gaps ~/.config/niri/dms/layout.kdl; "
-                  "jq -c '{niriLayoutGapsOverride, popupTransparency, clockDateFormat}' ~/.config/dms/settings.json")
-    persisted = all(s in out for s in ("niriLayoutGapsOverride=12", "popupTransparency=0.8",
-                                        'clockDateFormat="yyyy-MM-dd"', "gaps 12"))
+    for _ in range(10):  # Dux writes its files a moment after a change
+        _, out = user("for k in niriLayoutGapsOverride popupTransparency clockDateFormat; do "
+                      "printf '%s=' $k; dms ipc call settings get $k; done; "
+                      "grep -h gaps ~/.config/niri/dms/layout.kdl; "
+                      "jq -c '{niriLayoutGapsOverride, popupTransparency, clockDateFormat}' ~/.config/dms/settings.json")
+        persisted = all(s in out for s in ("niriLayoutGapsOverride=12", "popupTransparency=0.8",
+                                            'clockDateFormat="yyyy-MM-dd"', "gaps 12"))
+        if persisted:
+            break
+        time.sleep(1)
     record(f"{tag}: three Dux settings persist", "pass" if persisted else "fail", out)
 
 
@@ -165,7 +212,9 @@ def dms_restart(tag):
     """Restart the Dux shell on its own and show a new process serves the same settings."""
     pid = lambda: user("systemctl --user show -p MainPID --value dms.service")[1].strip()
     before = pid()
-    status, out = user("systemctl --user restart dms.service && sleep 15 && systemctl --user is-active dms.service")
+    user("systemctl --user restart dms.service")
+    dux_answers()
+    status, out = user("systemctl --user is-active dms.service")
     after = pid()
     ok = status == 0 and after not in ("", "0", before)
     record(f"{tag}: dms restart gives a new PID", "pass" if ok else "fail", f"before={before} after={after} {out.strip()}")

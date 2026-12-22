@@ -1,5 +1,5 @@
-# What README.md tells people to run, as a step of the desktop and distro suites, then an agent
-# from npm and one from its own installer. Nothing here sets PATH; that is the distro's job.
+# What README.md tells people to run, for the cases suite, and an agent from npm and one from its
+# own installer, for the distro suite too. Nothing here sets PATH; that is the distro's job.
 
 
 def home_setup():

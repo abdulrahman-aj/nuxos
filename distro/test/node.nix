@@ -12,8 +12,9 @@
     qemu.package = lib.mkForce pkgs.qemu_kvm;
   };
   # nixosSystem, which the template uses, sets this: `nixpkgs#...` is then the system's own
-  # nixpkgs, already on the machine.
-  nixpkgs.flake.source = toString pkgs.path;
+  # nixpkgs, already on the machine. As there, the system refers to it. If it didn't, Nix wouldn't
+  # know the path and would first copy all of nixpkgs, for 1 to 6 minutes.
+  nixpkgs.flake.source = let source = toString pkgs.path; in builtins.appendContext source { ${source}.path = true; };
   environment.etc."nuxos-test/guest".source = ./guest;
   environment.systemPackages = with pkgs; [ grim jq file ]; # harness tools
 }
