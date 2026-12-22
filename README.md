@@ -33,22 +33,6 @@ go in `/etc/nixos/personal.nix`, which starts empty and which updates never touc
 Developers can start with `nix profile add nixpkgs#nodejs nixpkgs#gcc nixpkgs#gnumake`.
 `npm install -g` and the installers of coding agents then work as on other distros.
 
-## Typing Japanese
-
-Add this to `/etc/nixos/personal.nix`, between the braces, and rebuild:
-
-```nix
-i18n.inputMethod = {
-  enable = true;
-  type = "fcitx5";
-  fcitx5.addons = [ pkgs.fcitx5-mozc ];
-  fcitx5.waylandFrontend = true;
-};
-```
-
-Log out and back in. Then open Fcitx 5 Configuration, search for Mozc and add it to the current input
-methods. Ctrl+Space switches between Japanese and your keyboard.
-
 ## Updating
 
 `nuxos update` updates the system and your Flatpak apps, from any directory. It asks for your
