@@ -3,6 +3,7 @@
 # CLIs and Node from a mise manifest, the home's only setup. Boot 2 starts a session with them
 # installed and runs every launch context. The run fails unless exactly the expected checks
 # fail (none, or the negative control's).
+import socket
 import subprocess
 
 # What the negative control (distro.nix) breaks; each check must catch it.
@@ -183,8 +184,8 @@ def lock_checks():
            "pass" if out.split()[1:2] == ["20"] and states == [False, True] else "fail", f"locked={states} {out}")
 
 
-def ssh(cmd, key, timeout=900):
-    r = subprocess.run(["ssh", "-i", str(key), "-p", "22331", "-o", "BatchMode=yes", "-o", "ConnectTimeout=30",
+def ssh(cmd, key, port, timeout=900):
+    r = subprocess.run(["ssh", "-i", str(key), "-p", str(port), "-o", "BatchMode=yes", "-o", "ConnectTimeout=30",
                         "-o", "StrictHostKeyChecking=no", "-o", "UserKnownHostsFile=/dev/null", "-o", "LogLevel=ERROR",
                         f"{USER}@127.0.0.1", cmd], capture_output=True, text=True, timeout=timeout)
     return r.returncode, r.stdout + r.stderr
@@ -227,7 +228,11 @@ def launch_contexts():
                     f"echo {shlex.quote(pub)} >/home/{USER}/.ssh/authorized_keys && "
                     f"chown {USER}:users /home/{USER}/.ssh/authorized_keys && chmod 600 /home/{USER}/.ssh/authorized_keys")
     machine.wait_for_open_port(22)
-    status, out = ssh(f"{G}/probe.sh ssh; cat /tmp/nuxos/probe-ssh.txt", key)
+    with socket.socket() as s:  # a free port, because suites run side by side
+        s.bind(("127.0.0.1", 0))
+        port = s.getsockname()[1]
+    machine.send_monitor_command(f"hostfwd_add tcp:127.0.0.1:{port}-:22")
+    status, out = ssh(f"{G}/probe.sh ssh; cat /tmp/nuxos/probe-ssh.txt", key, port)
     key.unlink()  # a throwaway key; the VM is gone after the run anyway
     judge_probe("ssh", out, status)
 

@@ -61,8 +61,6 @@
         serviceConfig = { Type = "oneshot"; StandardOutput = "truncate:/run/lock-at-sleep"; };
         script = "/run/wrappers/bin/su - tester -c '. /etc/nuxos-test/guest/session-env; dms ipc call lock isLocked'";
       };
-      # The driver runs ssh on the host against this port; it must be free on the host.
-      virtualisation.forwardPorts = [ { from = "host"; host.address = "127.0.0.1"; host.port = 22331; guest.port = 22; } ];
     };
   extraPythonPackages = p: [ p.pillow ];
   # QMPSession.send is annotated dict[str, str]; input-send-event needs nested lists.

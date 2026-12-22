@@ -91,6 +91,11 @@ machine.wait_for_unit("multi-user.target")
 graphical_login("boot2")
 no_failed_units("boot2")
 keyring("boot2")
+# Each call is a new client. Without the patch in desktop.nix about 1 in 20 kills the daemon, and the next one is locked.
+check("boot2: keyring stays unlocked through 400 new clients",
+      "for _ in $(seq 400); do busctl --user get-property org.freedesktop.secrets "
+      "/org/freedesktop/secrets/collection/login org.freedesktop.Secret.Collection Locked 2>&1; done | sort | uniq -c",
+      ok=lambda s, o: o.split() == ["400", "b", "false"])
 dux_settings("boot2")
 niri_precedence("boot2")
 # Installers ran in boot 1; in this new session, do the bare names resolve?

@@ -22,6 +22,16 @@ in
 {
   programs.niri = { enable = true; useNautilus = false; };
   programs.dux-shell.enable = true;
+  # Niri's module turns GNOME Keyring on. Its daemon aborts now and then when a new client's first
+  # call opens a session or reads a property, as Codex's does. D-Bus then starts another one, but
+  # only the login passed on the password, so the user has to type it for the next app that needs
+  # the keyring. This is upstream's merge request 112, unmerged in 51.1; drop it once a release has it.
+  # https://gitlab.gnome.org/GNOME/gnome-keyring/-/merge_requests/112
+  nixpkgs.overlays = [ (_: prev: {
+    gnome-keyring = prev.gnome-keyring.overrideAttrs (old: {
+      patches = (old.patches or [ ]) ++ [ ./gnome-keyring-register-client.patch ];
+    });
+  }) ];
   services.displayManager.dux-greeter = { enable = true; compositor.name = "niri"; };
   programs.dux-files = { enable = true; systemd.enable = true; portal.enable = true; };
   programs.dux-calendar = { enable = lib.mkDefault true; systemd.enable = true; };
