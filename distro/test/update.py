@@ -18,7 +18,7 @@ def publish(system):
         path = SYSTEMS[system]
         system = f'builtins.appendContext "{path}" {{ "{path}".path = true; }}'
     write("/srv/work/flake.nix", f"{{ outputs = _: {{ system = {system}; }}; }}")
-    machine.succeed("cd /srv/work && git add -A && git commit -qm release --allow-empty && git push -q ../nuxos.git main")
+    machine.succeed("cd /srv/work && git add -A && git commit -qm release --allow-empty && git push -q ../nuxos.git main:release")
 
 
 def build(script):
@@ -59,7 +59,7 @@ machine.succeed("git config --system user.name t; git config --system user.email
                 "git init -q /srv/work; git init -q --bare /srv/nuxos.git; git -C /srv/work remote add origin ../nuxos.git")
 publish("base")
 write(f"{HOST}/flake.nix", """{
-  inputs.nuxos.url = "git://localhost/nuxos.git";
+  inputs.nuxos.url = "git://localhost/nuxos.git?ref=release";
   outputs = { nuxos, ... }: { nixosConfigurations.nuxos.config.system.build.toplevel = nuxos.system; };
 }""")
 machine.wait_for_open_port(9418)

@@ -181,14 +181,15 @@ def lock_checks():
         record("lock: the password unlocks the session", "pass" if state is False else "fail", f"locked={state}")
 
     # The change goes through Dux, as from its Settings window, and must outlive the shell.
-    user("dms ipc call settings set acLockTimeout 20 >/dev/null; sleep 1; systemctl --user restart dms.service")
+    # The timeout leaves a slow host time to look before it passes: Dux can take 20 seconds to start.
+    user("dms ipc call settings set acLockTimeout 40 >/dev/null; sleep 1; systemctl --user restart dms.service")
     dux_answers()
     _, out = user(f"{get}; cat ~/.config/dms/config.d/*.json")
     states = [locked()]
-    time.sleep(30)
+    time.sleep(50)
     states.append(locked())
     record("lock: a timeout changed in Dux survives a restart and locks the idle session",
-           "pass" if out.split()[1:2] == ["20"] and states == [False, True] else "fail", f"locked={states} {out}")
+           "pass" if out.split()[1:2] == ["40"] and states == [False, True] else "fail", f"locked={states} {out}")
     # Or boot 2 would lock before its probes, and a locked Niri ignores what it is asked to start.
     user("dms ipc call settings set acLockTimeout 600; sleep 1")
 

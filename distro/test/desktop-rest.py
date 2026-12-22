@@ -1,6 +1,8 @@
-# Finish the choice and see the file reach the caller. Blind input: dismiss Dux's
-# first-run Welcome over the chooser, focus the file list, type the name, press Enter.
-click(679, 894)
+# Finish the choice and see the file reach the caller. Close Dux's first-run
+# window (Welcome or What's New), which covers the chooser. The rest is blind input: focus the
+# file list, type the name, press Enter.
+user("niri msg -j windows | jq '.[] | select(.app_id // \"\" | test(\"TextEditor|duxlabs.files\") | not).id' | "
+     "xargs -rn1 niri msg action close-window --id")
 time.sleep(2)
 click(900, 700)
 machine.send_chars("nuxos-pick")

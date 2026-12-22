@@ -10,6 +10,9 @@
     virtualisation = { useBootLoader = true; useEFIBoot = true; diskSize = 6144; memorySize = 2048; };
     # A fixed date, so that 8 days later is never a new month, when a monthly job would pass too.
     virtualisation.qemu.options = [ "-rtc base=2027-01-05T12:00:00" ];
+    # The guest starts on the host's date until this driver loads. Loaded late, on a slow host,
+    # it moves the clock after the weekly timer has started, and the cleaning runs at once.
+    boot.initrd.kernelModules = [ "rtc_cmos" ];
     boot.loader.systemd-boot.enable = true;
     boot.loader.timeout = 0;
     users.users.tester = { isNormalUser = true; uid = 1000; };

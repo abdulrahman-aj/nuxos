@@ -1,0 +1,65 @@
+# Pull requests run the quick checks and the shortest suite that logs in to a working desktop.
+# The weekly update (weekly.yml) runs every suite, on the lock file it's about to publish.
+# Started by hand, this runs the chosen suites on any branch or tag.
+name: Checks
+on:
+  pull_request:
+    paths-ignore: ["**.md"]
+  workflow_dispatch:
+    inputs:
+      suites: &suites
+        type: string
+        default: '["cases", "desktop", "distro", "distro-negative", "desktop-negative"]'
+  workflow_call:
+    inputs:
+      lock: { type: string, required: true }
+      suites: *suites
+permissions:
+  contents: read
+concurrency:
+  group: checks-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+env:
+  LOCK: ${{ inputs.lock }}
+jobs:
+  quick:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - uses: cachix/install-nix-action@f0447bf06aa65bf41cbcb8dc59be1676534b620c # v32.1.1
+      - run: .github/prepare-runner.sh
+      - run: .github/test-publish.sh
+      - run: .github/quick-checks.sh
+  suite:
+    runs-on: ubuntu-latest
+    timeout-minutes: 105
+    strategy:
+      fail-fast: false # a verdict for every suite
+      matrix:
+        suite: ${{ fromJSON(inputs.suites || '["desktop-negative"]') }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - uses: cachix/install-nix-action@f0447bf06aa65bf41cbcb8dc59be1676534b620c # v32.1.1
+      - run: .github/prepare-runner.sh
+      # The suites download from PyPI, npm, Flathub and others, so a failed one gets a second
+      # try. It must still pass whole in one of them. The limit is on the step, for both tries,
+      # so that the evidence of a stuck suite is still uploaded. Most of cases is downloads, 13
+      # minutes on a fast connection, and Flathub has given these runners under 1 MB/s.
+      - timeout-minutes: ${{ matrix.suite == 'cases' && 90 || 45 }}
+        run: |
+          # Nix in the guest opens every file of nixpkgs in the host's store, over 65536 of them.
+          sudo prlimit --pid $$ --nofile=1000000
+          distro/bench/run-suites.sh "$SUITE" || { sleep 120; distro/bench/run-suites.sh "$SUITE"; }
+        env:
+          SUITE: ${{ matrix.suite }}
+          KEEP_MEM_GIB: 0
+          KEEP_DISK_GIB: 0
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: ${{ matrix.suite }}
+          path: out/*/${{ matrix.suite }}
+          retention-days: 14

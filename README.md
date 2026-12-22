@@ -39,6 +39,10 @@ Developers can start with `nix profile add nixpkgs#nodejs nixpkgs#gcc nixpkgs#gn
 password once. If the new version can't be downloaded or built, your system stays as it was. If a
 new version misbehaves, restart and pick the previous one in the boot menu.
 
+Updates come from the branch `release`. Every Monday GitHub takes `main` with the newest packages
+from nixos-unstable, and moves `release` to it only if every check passes
+(`.github/workflows/weekly.yml`). If one fails, nothing changes, and Wednesday tries again.
+
 ## Your own dotfiles
 
 NuxOS copies these starter files into your home at login if they don't exist. Delete the ones

@@ -3,7 +3,8 @@
 # and writes up to DISK_GIB under DIR, once this host has room for it. Every VM job on a
 # shared host should start through this gate. `vm-gate.sh` alone prints the memory to spare.
 set -u
-keep_mem=3 keep_disk=10 # GiB left for whoever works on the host
+# GiB left for whoever works on the host; a CI runner, which nobody shares, sets both to 0.
+keep_mem=${KEEP_MEM_GIB:-3} keep_disk=${KEEP_DISK_GIB:-10}
 
 # A guest takes its memory as it touches it, so count what each running QEMU, whoever
 # started it, may still take, swapped pages included. The suites' guests peaked at 276 MiB
