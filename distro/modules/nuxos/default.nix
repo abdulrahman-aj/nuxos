@@ -4,6 +4,6 @@
 {
   imports = [
     ./desktop.nix ./fonts.nix ./apps.nix ./hardware.nix ./nvidia.nix ./friction.nix ./generations.nix
-    ./update.nix
+    ./update.nix ./swap.nix
   ];
 }

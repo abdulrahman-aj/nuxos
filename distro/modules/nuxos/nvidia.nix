@@ -32,11 +32,12 @@ in
     boot.kernelModules = [ "nvidia_drm" ];
 
     # The 580 driver holds programs that use the GPU while it saves video memory, so systemd
-    # can't freeze them before suspend. NVIDIA's own package has this setting, nixpkgs' doesn't
+    # can't freeze them before sleep. NVIDIA's own package has this setting, nixpkgs' doesn't
     # (NixOS/nixpkgs#371058).
-    systemd.services.systemd-suspend = lib.mkIf (!cfg.powerManagement.kernelSuspendNotifier) {
-      environment.SYSTEMD_SLEEP_FREEZE_USER_SESSIONS = "false";
-    };
+    systemd.services = lib.mkIf (!cfg.powerManagement.kernelSuspendNotifier)
+      (lib.genAttrs [ "systemd-suspend" "systemd-hibernate" ] (_: {
+        environment.SYSTEMD_SLEEP_FREEZE_USER_SESSIONS = "false";
+      }));
 
     # Niri's documented fix for a driver that keeps freed video memory, up to 1 GB of it. The
     # driver applies the same to Hyprland by itself, but not to Niri as of 620.85.02.

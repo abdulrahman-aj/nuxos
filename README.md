@@ -43,6 +43,15 @@ Updates come from the branch `release`. Every Monday GitHub takes `main` with th
 from nixos-unstable, and moves `release` to it only if every check passes
 (`.github/workflows/weekly.yml`). If one fails, nothing changes, and Wednesday tries again.
 
+## Hibernation
+
+**Hibernate** in the power menu saves the session to disk and turns the machine off. Try it once
+before you rely on it: some hardware doesn't come back. While it's hibernated, don't change its
+disks from another system.
+
+It needs the swap file that the installer sets up, the `swapDevices` line in
+`/etc/nixos/configuration.nix`. If the disk was too small for one, the menu doesn't offer it.
+
 ## Your own dotfiles
 
 NuxOS copies these starter files into your home at login if they don't exist. Delete the ones
