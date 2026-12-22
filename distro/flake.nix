@@ -41,6 +41,11 @@
         description = "A NuxOS machine: what the installer generates";
       };
 
+      # The warm VM for trying one change (bench/dev-vm.sh), and the system it switches to.
+      packages.x86_64-linux =
+        let vm = nixpkgs.lib.nixos.runTest { imports = [ ./test/dev-vm.nix ]; hostPkgs = pkgs; };
+        in { dev-vm = vm.driver; dev-vm-system = vm.nodes.machine.system.build.toplevel; };
+
       # runTest rather than pkgs.testers.runNixOSTest, which makes nixpkgs.config read-only and
       # so rejects the template's allowUnfree.
       checks.x86_64-linux = builtins.mapAttrs (_: test: nixpkgs.lib.nixos.runTest { imports = [ test ]; hostPkgs = pkgs; }) {

@@ -35,8 +35,15 @@ until flock 9 && room && sleep 3 && room; do
     sleep 5
 done
 echo "vm-gate: starting at $(date +%T), $(spare_mem) GiB of memory and $(spare_disk "$dir") GiB of disk to spare"
+# Priorities only count between groups with the same parent, so VMs run in the user manager,
+# where batch jobs have a group of low weight. Without a user manager, as on a CI runner, run
+# CMD directly. Only systemd-run may see the real XDG_RUNTIME_DIR: the suites use another one.
+in_slice=(env "XDG_RUNTIME_DIR=/run/user/$UID" systemd-run --user --scope --quiet --collect
+    --slice=nuxos.slice --expand-environment=no
+    env -u XDG_RUNTIME_DIR ${XDG_RUNTIME_DIR+"XDG_RUNTIME_DIR=$XDG_RUNTIME_DIR"})
+"${in_slice[@]}" true 2>/dev/null || in_slice=()
 set -m # its own process group, to find its QEMU and to stop all of it
-"$@" 9>&- &
+"${in_slice[@]}" "$@" 9>&- &
 job=$!
 trap 'kill -- -$job' TERM INT
 for _ in {1..60}; do
