@@ -21,7 +21,9 @@ let
 in
 {
   programs.niri = { enable = true; useNautilus = false; };
-  programs.dux-shell.enable = true;
+  # A new Dux starts at the next login. Restarting it during a switch would kill the terminal its
+  # updater opened, and `nuxos update` in it, halfway.
+  programs.dux-shell = { enable = true; systemd.restartIfChanged = false; };
   # Niri's module turns GNOME Keyring on. Its daemon aborts now and then when a new client's first
   # call opens a session or reads a property, as Codex's does. D-Bus then starts another one, but
   # only the login passed on the password, so the user has to type it for the next app that needs

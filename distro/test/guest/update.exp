@@ -1,0 +1,10 @@
+# expect -f update.exp PASSWORD: run `nuxos update` in a terminal, answer every password
+# question, and end with its exit status.
+set timeout 300
+spawn nuxos update
+expect {
+    "password for" { send "[lindex $argv 0]\r"; exp_continue }
+    timeout { exit 124 }
+    eof
+}
+exit [lindex [wait] 3]

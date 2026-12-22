@@ -44,6 +44,7 @@
         desktop = import ./test/desktop.nix { };
         desktop-negative = import ./test/desktop.nix { negative = true; };
         generations = import ./test/generations.nix;
+        update = import ./test/update.nix;
       } // {
         # The template's flake, unchanged apart from its nuxos input, builds a system and
         # accepts a package with a proprietary license.
