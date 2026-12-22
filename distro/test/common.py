@@ -24,6 +24,22 @@ def record(check, status, detail=""):
     (OUT / "results.json").write_text(json.dumps(results, indent=1))
 
 
+def until(test, timeout, every=0.5):
+    """Call TEST until it returns something true, for at most TIMEOUT seconds. Returns TEST's
+    last answer. Wait this way for whatever the next step needs to be there."""
+    end = time.monotonic() + timeout
+    while not (answer := test()) and time.monotonic() < end:
+        time.sleep(every)
+    return answer
+
+
+def settle(seconds, why):
+    """Wait a fixed time, only for something that gives no sign of being done. WHY names it. On a
+    busy host any fixed time is too short some day, so look for a sign first."""
+    print(f"settle {seconds} s: {why}")
+    time.sleep(seconds)
+
+
 def user(cmd, timeout=900):
     """Run CMD as the user in a login bash with the session environment."""
     full = f". /etc/nuxos-test/guest/session-env; {cmd}"
@@ -88,34 +104,28 @@ def click(x, y, w=1920, h=1080):
         {"type": "abs", "data": {"axis": "y", "value": round(y / h * 32767)}}]})
     for down in (True, False):
         send("input-send-event", {"events": [{"type": "btn", "data": {"down": down, "button": "left"}}]})
-        time.sleep(0.1)
+        settle(0.1, "a real button stays down for a moment")
 
 
 def dux_answers():
     """Wait until Dux has loaded: it loses what it is asked before, 60 seconds on a busy host."""
-    for _ in range(180):
-        if lock_answer(*user("dms ipc call lock isLocked")) is not None:
-            return
-        time.sleep(1)
-    raise Exception("Dux never answered")
+    if not until(lambda: lock_answer(*user("dms ipc call lock isLocked")) is not None, 180, every=1):
+        raise Exception("Dux never answered")
 
 
 def graphical_login(tag):
     machine.wait_until_succeeds("pgrep -u dms-greeter -f quickshell", timeout=180)
     # The greeter is black until it has loaded, then drawn at once. Look again a second later.
-    drawn = 0
-    end = time.time() + 90
-    while drawn < 2 and time.time() < end:
-        time.sleep(1)
-        drawn = drawn + 1 if luminance(shot(f"{tag}-greeter")) > 1 else 0
+    drawn = lambda: luminance(shot(f"{tag}-greeter")) > 1
+    until(lambda: drawn() and (settle(1, "a second look at the greeter") or drawn()), 90, every=1)
     # Same sequence as arch-niri-dux's pinned upstream greeter: focus, pick the user, type.
     click(960, 540)
-    time.sleep(1)
+    settle(1, "the greeter opens its user picker")
     shot(f"{tag}-greeter-open")
     click(923, 495)  # the user's row in the opened picker (below it is "Not listed?")
-    time.sleep(3)  # keys sent before the password field appears are dropped
+    settle(3, "the greeter drops keys until its password field appears")
     machine.send_chars(PASSWORD, delay=dt.timedelta(milliseconds=100))
-    time.sleep(1)
+    settle(1, "the greeter takes the last key")
     shot(f"{tag}-greeter-typed")
     machine.send_key("ret")
     try:
@@ -149,11 +159,12 @@ def open_launcher(press=lambda: user("dms ipc call spotlight open"), timeout=90)
     layers = "niri msg -j layers | jq -c '[.[]|{namespace, keyboard_interactivity}]|sort'"
     before = after = user(layers)[1].strip()
     press()
-    end = time.time() + timeout
-    while not (opened := launcher_opened(before, after)) and time.time() < end:
-        time.sleep(0.5)
+
+    def opened():
+        nonlocal after
         after = user(layers)[1].strip()
-    return opened, f"layers before {before}\nafter {after}"
+        return launcher_opened(before, after)
+    return until(opened, timeout), f"layers before {before}\nafter {after}"
 
 
 def launch(app, started):
@@ -162,7 +173,7 @@ def launch(app, started):
     never started as long as for its downloads."""
     open_launcher()
     machine.send_chars(app)
-    time.sleep(3)
+    settle(3, "the launcher searches")
     shot("launcher-query")
     machine.send_key("ret")
     return machine.execute(f"timeout 60 sh -c 'until test -e {started}; do sleep 0.5; done'")[0] == 0
@@ -180,17 +191,18 @@ def keyring(tag):
 
 
 def dux_settings(tag):
-    for _ in range(10):  # Dux writes its files a moment after a change
+    out = ""
+
+    def persisted():  # Dux writes its files a moment after a change
+        nonlocal out
         _, out = user("for k in niriLayoutGapsOverride popupTransparency clockDateFormat; do "
                       "printf '%s=' $k; dms ipc call settings get $k; done; "
                       "grep -h gaps ~/.config/niri/dms/layout.kdl; "
                       "jq -c '{niriLayoutGapsOverride, popupTransparency, clockDateFormat}' ~/.config/dms/settings.json")
-        persisted = all(s in out for s in ("niriLayoutGapsOverride=12", "popupTransparency=0.8",
-                                            'clockDateFormat="yyyy-MM-dd"', "gaps 12"))
-        if persisted:
-            break
-        time.sleep(1)
-    record(f"{tag}: three Dux settings persist", "pass" if persisted else "fail", out)
+        return all(s in out for s in ("niriLayoutGapsOverride=12", "popupTransparency=0.8",
+                                      'clockDateFormat="yyyy-MM-dd"', "gaps 12"))
+    ok = until(persisted, 10, every=1)
+    record(f"{tag}: three Dux settings persist", "pass" if ok else "fail", out)
 
 
 def no_failed_units(tag):
@@ -224,13 +236,17 @@ def dms_restart(tag):
 
 def niri_precedence(tag):
     user("niri msg action spawn -- alacritty --class nuxos-width")
-    status, out = user(
-        "w=$(/etc/nuxos-test/guest/wait-window nuxos-width 30) || exit 1; sleep 2; "
-        "w=$(niri msg -j windows | jq -c 'map(select(.app_id==\"nuxos-width\"))[0]'); echo \"$w\"; "
-        "niri msg -j outputs | jq -c 'to_entries[0].value.logical'; "
-        "niri validate -c ~/.config/niri/config.kdl")
-    record(f"{tag}: niri overrides.kdl full-width column wins (inspect tile vs output width)",
-           "pass" if status == 0 else "fail", out)
+    out = ""
+
+    def full_width():  # a new window grows to its width
+        nonlocal out
+        _, out = user("niri msg -j windows | jq -c 'map(select(.app_id==\"nuxos-width\"))[0].layout.tile_size[0]'; "
+                      "niri msg -j outputs | jq 'to_entries[0].value.logical.width'")
+        return spans_output(out)
+    ok = until(full_width, 30, every=1)
+    status, valid = user("niri validate -c ~/.config/niri/config.kdl")
+    record(f"{tag}: niri overrides.kdl full-width column wins", "pass" if ok and status == 0 else "fail",
+           f"window and output width: {out.split()} {valid}")
     shot(f"{tag}-niri-width")
     user("niri msg action close-window --id $(niri msg -j windows | jq '.[]|select(.app_id==\"nuxos-width\").id')")
 

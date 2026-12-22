@@ -20,6 +20,6 @@ machine.execute("mkdir -p /tmp/apps && mv /tmp/apps-*.png /tmp/apps/")
 machine.copy_from_machine("/tmp/apps", "shots")
 
 open_launcher()
-time.sleep(1)  # its opening animation
+settle(1, "the launcher's opening animation")
 shot("apps-launcher")
 machine.send_key("esc")

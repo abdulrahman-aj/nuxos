@@ -32,6 +32,9 @@
           hardware.nvidia = { inherit branch; prime = { nvidiaBusId = "PCI:1@0:0:0"; intelBusId = "PCI:0@0:2:0"; }; };
         };
       })).nixosConfigurations.nuxos.config.system.build.toplevel;
+      # runTest rather than pkgs.testers.runNixOSTest, which makes nixpkgs.config read-only and
+      # so rejects the template's allowUnfree.
+      runTest = test: nixpkgs.lib.nixos.runTest { imports = [ test ]; hostPkgs = pkgs; };
     in
     {
       nixosModules.default = ./modules/nuxos;
@@ -43,7 +46,7 @@
 
       # The warm VM for trying one change (bench/dev-vm.sh), and the system it switches to.
       packages.x86_64-linux =
-        let vm = nixpkgs.lib.nixos.runTest { imports = [ ./test/dev-vm.nix ]; hostPkgs = pkgs; };
+        let vm = runTest ./test/dev-vm.nix;
         in {
           dev-vm = vm.driver;
           dev-vm-system = vm.nodes.machine.system.build.toplevel;
@@ -52,17 +55,23 @@
           try-tools = pkgs.symlinkJoin { name = "try-tools"; paths = [ pkgs.qemu_kvm pkgs.OVMF.fd ]; };
         };
 
-      # runTest rather than pkgs.testers.runNixOSTest, which makes nixpkgs.config read-only and
-      # so rejects the template's allowUnfree.
-      checks.x86_64-linux = builtins.mapAttrs (_: test: nixpkgs.lib.nixos.runTest { imports = [ test ]; hostPkgs = pkgs; }) {
-        distro = import ./test/distro.nix { };
-        distro-negative = import ./test/distro.nix { negative = true; };
+      # The suites that need the internet and a GPU, so they can't run in the Nix sandbox as checks.
+      # This is the only list of them: bench/run-suites.sh and the weekly update run all that's here.
+      # A suite that hangs stops after 40 minutes, twice what one took on a slow CI runner.
+      suites.x86_64-linux = builtins.mapAttrs (_: test: runTest {
+        imports = [ test ];
+        globalTimeout = nixpkgs.lib.mkDefault (40 * 60);
+      }) {
+        cases = import ./test/cases.nix;
         desktop = import ./test/desktop.nix { };
         desktop-negative = import ./test/desktop.nix { negative = true; };
-        cases = import ./test/cases.nix;
-        generations = import ./test/generations.nix;
-        update = import ./test/update.nix;
-      } // {
+        distro = import ./test/distro.nix { };
+        distro-negative = import ./test/distro.nix { negative = true; };
+      };
+
+      checks.x86_64-linux = {
+        generations = runTest (import ./test/generations.nix);
+        update = runTest (import ./test/update.nix);
         # The template's flake, unchanged apart from its nuxos input, builds a system and
         # accepts a package with a proprietary license. A line in personal.nix reaches the system.
         template = let t = host.nixosConfigurations.nuxos; in
@@ -107,7 +116,7 @@
           bash ${./test/test_skel.sh} ${./modules/nuxos/nuxos-skel.sh} && touch $out
         '';
         predicates = pkgs.runCommand "nuxos-predicates-test" { nativeBuildInputs = [ pkgs.python3 ]; } ''
-          cd ${./test} && python3 -B test_predicates.py && touch $out
+          cd ${./test} && python3 -B test_predicates.py && python3 -B test_waits.py && touch $out
         '';
       };
     };

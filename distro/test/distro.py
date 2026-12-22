@@ -28,13 +28,14 @@ def qmp_keys(*keys):
 
 
 def poll(cmd, ok, timeout=20):
+    """Run CMD until OK accepts its output. Returns whether it did, and the last output."""
     out = ""
-    for _ in range(timeout):
+
+    def accepted():
+        nonlocal out
         _, out = user(cmd)
-        if ok(out):
-            return True, out
-        time.sleep(1)
-    return False, out
+        return ok(out)
+    return until(accepted, timeout, every=1), out
 
 
 def dux_volume(percent):
@@ -48,12 +49,14 @@ def dux_volume(percent):
 def layouts(name):
     """The keyboard layouts NAME's Niri uses. Niri starts with "us" and applies the host's when
     systemd-localed answers, so give it 20 seconds."""
-    for _ in range(20):
+    out = ""
+
+    def applied():
+        nonlocal out
         _, out = machine.execute(f"rt=/run/user/$(id -u {name}); runuser -u {name} -- "
                                  "env NIRI_SOCKET=$(ls $rt/niri.*.sock | head -1) niri msg -j keyboard-layouts")
-        if "German" in out:
-            break
-        time.sleep(1)
+        return "German" in out
+    until(applied, 20, every=1)
     return out.strip()
 
 
@@ -106,7 +109,8 @@ record("boot1: greeter and desktop use the host's keyboard layouts",
 check("boot1: Flathub is there the first time Flatpak runs", f"{G}/spawned 'flatpak remotes --columns=name,url'",
       ok=lambda s, o: s == 0 and "https://dl.flathub.org/repo/" in o)
 check("boot1: Dux switches the power profile",
-      "dms ipc call powerprofile set power-saver; sleep 1; dms ipc call powerprofile status; powerprofilesctl get; "
+      "dms ipc call powerprofile set power-saver; for _ in $(seq 20); do [ \"$(powerprofilesctl get)\" = power-saver ] && break; sleep 0.5; done; "
+      "dms ipc call powerprofile status; powerprofilesctl get; "
       "dms ipc call powerprofile set balanced", ok=lambda s, o: o.split().count("power-saver") == 2)
 # Only what this suite uses: the cases suite follows the README, whose compiler is a large download.
 check("setup: Node from nix profile", "nix profile add nixpkgs#nodejs 2>&1 && node --version")
@@ -130,7 +134,7 @@ ok, detail = open_launcher(lambda: qmp_keys("meta_l", "spc"), timeout=15)
 record("keys: Mod+Space opens the Dux launcher", "pass" if ok else "fail", detail)
 shot("keys-mod-space")
 machine.send_key("esc")
-time.sleep(2)
+poll("niri msg -j layers", lambda o: "dms:spotlight" not in o)
 
 for percent in (30, 40):  # two values, because one could be the volume it has
     dux_volume(percent)
@@ -154,6 +158,13 @@ def suspend_and_resume():
     host's is busy."""
     machine.succeed("echo freezer >/sys/power/pm_test; systemctl suspend")
     machine.wait_until_succeeds("journalctl -b -k -o cat | grep -x 'PM: suspend exit'", timeout=300)
+
+
+def set_lock_timeout(seconds):
+    """Returns once Dux has written it to its settings file, some time after it answers."""
+    user(f"dms ipc call settings set acLockTimeout {seconds}")
+    if not until(lambda: f'"acLockTimeout": {seconds},' in user("cat ~/.config/dms/config.d/*.json")[1], 30):
+        raise Exception(f"Dux didn't store acLockTimeout {seconds}")
 
 
 def lock_checks():
@@ -182,16 +193,17 @@ def lock_checks():
 
     # The change goes through Dux, as from its Settings window, and must outlive the shell.
     # The timeout leaves a slow host time to look before it passes: Dux can take 20 seconds to start.
-    user("dms ipc call settings set acLockTimeout 40 >/dev/null; sleep 1; systemctl --user restart dms.service")
+    set_lock_timeout(40)
+    user("systemctl --user restart dms.service")
     dux_answers()
     _, out = user(f"{get}; cat ~/.config/dms/config.d/*.json")
     states = [locked()]
-    time.sleep(50)
+    settle(50, "the lock timeout passes, which is what this checks")
     states.append(locked())
     record("lock: a timeout changed in Dux survives a restart and locks the idle session",
            "pass" if out.split()[1:2] == ["40"] and states == [False, True] else "fail", f"locked={states} {out}")
     # Or boot 2 would lock before its probes, and a locked Niri ignores what it is asked to start.
-    user("dms ipc call settings set acLockTimeout 600; sleep 1")
+    set_lock_timeout(600)
 
 
 def ssh(cmd, key, port, timeout=900):

@@ -16,7 +16,7 @@ check("fonts: fc-match table", "/etc/nuxos-test/guest/fonts.sh")
 user("echo nuxos-picked >~/nuxos-pick.txt")
 user("niri msg action spawn -- env GDK_DEBUG=portals gnome-text-editor")
 user("/etc/nuxos-test/guest/wait-window 'org.gnome.TextEditor' 30")
-time.sleep(5)
+settle(5, "the editor takes shortcuts some time after its window opens")
 machine.send_key("ctrl-o")
 # Floating, by the rule in niri/session.kdl; folder windows tile.
 check("portal: Ctrl+O in GTK opens the Dux Files chooser",

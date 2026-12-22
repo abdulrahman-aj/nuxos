@@ -47,6 +47,15 @@ def uv_import_failed(out):
             and re.search(r"^uv-numpy: /\S+ \d+\.\d+", out, re.M) is None)
 
 
+def spans_output(out):
+    """A window's width and its output's, in pixels: all of it but the gaps, not Niri's default half."""
+    try:
+        window, output = map(float, out.split())
+    except ValueError:
+        return False
+    return window > 0.95 * output
+
+
 def launcher_opened(before, after):
     """`niri msg -j layers` before and after Mod+Space: Dux's launcher layer appeared."""
     def spotlight(layers):

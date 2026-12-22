@@ -3,10 +3,10 @@
 # file list, type the name, press Enter.
 user("niri msg -j windows | jq '.[] | select(.app_id // \"\" | test(\"TextEditor|duxlabs.files\") | not).id' | "
      "xargs -rn1 niri msg action close-window --id")
-time.sleep(2)
+settle(2, "the chooser takes the focus")
 click(900, 700)
 machine.send_chars("nuxos-pick")
-time.sleep(2)
+settle(2, "the chooser takes the typed name")
 shot("boot1-portal-typed")
 machine.send_key("ret")
 check("portal: chosen file opens in the GTK caller",
@@ -30,7 +30,7 @@ for mode in ("light", "dark"):
         lum, focused = {}, {}
         for app in ("org.gnome.TextEditor", "dev.duxlabs.files"):
             user(f"niri msg action focus-window --id $(niri msg -j windows | jq '[.[]|select(.app_id==\"{app}\")][0].id')")
-            time.sleep(2)
+            settle(2, "the window draws its new theme")
             # Measure only the window asked for: if it never opened, the screen shows another
             # app, which mustn't stand in for it. -1 fails theme_ok.
             focused[app] = user("niri msg -j focused-window | jq -r .app_id")[1].strip()

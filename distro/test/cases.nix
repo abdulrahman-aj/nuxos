@@ -6,8 +6,8 @@
   nodes.machine = ./node.nix;
   extraPythonPackages = p: [ p.pillow ];
   # The cases download from Flathub, PyPI and others into a fresh VM; with a slow Flathub
-  # (~600 kB/s in desktop7) the run outlasts the driver's default hour.
-  globalTimeout = 4 * 3600;
+  # (~600 kB/s in desktop7) the run took over an hour.
+  globalTimeout = 2 * 3600;
   # QMPSession.send is annotated dict[str, str]; input-send-event needs nested lists.
   skipTypeCheck = true;
   testScript = builtins.readFile ./common.py + builtins.readFile ./setup.py + builtins.readFile ./predicates.py

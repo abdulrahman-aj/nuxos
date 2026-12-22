@@ -8,8 +8,9 @@ on:
   workflow_dispatch:
     inputs:
       suites: &suites
+        description: Names from the suites in distro/flake.nix, or "all"
         type: string
-        default: '["cases", "desktop", "distro", "distro-negative", "desktop-negative"]'
+        default: all
   workflow_call:
     inputs:
       lock: { type: string, required: true }
@@ -31,14 +32,31 @@ jobs:
       - uses: cachix/install-nix-action@f0447bf06aa65bf41cbcb8dc59be1676534b620c # v32.1.1
       - run: .github/prepare-runner.sh
       - run: .github/test-publish.sh
-      - run: .github/quick-checks.sh
+      - run: nix flake check -L ./distro
+  suites:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    outputs:
+      names: ${{ steps.names.outputs.names }}
+    env:
+      SUITES: ${{ inputs.suites || 'desktop-negative' }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - if: env.SUITES == 'all'
+        uses: cachix/install-nix-action@f0447bf06aa65bf41cbcb8dc59be1676534b620c # v32.1.1
+      - id: names
+        run: |
+          [[ $SUITES != all ]] || SUITES=$(nix eval --raw ./distro#suites.x86_64-linux --apply 's: toString (builtins.attrNames s)')
+          jq -Rc '"names=" + (split(" ") | tojson)' -r <<<"$SUITES" >>"$GITHUB_OUTPUT"
   suite:
+    needs: suites
     runs-on: ubuntu-latest
     timeout-minutes: 105
     strategy:
       fail-fast: false # a verdict for every suite
       matrix:
-        suite: ${{ fromJSON(inputs.suites || '["desktop-negative"]') }}
+        suite: ${{ fromJSON(needs.suites.outputs.names) }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with: { persist-credentials: false }

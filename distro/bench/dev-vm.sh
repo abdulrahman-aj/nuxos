@@ -9,7 +9,7 @@ here=$(cd "$(dirname "$0")" && pwd)
 P=$(cd "$here/../.." && pwd) # the repository, which ignores out/
 dir=$P/out/dev-vm
 export DEV_VM_SOCKET=$dir/socket DEV_VM_TEST=$P/distro/test
-mkdir -p "$dir" "$P/out/tmp"
+mkdir -p "$dir"
 running() { ! flock -n "$dir/lock" true; } # the VM's processes hold it
 
 case ${1-} in
@@ -29,14 +29,13 @@ keep) # what start leaves running
     exec 8>"$dir/lock"
     flock -n 8 || exit
     . "$here/vm-env.sh" "$dir" || exit 1
-    tmp=$(mktemp -d "$P/out/tmp/XXXXXX")
-    TMPDIR=$tmp XDG_RUNTIME_DIR=$tmp "$here/vm-gate.sh" 3 8 "$tmp" "$dir/driver/bin/nixos-test-driver" -o "$dir" &
+    "$here/vm-gate.sh" 3 8 "$dir/driver/bin/nixos-test-driver" -o "$dir" &
     echo $! >"$dir/pid"
     while kill -0 $! 2>/dev/null; do
         [[ $(find "$dir/used" -mmin -60) ]] || kill $!
         sleep 5
     done
-    rm -rf "$tmp" "$DEV_VM_SOCKET"
+    rm -f "$DEV_VM_SOCKET"
     ;;
 run)
     shift
