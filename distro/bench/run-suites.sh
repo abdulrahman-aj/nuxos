@@ -39,7 +39,8 @@ run() {
 }
 
 trap 'trap - TERM; kill 0' TERM INT
-for suite; do run "$suite" & sleep 1; done # in this order, if there's room for all
+jobs=() # not `jobs -p`, which forgets a suite that ends while others still start
+for suite; do run "$suite" & jobs+=($!); sleep 1; done # in this order, if there's room for all
 status=0
-for job in $(jobs -p); do wait "$job" || status=1; done
+for job in "${jobs[@]}"; do wait "$job" || status=1; done
 exit $status

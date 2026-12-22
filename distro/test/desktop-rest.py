@@ -7,10 +7,13 @@ graphical_login("boot2")
 keyring("boot2")
 niri_layers("boot2")
 
-status, out = machine.execute(
-    "/run/current-system/specialisation/rebuilt/bin/switch-to-configuration test 2>&1 | tail -15; su - tester -c hello", timeout=600)
+dux = lambda: user("systemctl --user show -P InvocationID dms.service")[1].strip()  # empty when it isn't running
+before = dux()
+status, out = machine.execute("/run/current-system/specialisation/rebuilt/bin/switch-to-configuration test 2>&1", timeout=600)
+hello = user("hello")[0]
 answer = lock_answer(*user("dms ipc call lock isLocked"))
-record("rebuild: a changed system switches, and Dux keeps running", "pass" if status == 0 and answer is False else "fail",
-       f"exit={status} locked={answer} {out}",
+after = dux()
+record("rebuild: a changed system switches, and Dux keeps running", "pass" if before and (status, hello, answer, after) == (0, 0, False, before) else "fail",
+       f"switch exit={status} hello exit={hello} locked={answer} Dux {before} -> {after} {out[-2000:]}",
        unproven="a broken switch needs a second system, which the short negative suite would have to build")
 no_failed_units("rebuild")

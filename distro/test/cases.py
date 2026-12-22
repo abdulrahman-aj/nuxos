@@ -60,6 +60,6 @@ graphical_login("boot2")
 user("rm -f /tmp/nuxos/bare-*.txt; niri msg action spawn -- bash -c '/etc/nuxos-test/guest/bare-names.sh bash-c'; "
      "niri msg action spawn -- alacritty -e bash -i -c '/etc/nuxos-test/guest/bare-names.sh terminal'")
 check("boot2: bun, rustc, cargo by bare name in a new session",
-      "for _ in $(seq 60); do [ \"$(cat /tmp/nuxos/bare-*.txt | wc -l)\" = 6 ] && break; sleep 0.5; done; for c in bash-c terminal; do echo \"== $c\"; cat /tmp/nuxos/bare-$c.txt; done",
-      ok=lambda s, o: s == 0 and "missing" not in o)
+      "cd /tmp/nuxos; for _ in $(seq 60); do [ \"$(cat bare-*.txt | wc -l)\" = 6 ] && break; sleep 0.5; done 2>/dev/null; cat bare-bash-c.txt bare-terminal.txt",
+      ok=lambda s, o: s == 0 and len(o.splitlines()) == 6 and "missing" not in o)
 finish()

@@ -5,7 +5,7 @@ HOST = "/etc/nixos"
 PROFILE = "/nix/var/nix/profiles/system"
 UPDATE = "expect -f /etc/nuxos-test/update.exp nuxos-test"
 machine.wait_for_unit("multi-user.target")
-SYSTEMS = {n: machine.succeed(f"readlink {FARM}/{n}").strip() for n in ("base", "next", "newkernel", "badswitch")}
+SYSTEMS = {n: machine.succeed(f"readlink {FARM}/{n}").strip() for n in ("base", "next", "newkernel", "slowswitch", "badswitch")}
 
 
 def write(path, text):
@@ -135,6 +135,30 @@ with subtest("Someone edits the lock during the build"):
     out = machine.succeed("cat /tmp/status /tmp/out")
     assert out.startswith("1\n") and "was edited meanwhile" in out, out
     assert machine.succeed(f"sha256sum {HOST}/flake.lock") == edited and state() == before
+
+for what, path in (("written", HOST), ("installed", "/nix/var/nix/profiles")):
+    with subtest(f"The new version can't be {what}"), nothing_changes():
+        publish("next")
+        machine.succeed(f"chattr +i {path}")
+        status, out = update()
+        machine.succeed(f"chattr -i {path}")
+        assert status == 1 and f"could not be {what}." in out[0] and "Nothing changed." in out[0], out
+        assert machine.succeed(f"ls {HOST}").split() == ["flake.lock", "flake.nix"]
+
+with subtest("Ctrl+C, a closed terminal and a second update can't stop a switch halfway"):
+    publish("slowswitch")
+    machine.succeed(f"rm /tmp/status; (su - tester -c '{UPDATE}' >/tmp/out 2>&1; echo $? >/tmp/status) >&2 &")
+    machine.wait_until_succeeds("test -e /run/switching", timeout=60)
+    status, out = machine.execute("nuxos update 2>&1")
+    assert status == 1, out
+    # What the kernel sends to everything in the terminal's foreground.
+    group = machine.succeed("ps -o pgid= -p $(pgrep -o nixos-rebuild)").strip()
+    machine.succeed(f"kill -INT -- -{group}; kill -HUP -- -{group}; test ! -e /tmp/status")
+    machine.wait_until_succeeds("test -s /tmp/status", timeout=60)
+    assert machine.succeed("cat /tmp/status") == "0\n", machine.succeed("cat /tmp/out")
+    updated_to("slowswitch")
+    publish("newkernel")
+    assert update()[0] == 0
 
 with subtest("Switching to a system that builds fails, and the next update takes it back"):
     publish("badswitch")

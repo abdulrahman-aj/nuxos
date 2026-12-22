@@ -7,15 +7,24 @@ if [[ $* != update ]]; then
 fi
 ((EUID == 0)) || exec sudo "$0" update
 
+# Dux's update button and a terminal can start two at once.
+exec {running}>/run/nuxos-update.lock
+if ! flock --nonblock "$running"; then
+    echo "Another nuxos update is running." >&2
+    exit 1
+fi
+
 tmp=$(mktemp -d)
-trap 'rm -rf "$tmp"' EXIT
+staged=
+trap 'rm -rf "$tmp" ${staged:+"$staged"}' EXIT
 trap 'exit 130' INT # or Ctrl+C would stop one step and start the next
+trap 'exit 129' HUP # or a closed terminal could leave the files above behind
 status=0
 results=() # printed last, together
 fail() { status=1 results+=("$1"); }
 
 update_system() {
-    local flake old new changed profile=/nix/var/nix/profiles/system
+    local flake lock old new before installed changed switched=true
     # /etc/nixos may be a link into someone's dotfiles.
     flake=$(dirname "$(realpath /etc/nixos/flake.nix)")
     # Up to the switch, everything works on a copy of the lock. The empty cache is for being
@@ -35,16 +44,34 @@ update_system() {
         fail "System: not updated, because $flake/flake.lock was edited meanwhile. Run this again."
         return
     fi
-    # The lock stays new even if the switch fails, because the installed system is new then too:
-    # with the old lock, the next nixos-rebuild would quietly go back. cp keeps the file's owner.
-    cp "$tmp/new.lock" "$flake/flake.lock"
+    # Beside the old lock, with its owner, to be renamed later: a full disk stops the update here.
+    lock=$(realpath "$flake/flake.lock")
+    if ! { staged=$(mktemp "$lock.XXXXXX") && cp -p --attributes-only "$lock" "$staged" && cat "$tmp/new.lock" >"$staged"; }; then
+        fail "System: not updated, because $lock could not be written. Nothing changed."
+        return
+    fi
     old=$(realpath /run/current-system)
     new=$(realpath "$tmp/system")
-    if [[ $(realpath /run/current-system "$profile" | uniq) == "$new" ]]; then
+    before=$(realpath /run/current-system /nix/var/nix/profiles/system | uniq)
+    # The lock goes with the installed system, also when switching fails: with the old lock and the
+    # new system, the next nixos-rebuild would quietly go back. So Ctrl+C or a closed terminal
+    # can't stop this part.
+    trap '' INT HUP
+    if [[ $before != "$new" ]]; then
+        nixos-rebuild switch --store-path "$new" --diff || switched=false
+    fi
+    installed=$(realpath /nix/var/nix/profiles/system)
+    if [[ $installed == "$new" ]]; then mv "$staged" "$lock"; fi
+    trap 'exit 130' INT
+    trap 'exit 129' HUP
+
+    if [[ $before == "$new" ]]; then
         results+=("System: already up to date.")
-    elif nixos-rebuild switch --store-path "$new" --diff; then
+    elif $switched; then
         changed=$(nix store diff-closures "$old" "$new" | grep -c →) || true # grep fails on 0
         results+=("System: updated. Packages changed, listed above: $changed.")
+    elif [[ $installed != "$new" ]]; then
+        fail "System: not updated, because the new version could not be installed. The error is above. Nothing changed."
     else
         fail "System: the new version is installed, but switching to it failed. The error is above. The boot menu still has the previous version."
     fi
@@ -65,6 +92,7 @@ try_flatpaks() {
 }
 
 update_system
+exec {running}>&- # or a helper that Flatpak leaves behind would keep the lock
 update_flatpaks
 printf '\n'
 printf '%s\n' "${results[@]}"

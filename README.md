@@ -5,7 +5,7 @@ NuxOS is a NixOS-based distribution with the Niri compositor and the Dux shell. 
 
 ## Trying it in a window
 
-On any Linux machine with Nix and KVM, `make try` builds this checkout and opens it in a virtual
+On an x86-64 Linux desktop with KVM and Nix with flakes enabled, `make try` builds this checkout and opens it in a virtual
 machine, as a new user finds it. The terminal shows the password and the keys that give the window Super.
 
 - **Your changes stay** in `~/.local/share/nuxos/try/disk.qcow2`. `make try-fresh` deletes that disk and starts over.
@@ -36,6 +36,8 @@ Developers can start with `nix profile add nixpkgs#nodejs nixpkgs#gcc nixpkgs#gn
 password once. If the new version can't be downloaded or built, your system stays as it was. If a
 new version misbehaves, restart and pick the previous one in the boot menu.
 
+Dux itself checks only for Flatpak updates, so it can say "Up to date" when NuxOS isn't.
+
 Updates come from the branch `release`. Every Monday GitHub takes `main` with the newest packages
 from nixos-unstable, and moves `release` to it only if every check passes
 (`.github/workflows/weekly.yml`). If one fails, nothing changes, and Wednesday tries again.
@@ -64,8 +66,9 @@ your dotfiles replace before you link them, or Stow stops on a conflict:
 The installer sets up the driver for the card it finds. Before you change the card, edit these
 lines in `/etc/nixos/configuration.nix`, run `sudo nixos-rebuild boot` and shut down:
 
-- **RTX and GTX 16xx:** `services.xserver.videoDrivers = [ "nvidia" ];`
-- **GTX 9xx and 10xx:** the same line, and `hardware.nvidia.branch = "legacy_580";`
-- **Any other card:** neither line
+- **Turing and newer (RTX, GTX 16xx):** `services.xserver.videoDrivers = [ "nvidia" ];`
+- **Maxwell, Pascal and Volta (GTX 750, 9xx and 10xx):** the same line, and `hardware.nvidia.branch = "legacy_580";`.
+  With each new kernel, your machine compiles this driver for a few minutes.
+- **Older NVIDIA cards, and other brands:** neither line
 
-On a laptop with two GPUs, `nvidia-offload PROGRAM` runs a program on the NVIDIA one.
+On a laptop where the installer set up two GPUs, `nvidia-offload PROGRAM` runs a program on the NVIDIA one.

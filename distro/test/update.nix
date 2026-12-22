@@ -34,6 +34,7 @@
         # With one package more, which the update must count.
         next = system "ln -s ${pkgs.writeText "nuxos-extra-2.0" ""} $out/extra";
         newkernel = system "cp --remove-destination $(readlink $out/kernel) $out/kernel";
+        slowswitch = system "sed -i '2i PATH=${pkgs.coreutils}/bin; touch /run/switching; sleep 10' $out/activate";
         badswitch = system "sed -i '2i echo activation broke >\\&2; exit 1' $out/activate";
       };
       virtualisation.additionalPaths = [ config.system.build.testSystems ];
