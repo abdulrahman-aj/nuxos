@@ -39,21 +39,13 @@ def volume_step(before, after):
     return None if None in nums else round(float(nums[1][1]) - float(nums[0][1]), 3)
 
 
-def uv_import_failed(out):
-    """The control: the probe ran and Python's NumPy import failed on libstdc++, the failure
-    UV_PYTHON_PREFERENCE prevents. Not a missing probe, a download failure or a missing uv."""
-    m = re.search(r"^uv-numpy: exit=(\d+)$", out, re.M)
-    return (m is not None and m[1] == "1" and "libstdc++.so.6: cannot open shared object file" in out
-            and re.search(r"^uv-numpy: /\S+ \d+\.\d+", out, re.M) is None)
-
-
-def spans_output(out):
-    """A window's width and its output's, in pixels: all of it but the gaps, not Niri's default half."""
+def fills_output(out, gap):
+    """A window's width and its output's, in pixels: all of it but a gap on each side."""
     try:
         window, output = map(float, out.split())
     except ValueError:
         return False
-    return window > 0.95 * output
+    return window == output - 2 * gap
 
 
 def launcher_opened(before, after):
@@ -79,14 +71,27 @@ def portal_ok(status, jobs, active):
     return status == 0 and bool(results) and all(r == "done" for r in results) and active.strip() == "active"
 
 
-def verdict(failed, expected):
-    """A suite passes only if exactly the EXPECTED checks failed: none for a normal run, the
-    negative control's breakages for that one. Returns an error message, or None."""
-    failed, expected = set(failed), set(expected)
-    if failed == expected:
-        return None
-    return (f"unexpected failures: {sorted(failed - expected)}; "
-            f"expected failures that passed: {sorted(expected - failed)}")
+def what(check):
+    """CHECK without "boot2: " and the like, which says where it ran. Proven in one place, it's
+    proven in all, because they share its code."""
+    return check.split(": ", 1)[-1]
+
+
+def verdict(results, controls, negative):
+    """Why a suite fails, or None. CONTROLS and NEGATIVE: see finish() in common.py. A suite without
+    CONTROLS only fails with its checks."""
+    here = {c: says for c, says in (controls or {}).items() if c.startswith("control: ") != negative}
+    failed = {r["check"]: r["detail"] for r in results if r["status"] == "fail"}
+    proven = {what(c) for c in controls or {}}
+    errors = {
+        "unexpected failures": failed.keys() - here,
+        "broken, but passed or never ran": here.keys() - failed,
+        "failed in another way than its control should make it": {
+            c for c in failed.keys() & here if not re.search(here[c], failed[c])},
+        "needs either a control or unproven=": {
+            r["check"] for r in results if controls and (what(r["check"]) in proven) == bool(r["unproven"])},
+    }
+    return "; ".join(f"{error}: {sorted(checks)}" for error, checks in errors.items() if checks) or None
 
 
 def theme_ok(mode, portal, lums):

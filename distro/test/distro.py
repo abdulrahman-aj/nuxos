@@ -1,24 +1,32 @@
 # Distro suite (test/distro.nix). Boot 1 logs in as a fresh user with an empty home, so the
 # keys, first-day defaults and lock checks exercise what NuxOS ships. On the way it installs
 # Node, uv and two agent CLIs, the home's only setup. Boot 2 starts a session with them
-# installed and runs every launch context. The run fails unless exactly the expected checks
-# fail (none, or the negative control's).
+# installed and runs every launch context.
 import socket
 import subprocess
 
-# What the negative control (distro.nix) breaks; each check must catch it.
-NEGATIVE_FAILS = {
-    "keys: Mod+T opens a terminal window",
-    "keys: Mod+Space opens the Dux launcher",
-    "keys: the volume key steps the volume by 3%",
-    "boot1: Qt apps get the gtk3 theme (user services, Niri spawns)",
-    "boot1: portal starts for the user and nowhere fails",
-    "boot1: greeter and desktop use the host's keyboard layouts",
-    "boot1: Flathub is there the first time Flatpak runs",
-    "boot1: Dux switches the power profile",
-    "boot1: npm install -g puts a command on PATH",
-    "lock: Dux loaded the shipped lock settings",
-    "lock: the session is locked before suspend and stays locked after resume",
+# What fails on the system that distro.nix breaks, and how (finish() in common.py). Boot 2's
+# control removes NuxOS's variables instead, because the negative suite has no boot 2.
+CONTROLS = {
+    "boot1: portal starts for the user and nowhere fails": r"\tstart\tdependency\n",
+    "boot1: a login shell reads ~/.bashrc": "exit=0 $",
+    "boot1: bluetooth, upower and rtkit-daemon running": r"^active\nactive\nfailed\n",
+    "boot1: Qt apps get the gtk3 theme (user services, Niri spawns)": r"manager: \nspawned: unset",
+    "boot1: greeter and desktop use the host's keyboard layouts": r'greeter {"names":\["English \(US\)"\].* desktop {"names":\["English \(US\)"\]',
+    "boot1: Flathub is there the first time Flatpak runs": "exit=0 $",
+    "boot1: Dux switches the power profile": "power-profiles-daemon not available",
+    "boot1: npm install -g puts a command on PATH": "npm error path /nix/store/",
+    "boot1: no unit failed this boot (system or user)": "rtkit-daemon.service: Failed with result",
+    "keys: Mod+T opens a terminal window": "windows 0 -> 0",
+    "keys: Mod+Space opens the Dux launcher": "after .*dms:bar",
+    "keys: the volume key steps the volume by 3%": r"step 0\.0\)",
+    "lock: Dux loaded the shipped lock settings": r"false\n0\n0\n0\n0",
+    "lock: the session is locked before suspend and stays locked after resume": "idle=False going to sleep=False resumed=False",
+    "lock: a timeout changed in Dux survives a restart and locks the idle session": "acLockTimeout=0",
+    "lock: the password unlocks the session": "locked=True after=True",
+    "control: agents resolve": r"claude: not found\ncodex: not found",
+    "control: fresh uv run --with numpy imports NumPy": r"libstdc\+\+\.so\.6: cannot open shared object file",
+    "control: npm install -g puts a command on PATH": "npm error path /nix/store/",
 }
 
 
@@ -86,9 +94,9 @@ machine.wait_until_succeeds("pgrep -u dms-greeter -x niri", timeout=180)
 greeter_layouts = layouts("dms-greeter")
 graphical_login("boot1")
 journal_portal("boot1")
-seed_check("boot1", "first", [f"owner-mode={USER}:users 644", "writable=yes", "edit-valid=yes"])
-check("boot1: skel copied ~/.bash_profile", "stat -c '%U %a' ~/.bash_profile && cat ~/.bash_profile",
-      ok=lambda s, o: s == 0 and f"{USER} 644" in o and ". ~/.bashrc" in o)
+# From the starter ~/.bash_profile: installers add their PATH lines to ~/.bashrc.
+check("boot1: a login shell reads ~/.bashrc", "echo 'echo from-bashrc' >~/.bashrc; bash -lc true; rm ~/.bashrc",
+      ok=lambda s, o: "from-bashrc" in o)
 
 _, out = machine.execute("systemctl is-active bluetooth.service upower.service rtkit-daemon.service; "
                          "bluetoothctl list; bluetoothctl show | grep -E 'Powered|Name'")
@@ -113,7 +121,8 @@ check("boot1: Dux switches the power profile",
       "dms ipc call powerprofile status; powerprofilesctl get; "
       "dms ipc call powerprofile set balanced", ok=lambda s, o: o.split().count("power-saver") == 2)
 # Only what this suite uses: the cases suite follows the README, whose compiler is a large download.
-check("setup: Node from nix profile", "nix profile add nixpkgs#nodejs 2>&1 && node --version")
+check("boot1: nix profile add installs Node and uv", "nix profile add nixpkgs#nodejs nixpkgs#uv 2>&1 && node --version && uv --version",
+      unproven="without Node, the next check would fail for another reason than its control")
 check("boot1: npm install -g puts a command on PATH", "npm install -g cowsay 2>&1 && cowsay ok")
 # Late, so that units which fail some time after login count.
 no_failed_units("boot1")
@@ -125,7 +134,7 @@ qmp_keys("meta_l", "t")
 ok, after = poll(count, lambda o: o.strip() not in ("", before))
 record("keys: Mod+T opens a terminal window", "pass" if ok else "fail", f"Alacritty windows {before} -> {after.strip()}")
 shot("keys-mod-t")
-user("niri msg -j windows | jq '.[]|select(.app_id==\"Alacritty\").id' | xargs -rn1 niri msg action close-window --id")
+close_windows()
 
 open_launcher(timeout=300)  # the slow first time, so that the key's own limit can be short
 user("dms ipc call spotlight close")
@@ -161,10 +170,16 @@ def suspend_and_resume():
 
 
 def set_lock_timeout(seconds):
-    """Returns once Dux has written it to its settings file, some time after it answers."""
+    """Returns once Dux has written it to its settings file, some time after it answers, or can't."""
     user(f"dms ipc call settings set acLockTimeout {seconds}")
-    if not until(lambda: f'"acLockTimeout": {seconds},' in user("cat ~/.config/dms/config.d/*.json")[1], 30):
-        raise Exception(f"Dux didn't store acLockTimeout {seconds}")
+    until(lambda: f'"acLockTimeout": {seconds},' in user("cat ~/.config/dms/config.d/*.json")[1], 30)
+
+
+def unlock():
+    """Type the password. Returns whether the session is still locked."""
+    machine.send_chars(PASSWORD, delay=dt.timedelta(milliseconds=100))
+    machine.send_key("ret")
+    return lock_answer(0, poll("dms ipc call lock isLocked", lambda o: o.strip() == "false", timeout=15)[1])
 
 
 def lock_checks():
@@ -185,23 +200,25 @@ def lock_checks():
            "pass" if (idle, asleep, after) == (False, True, True) else "fail",
            f"locked: idle={idle} going to sleep={asleep} resumed={after}")
     if after:
-        machine.send_chars(PASSWORD, delay=dt.timedelta(milliseconds=100))
-        machine.send_key("ret")
-        _, out = poll("dms ipc call lock isLocked", lambda o: o.strip() == "false", timeout=15)
-        state = lock_answer(0, out)
-        record("lock: the password unlocks the session", "pass" if state is False else "fail", f"locked={state}")
+        unlock()
 
     # The change goes through Dux, as from its Settings window, and must outlive the shell.
     # The timeout leaves a slow host time to look before it passes: Dux can take 20 seconds to start.
     set_lock_timeout(40)
     user("systemctl --user restart dms.service")
     dux_answers()
-    _, out = user(f"{get}; cat ~/.config/dms/config.d/*.json")
+    timeout = user("dms ipc call settings get acLockTimeout")[1].strip()
     states = [locked()]
-    settle(50, "the lock timeout passes, which is what this checks")
-    states.append(locked())
+    if timeout == "40":
+        settle(50, "the lock timeout passes, which is what this checks")
+        states.append(locked())
     record("lock: a timeout changed in Dux survives a restart and locks the idle session",
-           "pass" if out.split()[1:2] == ["40"] and states == [False, True] else "fail", f"locked={states} {out}")
+           "pass" if states == [False, True] else "fail", f"acLockTimeout={timeout} locked={states}")
+
+    user("dms ipc call lock lock")
+    before, after = until(locked, 10), unlock()
+    record("lock: the password unlocks the session", "pass" if (before, after) == (True, False) else "fail",
+           f"locked={before} after={after}")
     # Or boot 2 would lock before its probes, and a locked Niri ignores what it is asked to start.
     set_lock_timeout(600)
 
@@ -214,10 +231,9 @@ def ssh(cmd, key, port, timeout=900):
 
 
 def setup_for_boot2():
-    check("setup: uv from nix profile", "nix profile add nixpkgs#uv 2>&1 && uv --version")
     agents_setup()
-    check("setup: the home has no PATH setup of its own", "ls -A ~ ~/.config",
-          ok=lambda s, o: s == 0 and ".bashrc" not in o and "environment.d" not in o and ".profile" not in o)
+    # With a PATH setup of its own, this home would hide a broken one in NuxOS.
+    machine.succeed(f"! ls -A /home/{USER} /home/{USER}/.config | grep -xE '.bashrc|.profile|environment.d'")
     # Enabled now, so it runs as boot 2's user manager starts.
     user(f"mkdir -p ~/.config/systemd/user && cp {G}/nuxos-probe.service ~/.config/systemd/user/ && "
          "systemctl --user daemon-reload && systemctl --user enable nuxos-probe.service")
@@ -254,12 +270,11 @@ def launch_contexts():
     key.unlink()  # a throwaway key; the VM is gone after the run anyway
     judge_probe("ssh", out, status)
 
-    # Control: the same probe with the preference removed, in a fresh Python install dir.
-    # uv must then pick nixpkgs' python3 and fail, or the checks above prove nothing.
-    user(f"env -u UV_PYTHON_PREFERENCE {G}/probe.sh control")
-    out = probe_file("control")
-    record("control: without UV_PYTHON_PREFERENCE the NumPy import fails",
-           "pass" if uv_import_failed(out) else "fail", out)
+    # Control: the same probe without the three variables that NuxOS sets. uv must then pick
+    # nixpkgs' python3 and fail, or the checks above prove nothing.
+    user("env -u UV_PYTHON_PREFERENCE -u NPM_CONFIG_GLOBALCONFIG "
+         f"PATH=$HOME/.nix-profile/bin:/run/current-system/sw/bin {G}/probe.sh control")
+    judge_probe("control", probe_file("control"))
 
 
 lock_checks()
@@ -267,5 +282,4 @@ if not NEGATIVE:  # the negative control stops after boot 1's checks
     setup_for_boot2()
     launch_contexts()
     no_failed_units("boot2")
-    journal_portal("boot2")
-finish(NEGATIVE_FAILS if NEGATIVE else ())
+finish(CONTROLS)

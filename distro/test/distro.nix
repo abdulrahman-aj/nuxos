@@ -1,8 +1,8 @@
 # Distro checks on the host template filled in for a generic test machine: Dux comes up,
 # the Bluetooth, rtkit and UPower services run, no unit fails, the agents and uv work in
 # every launch context, and real key presses reach Dux's binds. Test harness only.
-# `negative = true` is the negative control: it breaks what boot 1 checks (distro.py's
-# NEGATIVE_FAILS), and the run passes only if exactly those checks fail.
+# `negative = true` is the negative control: it breaks what boot 1 checks, and passes only if
+# exactly those checks fail, each in the way that distro.py's CONTROLS says.
 { negative ? false }:
 {
   name = if negative then "nuxos-distro-negative" else "nuxos-distro";
@@ -26,7 +26,19 @@
         # Each day-one default taken away, as if NuxOS had never set it.
         services.xserver.xkb.layout = lib.mkForce "us";
         environment.etc."flatpak/remotes.d/flathub.flatpakrepo".enable = lib.mkForce false;
-        environment.etc."nuxos/skel/.config/dms/config.d/00-nuxos-lock.json".enable = lib.mkForce false;
+        environment.etc."nuxos/skel/.bash_profile".enable = lib.mkForce false;
+        environment.etc."nuxos/skel/.config/dms/config.d/00-nuxos-lock.json".text = lib.mkForce (builtins.toJSON {
+          lockBeforeSuspend = false;
+          acLockTimeout = 0;
+          batteryLockTimeout = 0;
+          acPostLockMonitorTimeout = 0;
+          batteryPostLockMonitorTimeout = 0;
+        });
+        # Starter files as links into /etc, where Dux can't store a changed setting.
+        systemd.user.services.nuxos-skel.serviceConfig.ExecStart = lib.mkForce "${pkgs.coreutils}/bin/cp -rsT /etc/nuxos/skel %h";
+        # A lock screen that doesn't take the password, and a service that can't start.
+        security.pam.services.dankshell.unixAuth = false;
+        systemd.services.rtkit-daemon.serviceConfig.ExecStart = lib.mkForce [ "" "${pkgs.coreutils}/bin/false" ];
         services.power-profiles-daemon.enable = false;
         environment.etc.npmrc.text = lib.mkForce "";
         # The greeter portal bug's mechanism: a client in the greeter's session activates the

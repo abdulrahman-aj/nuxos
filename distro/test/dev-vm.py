@@ -14,17 +14,15 @@ USER = "tester"  # test/host.nix
 # What `run` can check. For each: text in the suite's statement that makes the check, and where
 # its setup starts, if it has one: the nearest line above with this text, or a blank one for "".
 CHECKS = {
-    "seed": ('seed_check("boot1"', None),
-    "skel": ("boot1: skel copied", None),
+    "seed": ("the user can edit config.kdl", None),
+    "bashrc": ("a login shell reads", None),
     "keyring": ('keyring("boot1")', None),
-    "keyring-clients": ("400 new clients", None),
     "units": ("session: dms, dsearch", None),
     "services": ("bluetooth, upower and rtkit-daemon running", ""),
     "failed-units": ('no_failed_units("boot1")', None),
     "portal-starts": ('journal_portal("boot1")', None),
     "portal": ("portal: Ctrl+O in GTK", "# A real client"),
-    "theme": ("portal setting and window luminance", "# Light/dark"),
-    "dux-settings": ('dux_settings("boot1")', "# Change three Dux settings"),
+    "theme": ("theme: Dux's light/dark", "# Light/dark"),
     "qt": ("boot1: Qt apps get the gtk3 theme", None),
     "fonts": ("fonts: fc-match table", None),
     "flathub": ("boot1: Flathub is there", None),
@@ -98,10 +96,10 @@ def answer(system, clean, *checks):
         clean_session(names)
         done("clean session")
     for name, nodes in plan:
-        # A window left by the last check could pass for the one this check waits for, and the
-        # launcher keeps the keyboard.
-        names["user"]("dms ipc call spotlight close; for _ in $(seq 20); do w=$(niri msg -j windows | jq '.[].id'); [ -z \"$w\" ] && break; "
-                      "echo \"$w\" | xargs -n1 niri msg action close-window --id; sleep 0.5; done")
+        # Left by the last check, the launcher would keep the keyboard, and a window could pass for the
+        # one this check waits for.
+        names["user"]("dms ipc call spotlight close")
+        names["close_windows"]()
         before = len(names["results"])
         exec(compile(ast.Module(nodes, []), name, "exec"), names)
         ok = ok and len(names["results"]) > before

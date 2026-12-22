@@ -1,7 +1,7 @@
 # Run: python3 test/test_predicates.py. Checks the distro suite's rules on canned outputs,
 # including the failures the first rules let through (loader errors, one agent failing).
-from predicates import (agents_ok, case_table_ok, launcher_opened, lock_answer, npm_global_ok, parse_cases, portal_ok,
-                        qt_themed, spans_output, theme_ok, uv_import_failed, uv_ok, verdict, volume_step)
+from predicates import (agents_ok, case_table_ok, fills_output, launcher_opened, lock_answer, npm_global_ok, parse_cases,
+                        portal_ok, qt_themed, theme_ok, uv_ok, verdict, volume_step)
 
 GOOD = """claude: exit=0 /home/tester/.local/bin/claude 2.1.353 (Claude Code)
 codex: exit=0 /home/tester/.local/bin/codex codex-cli 0.179.0
@@ -45,18 +45,6 @@ volume_cases = {
     "no sink": (("", "Volume: 0.40"), None),
 }
 
-UV_FAILED = ("UV_PYTHON_PREFERENCE=unset\n\nOriginal error was: libstdc++.so.6: cannot open shared object file: "
-             "No such file or directory\n\nuv-numpy: exit=1\n")  # distro6
-control_cases = {
-    "import failed": (UV_FAILED, True),
-    "download failed": ("error: Failed to download `numpy==2.5.5`\nuv-numpy: exit=2\n", False),
-    "uv missing": ("probe.sh: line 18: uv: command not found\nuv-numpy: exit=127\n", False),
-    "other import error": ("ModuleNotFoundError: No module named 'numpy'\nuv-numpy: exit=1\n", False),
-    "import worked": (UV_GOOD, False),
-    "probe never ran": ("probe control never finished: timeout", False),
-    "empty": ("", False),
-}
-
 # Layers from distro3 (before, after Mod+Space) and nobinds3 (after); a toast may come and go.
 BAR = '{"namespace":"dms:bar","keyboard_interactivity":"None"},{"namespace":"quickshell","keyboard_interactivity":"None"}'
 TOAST = '{"namespace":"dms:toast","keyboard_interactivity":"None"}'
@@ -86,13 +74,24 @@ portal_cases = {
     "no jobs found": ((0, "", "active"), False),
 }
 
-NEG = {"keys: Mod+T opens a terminal window"}
+CONTROLS = {"boot1: a": "not found", "control: b": "exit=1"}
+PASSED = {"status": "pass", "detail": "", "unproven": ""}
+A, B, UNPROVEN = ({"check": "boot1: a", **PASSED}, {"check": "ssh: b", **PASSED}, {"check": "boot1: c", **PASSED, "unproven": "why"})
+A_FAILS = {**A, "status": "fail", "detail": "a: not found"}
+B_FAILS = {"check": "control: b", "status": "fail", "detail": "exit=1", "unproven": ""}
 verdict_cases = {
-    "clean run": ((set(), set()), True),
-    "a recorded failure": (({"boot1: greeter login"}, set()), False),
-    "negative failed as expected": ((NEG, NEG), True),
-    "negative missed its failure": ((set(), NEG), False),
-    "negative plus an extra failure": ((NEG | {"x"}, NEG), False),
+    "no controls, all pass": (([A, B], None, False), True),
+    "no controls, one fails": (([A_FAILS], None, False), False),
+    "normal run": (([A, B, B_FAILS, UNPROVEN], CONTROLS, False), True),
+    "normal run, a check fails": (([A_FAILS, B_FAILS], CONTROLS, False), False),
+    "normal run, its control passes": (([A, B, {**B_FAILS, "status": "pass"}], CONTROLS, False), False),
+    "negative run": (([A_FAILS, UNPROVEN], CONTROLS, True), True),
+    "negative run, the broken check passes": (([A], CONTROLS, True), False),
+    "negative run, the broken check never runs": (([UNPROVEN], CONTROLS, True), False),
+    "negative run, another check fails too": (([A_FAILS, {**UNPROVEN, "status": "fail"}], CONTROLS, True), False),
+    "negative run, it fails in another way": (([{**A_FAILS, "detail": "timed out"}], CONTROLS, True), False),
+    "neither a control nor a reason": (([A, B_FAILS, {**UNPROVEN, "unproven": ""}], CONTROLS, False), False),
+    "both a control and a reason": (([{**A, "unproven": "why"}, B_FAILS], CONTROLS, False), False),
 }
 
 LUM_LIGHT = {"org.gnome.TextEditor": 255.0, "dev.duxlabs.files": 237.9}  # run10
@@ -119,9 +118,9 @@ cases_cases = {
     "empty": ("", {}),
 }
 width_cases = {
-    "full, first boot": ("1912\n1920\n", True),
-    "full, 12-pixel gaps": ("1896\n1920\n", True),
-    "Niri's default half": ("948\n1920\n", False),
+    "full, 12-pixel gaps": ("1896.0\n1920\n", True),
+    "full, Niri's or Dux's own gaps": ("1912.0\n1920\n", False),
+    "Niri's default half": ("942.0\n1920\n", False),
     "no window": ("null\n1920\n", False),
     "Niri doesn't answer": ("", False),
 }
@@ -131,17 +130,16 @@ bad += [f"uv {name}" for name, (out, want) in uv_cases.items() if uv_ok(out) != 
 bad += [f"npm {name}" for name, (out, want) in npm_cases.items() if npm_global_ok(out) != want]
 bad += [f"lock {name}" for name, (args, want) in lock_cases.items() if lock_answer(*args) is not want]
 bad += [f"volume {name}" for name, (args, want) in volume_cases.items() if volume_step(*args) != want]
-bad += [f"control {name}" for name, (out, want) in control_cases.items() if uv_import_failed(out) != want]
 bad += [f"launcher {name}" for name, (args, want) in launcher_cases.items() if launcher_opened(*args) != want]
 bad += [f"qt {name}" for name, (out, want) in qt_cases.items() if qt_themed(out) != want]
 bad += [f"portal {name}" for name, (args, want) in portal_cases.items() if portal_ok(*args) != want]
 bad += [f"verdict {name}" for name, (args, want) in verdict_cases.items() if (verdict(*args) is None) != want]
 bad += [f"theme {name}" for name, (args, want) in theme_cases.items() if theme_ok(*args) != want]
 bad += [f"cases {name}" for name, (tsv, want) in cases_cases.items() if parse_cases(tsv) != want]
-bad += [f"width {name}" for name, (out, want) in width_cases.items() if spans_output(out) != want]
+bad += [f"width {name}" for name, (out, want) in width_cases.items() if fills_output(out, gap=12) != want]
 bad += [f"table {name}" for name, (args, want) in table_cases.items() if case_table_ok(*args) != want]
 for kind, cases in (("agents", agent_cases), ("uv", uv_cases), ("npm", npm_cases), ("lock", lock_cases),
-                    ("volume", volume_cases), ("control", control_cases),
+                    ("volume", volume_cases),
                     ("launcher", launcher_cases), ("qt", qt_cases), ("portal", portal_cases),
                     ("verdict", verdict_cases), ("theme", theme_cases), ("cases", cases_cases),
                     ("width", width_cases), ("table", table_cases)):

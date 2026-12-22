@@ -18,8 +18,9 @@ results = []
 NEGATIVE = machine.execute("test -e /etc/nuxos-test/negative")[0] == 0
 
 
-def record(check, status, detail=""):
-    results.append({"check": check, "status": status, "detail": str(detail)[:2000]})
+def record(check, status, detail="", unproven=""):
+    """UNPROVEN says why no control shows that this check can fail; without it, one must (finish)."""
+    results.append({"check": check, "status": status, "detail": str(detail)[:4000], "unproven": unproven})
     print(f"RESULT {check}: {status} {detail}")
     (OUT / "results.json").write_text(json.dumps(results, indent=1))
 
@@ -46,18 +47,24 @@ def user(cmd, timeout=900):
     return machine.execute(f"su - {USER} -c {shlex.quote(full)}", timeout=timeout)
 
 
-def finish(expected=()):
-    """End the suite: it fails unless exactly EXPECTED checks failed (verdict in predicates.py)."""
-    failed = sorted(r["check"] for r in results if r["status"] == "fail")
-    print(f"FINISH failed={failed}")
-    error = verdict(failed, expected)
-    if error:
+def finish(controls=None):
+    """End the suite. CONTROLS maps checks to a pattern that their output matches when the product
+    is broken: on the negative suite's system, or for a name that starts with "control: " later in
+    the same run. The suite fails unless exactly the broken ones failed, that way (predicates.py)."""
+    print(f"FINISH failed={[r['check'] for r in results if r['status'] == 'fail']}")
+    if controls and not NEGATIVE:
+        checks = [r for r in results if not r["check"].startswith("control: ")]
+        unproven = [r for r in checks if r["unproven"]]
+        print(f"CONTROLS cover {len(checks) - len(unproven)} of {len(checks)} checks")
+        for r in unproven:
+            print(f"UNPROVEN {r['check']}: {r['unproven']}")
+    if error := verdict(results, controls, NEGATIVE):
         raise Exception(error)
 
 
-def check(name, cmd, ok=lambda status, out: status == 0, timeout=900):
+def check(name, cmd, ok=lambda status, out: status == 0, timeout=900, unproven=""):
     status, out = user(cmd, timeout)
-    record(name, "pass" if ok(status, out) else "fail", f"exit={status} {out.strip()}")
+    record(name, "pass" if ok(status, out) else "fail", f"exit={status} {out.strip()}", unproven)
     return status, out
 
 
@@ -128,6 +135,7 @@ def graphical_login(tag):
     settle(1, "the greeter takes the last key")
     shot(f"{tag}-greeter-typed")
     machine.send_key("ret")
+    error = None
     try:
         machine.wait_until_succeeds(f"pgrep -u {USER} -x niri", timeout=90)
         machine.wait_until_succeeds(f"ls /run/user/$(id -u {USER})/niri.wayland-1.*.sock", timeout=60)
@@ -141,14 +149,21 @@ def graphical_login(tag):
         welcome = "&& niri msg -j windows | jq -e 'any(.title == \"Welcome\")'" if tag == "boot1" else ""
         user("for _ in $(seq 60); do [ -z \"$(systemctl --user list-jobs --no-legend | grep -Ev 'nuxos-probe|default.target')\" ] "
              f"{welcome} && break; sleep 0.5; done")
-        record(f"{tag}: greeter login", "pass")
         # Long cases run unattended; the launcher context needs an unlocked screen.
         user("dms ipc call inhibit enable")
     except Exception as e:
-        record(f"{tag}: greeter login", "fail", e)
-        shot(f"{tag}-login-failed")
-        raise  # nothing after this is meaningful without a session
-    shot(f"{tag}-desktop")
+        error = e
+    shot(f"{tag}-login-failed" if error else f"{tag}-desktop")
+    record(f"{tag}: greeter login", "fail" if error else "pass", error or "",
+           unproven="without a session the suite can only stop, which it does")
+    if error:
+        raise error
+
+
+def close_windows():
+    """All of them, because one that's still open could pass for the next one asked for."""
+    close = "ids=$(niri msg -j windows | jq '.[].id'); echo $ids; xargs -rn1 niri msg action close-window --id <<<$ids"
+    until(lambda: not user(close)[1].strip(), 20)
 
 
 def open_launcher(press=lambda: user("dms ipc call spotlight open"), timeout=90):
@@ -180,29 +195,15 @@ def launch(app, started):
 
 
 def keyring(tag):
-    check(f"{tag}: keyring login collection unlocked",
-          "busctl --user get-property org.freedesktop.secrets /org/freedesktop/secrets/collection/login "
-          "org.freedesktop.Secret.Collection Locked",
-          ok=lambda s, o: s == 0 and "false" in o)
+    # Each call is a new client. Without the patch in desktop.nix about 1 in 20 kills the daemon, and the next one is locked.
+    check(f"{tag}: keyring stays unlocked through 400 new clients",
+          "for _ in $(seq 400); do busctl --user get-property org.freedesktop.secrets "
+          "/org/freedesktop/secrets/collection/login org.freedesktop.Secret.Collection Locked 2>&1; done | sort | uniq -c",
+          ok=lambda s, o: o.split() == ["400", "b", "false"])
     check(f"{tag}: keyring store+lookup without prompt",
           f"printf v-{tag} | timeout 15 secret-tool store --label=nuxos nuxos {tag} && "
           f"timeout 15 secret-tool lookup nuxos {tag}",
           ok=lambda s, o: s == 0 and f"v-{tag}" in o)
-
-
-def dux_settings(tag):
-    out = ""
-
-    def persisted():  # Dux writes its files a moment after a change
-        nonlocal out
-        _, out = user("for k in niriLayoutGapsOverride popupTransparency clockDateFormat; do "
-                      "printf '%s=' $k; dms ipc call settings get $k; done; "
-                      "grep -h gaps ~/.config/niri/dms/layout.kdl; "
-                      "jq -c '{niriLayoutGapsOverride, popupTransparency, clockDateFormat}' ~/.config/dms/settings.json")
-        return all(s in out for s in ("niriLayoutGapsOverride=12", "popupTransparency=0.8",
-                                      'clockDateFormat="yyyy-MM-dd"', "gaps 12"))
-    ok = until(persisted, 10, every=1)
-    record(f"{tag}: three Dux settings persist", "pass" if ok else "fail", out)
 
 
 def no_failed_units(tag):
@@ -215,40 +216,22 @@ def no_failed_units(tag):
     record(f"{tag}: no unit failed this boot (system or user)", "fail" if failed else "pass", failed or "none")
 
 
-def seed_check(tag, mode, want):
-    _, out = user(f"/etc/nuxos-test/guest/seed-check.sh {mode}")
-    record(f"{tag}: seeded niri config.kdl ({mode})", "pass" if all(w in out for w in want) else "fail", out)
-
-
-def dms_restart(tag):
-    """Restart the Dux shell on its own and show a new process serves the same settings."""
-    pid = lambda: user("systemctl --user show -p MainPID --value dms.service")[1].strip()
-    before = pid()
-    user("systemctl --user restart dms.service")
-    dux_answers()
-    status, out = user("systemctl --user is-active dms.service")
-    after = pid()
-    ok = status == 0 and after not in ("", "0", before)
-    record(f"{tag}: dms restart gives a new PID", "pass" if ok else "fail", f"before={before} after={after} {out.strip()}")
-    user("dms ipc call inhibit enable")
-    dux_settings(tag)
-
-
-def niri_precedence(tag):
-    user("niri msg action spawn -- alacritty --class nuxos-width")
+def niri_layers(tag):
+    """The starter config.kdl includes what Dux writes, here its gaps, and after it the user's own
+    overrides.kdl, here a full-width column."""
+    user("niri msg action spawn -- alacritty --class nuxos-width; /etc/nuxos-test/guest/wait-window nuxos-width 30")
     out = ""
 
     def full_width():  # a new window grows to its width
         nonlocal out
         _, out = user("niri msg -j windows | jq -c 'map(select(.app_id==\"nuxos-width\"))[0].layout.tile_size[0]'; "
                       "niri msg -j outputs | jq 'to_entries[0].value.logical.width'")
-        return spans_output(out)
-    ok = until(full_width, 30, every=1)
-    status, valid = user("niri validate -c ~/.config/niri/config.kdl")
-    record(f"{tag}: niri overrides.kdl full-width column wins", "pass" if ok and status == 0 else "fail",
-           f"window and output width: {out.split()} {valid}")
+        return fills_output(out, gap=12)
+    ok = until(full_width, 10, every=1)
+    record(f"{tag}: Dux's gaps and the user's overrides.kdl reach Niri", "pass" if ok else "fail",
+           f"window and output width: {' '.join(out.split())}")
     shot(f"{tag}-niri-width")
-    user("niri msg action close-window --id $(niri msg -j windows | jq '.[]|select(.app_id==\"nuxos-width\").id')")
+    close_windows()
 
 
 start_all()

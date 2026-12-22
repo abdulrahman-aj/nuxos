@@ -17,6 +17,7 @@ opens() {
         new=$(niri msg -j windows | jq -c --argjson before "$before" 'map(select((.id | IN($before[]) | not) and .title != "Welcome") | {id, app_id, title, pid})')
         jq -e --arg app "$2" --arg title "$3" \
             'length == 1 and .[0].app_id == $app and (.[0].title | contains($title))' <<<"$new" >/dev/null && ok=0
+        jq -e --arg app "$2" 'length > 0 and .[0].app_id != $app' <<<"$new" >/dev/null && break # the wrong app
     done
     echo "opened: $new"
     sleep 2 # let it draw, for the screenshot
@@ -48,22 +49,12 @@ pdf) opens $media/sample.pdf firefox "Test Page" ;;
 image) opens $media/sample.png org.gnome.Loupe sample.png ;;
 text) opens $media/sample.txt org.gnome.TextEditor sample.txt ;;
 video) opens $media/sample.mp4 io.github.celluloid_player.Celluloid sample.mp4 ;;
-own-default)
-    # What a file manager's "always open with" writes.
-    xdg-mime default firefox.desktop image/png
-    opens $media/sample.png firefox sample.png
-    ;;
 icons)
     # The launcher's own lookup (Quickshell.iconPath in Dux's Paths.qml), in the environment
     # the shell gets. Entries without an Icon line show a letter by design.
     out=$(timeout 30 systemd-run --user --wait --pipe -q qs -p /etc/nuxos-test/guest/icons.qml 2>&1 | grep -o 'ICON .*')
     echo "$out"
     grep -q '^ICON ok' <<<"$out" && ! grep -q '^ICON missing' <<<"$out"
-    ;;
-neovim) # uses the desktop's clipboard, through wl-clipboard, which it leaves running behind it
-    nvim --headless -c 'let @+ = "from nvim"' -c 'quitall!' || exit 1
-    for _ in {1..20}; do [[ $(wl-paste) == "from nvim" ]] && exit; sleep 0.5; done
-    exit 1
     ;;
 web-fonts) timeout 60 python3 /etc/nuxos-test/guest/web-fonts.py /etc/nuxos-test/guest/fonts.html /tmp/apps-web-fonts.png ;;
 terminal-font) terminal_fonts JetBrainsMonoNerdFont 'Mi \357\202\233' ;; # U+F09B, a Nerd Font icon

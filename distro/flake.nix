@@ -116,7 +116,7 @@
           bash ${./test/test_skel.sh} ${./modules/nuxos/nuxos-skel.sh} && touch $out
         '';
         predicates = pkgs.runCommand "nuxos-predicates-test" { nativeBuildInputs = [ pkgs.python3 ]; } ''
-          cd ${./test} && python3 -B test_predicates.py && python3 -B test_waits.py && touch $out
+          cd ${./test} && python3 -B test_predicates.py && python3 -B test_waits.py && python3 -B test_controls.py && touch $out
         '';
       };
     };

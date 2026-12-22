@@ -1,15 +1,32 @@
 # Test harness only; the system under test is ./node.nix.
 # Run the driver outside the Nix sandbox so the guest reaches the internet.
-# `negative = true` is the negative control: Open/Save no longer prefers Dux Files, and the
-# run passes only if the portal check catches it (desktop.py DESKTOP_NEGATIVE_FAILS).
+# `negative = true` is the negative control: it breaks what the first session checks, and passes
+# only if exactly those checks fail, each in the way that desktop.py's CONTROLS says.
 { negative ? false }:
 {
   name = if negative then "nuxos-desktop-negative" else "nuxos-desktop";
   nodes.machine = { lib, pkgs, ... }: {
     imports = [ ./node.nix (lib.mkIf negative {
       environment.etc."nuxos-test/negative".text = "";
-      # Above desktop.nix's mkForce (50): GTK's chooser only.
+      # GTK's chooser only, above desktop.nix's mkForce (50). No portal for the color scheme.
       xdg.portal.config.niri."org.freedesktop.impl.portal.FileChooser" = lib.mkOverride 10 [ "gtk" ];
+      xdg.portal.config.niri."org.freedesktop.impl.portal.Settings" = "none";
+      # Starter files as links into /etc, which the user can't edit. And a config.kdl that includes
+      # neither Dux's files nor the user's.
+      systemd.user.services.nuxos-skel.serviceConfig.ExecStart = lib.mkForce "${pkgs.coreutils}/bin/cp -rsT /etc/nuxos/skel %h";
+      environment.etc."nuxos/skel/.config/niri/config.kdl".source = lib.mkForce
+        (pkgs.writeText "config.kdl" ''include "/etc/nuxos/niri/defaults.kdl"'');
+      # A service that can't start.
+      systemd.user.services.dsearch.serviceConfig.ExecStart = [ "" "${pkgs.coreutils}/bin/false" ];
+      # The keyring without our patch: its daemon dies, and the next one is locked.
+      nixpkgs.overlays = lib.mkAfter [ (_: prev: { inherit (import prev.path { inherit (prev) system; }) gnome-keyring; }) ];
+      # A default font the way NixOS sets it, which binds strongly, and the wrong one.
+      fonts.fontconfig.defaultFonts.monospace = [ "DejaVu Sans Mono" ];
+      # The wrong apps.
+      xdg.mime.defaultApplications = lib.genAttrs [ "x-scheme-handler/https" "application/pdf" "image/png" ] (_: "org.gnome.TextEditor.desktop")
+        // lib.genAttrs [ "text/plain" "video/mp4" ] (_: "org.gnome.Loupe.desktop");
+      # Packages that desktop.nix forgot.
+      environment.extraSetup = "rm -r $out/share/icons/Adwaita $out/etc/xdg/autostart/xdg-user-dirs.desktop";
     }) ];
     # What apps.py opens: Dux's printer test page, a text file, and a test pattern as an image
     # and a video.
@@ -22,20 +39,11 @@
     '';
     environment.etc."nuxos-test/niri-overrides.kdl".source = ./fixture/niri-overrides.kdl;
     # Stands in for an ordinary `nixos-rebuild switch` to a changed system.
-    specialisation.rebuilt.configuration = {
-      environment.etc."nuxos-rebuilt".text = "rebuilt\n";
-      environment.systemPackages = [ pkgs.hello ];
-      # A changed shipped seed must not overwrite the user's edited config.kdl.
-      environment.etc."nuxos/skel/.config/niri/config.kdl".source = lib.mkForce
-        (pkgs.writeText "config.kdl" (builtins.readFile ../modules/nuxos/niri/config.kdl + "// nuxos-rebuilt-seed\n"));
-    };
+    specialisation = lib.mkIf (!negative) { rebuilt.configuration.environment.systemPackages = [ pkgs.hello ]; };
   };
   extraPythonPackages = p: [ p.pillow ];
   # QMPSession.send is annotated dict[str, str]; input-send-event needs nested lists.
   skipTypeCheck = true;
-  testScript = builtins.readFile ./common.py + builtins.readFile ./predicates.py
-    + (if negative then "" else builtins.readFile ./desktop-setup.py)
-    + builtins.readFile ./desktop.py
-    + (if negative then "" else builtins.readFile ./desktop-rest.py + builtins.readFile ./apps.py)
-    + "finish(DESKTOP_NEGATIVE_FAILS if NEGATIVE else ())\n";
+  testScript = builtins.readFile ./common.py + builtins.readFile ./predicates.py + builtins.readFile ./desktop.py
+    + builtins.readFile ./apps.py + (if negative then "" else builtins.readFile ./desktop-rest.py) + "finish(CONTROLS)\n";
 }
