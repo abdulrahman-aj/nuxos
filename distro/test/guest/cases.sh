@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # cases.sh CONTEXT: run the experiment cases in whatever environment launched
 # this script, and write one TSV row per case to /tmp/nuxos/CONTEXT.tsv.
-# The launch context (an interactive terminal, bash -c, the Dux launcher) is the variable
-# under test, so this script must not repair PATH or other environment itself.
+# The launch context (the Dux launcher) is the variable under test, so this script must not
+# repair PATH or other environment itself.
 set -u
 ctx=$1
 out=/tmp/nuxos/$ctx
@@ -69,8 +69,7 @@ run_case script-usr-bin-gh 120 "
     s=\$(mktemp) && printf '#!/usr/bin/env bash\n/usr/bin/gh --version\n' >\$s && chmod +x \$s && \$s"
 
 run_case flatpak-install 2700 "
-    flatpak remote-add --user --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo &&
-    flatpak install --user -y --noninteractive --or-update flathub com.github.tchx84.Flatseal"
+    flatpak install -y --noninteractive --or-update flathub com.github.tchx84.Flatseal"
 run_case flatpak-launch 120 "
     flatpak run com.github.tchx84.Flatseal >$out/flatseal.log 2>&1 &
     export NIRI_SOCKET=\${NIRI_SOCKET:-\$(ls /run/user/\$(id -u)/niri.*.sock | head -1)}

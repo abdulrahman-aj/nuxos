@@ -1,5 +1,5 @@
 {
-  description = "NuxOS: a NixOS distro with the Niri and Dux desktop, pragmatic (no Home Manager)";
+  description = "NuxOS: a NixOS-based distro with the Niri and Dux desktop";
 
   # nixos-unstable, the channel the hardware run passed on (Linux 7.3.9,
   # Mesa 26.3.2, Dux 2.1.2). The channel branch, not master, so everything substitutes
@@ -28,20 +28,25 @@
         description = "A NuxOS machine: what the installer generates";
       };
 
-      checks.x86_64-linux = builtins.mapAttrs (_: pkgs.testers.runNixOSTest) {
+      # runTest rather than pkgs.testers.runNixOSTest, which makes nixpkgs.config read-only and
+      # so rejects the template's allowUnfree.
+      checks.x86_64-linux = builtins.mapAttrs (_: test: nixpkgs.lib.nixos.runTest { imports = [ test ]; hostPkgs = pkgs; }) {
         distro = import ./test/distro.nix { };
         distro-negative = import ./test/distro.nix { negative = true; };
         desktop = import ./test/desktop.nix { };
         desktop-negative = import ./test/desktop.nix { negative = true; };
+        generations = import ./test/generations.nix;
       } // {
-        # The template's flake, unchanged apart from its nuxos input, builds a system.
-        template = host.nixosConfigurations.nuxos.config.system.build.toplevel;
+        # The template's flake, unchanged apart from its nuxos input, builds a system and
+        # accepts a package with a proprietary license.
+        template = let t = host.nixosConfigurations.nuxos; in
+          builtins.seq t.pkgs.vscode.drvPath t.config.system.build.toplevel;
         # `nixos-rebuild switch --flake .` picks the hostname: a renamed host must still match.
         template-hostname =
           let names = builtins.attrNames renamed.nixosConfigurations;
           in assert nixpkgs.lib.assertMsg (names == [ "nuxos" "nuxos-test" ]) "host outputs: ${toString names}";
           pkgs.runCommand "template-hostname" { } "echo ${toString names} > $out";
-        skel = pkgs.runCommand "nuxos-skel-test" { } ''
+        skel = pkgs.runCommand "nuxos-skel-test" { nativeBuildInputs = [ pkgs.jq ]; } ''
           bash ${./test/test_skel.sh} ${./modules/nuxos/nuxos-skel.sh} && touch $out
         '';
         predicates = pkgs.runCommand "nuxos-predicates-test" { nativeBuildInputs = [ pkgs.python3 ]; } ''

@@ -1,11 +1,10 @@
-# Distro suite (test/distro.nix). Boot 1 logs in as a fresh user with an empty home,
-# so the keys exercise NuxOS's own binds, then installs agent CLIs from a mise manifest,
-# the home's only setup. Boot 2 starts a session with them installed and runs every launch
-# context. The run fails unless exactly the expected checks fail (none, or the negative
-# control's).
+# Distro suite (test/distro.nix). Boot 1 logs in as a fresh user with an empty home, so the
+# keys, first-day defaults and lock checks exercise what NuxOS ships. It then installs agent
+# CLIs and Node from a mise manifest, the home's only setup. Boot 2 starts a session with them
+# installed and runs every launch context. The run fails unless exactly the expected checks
+# fail (none, or the negative control's).
 import subprocess
 
-G = "/etc/nuxos-test/guest"
 # What the negative control (distro.nix) breaks; each check must catch it.
 NEGATIVE_FAILS = {
     "keys: Mod+T opens a terminal window",
@@ -13,6 +12,13 @@ NEGATIVE_FAILS = {
     "keys: the volume key steps the volume by 3%",
     "boot1: Qt apps get the gtk3 theme (user services, Niri spawns)",
     "boot1: portal starts for the user and nowhere fails",
+    "boot1: greeter and desktop use the host's keyboard layouts",
+    "boot1: Flathub is there the first time Flatpak runs",
+    "boot1: Dux switches the power profile",
+    "boot1: npm install -g puts a command on PATH",
+    "boot1: mise installs Node without compiling it",
+    "lock: Dux loaded the shipped lock settings",
+    "lock: the session is locked before suspend and stays locked after resume",
 }
 
 
@@ -29,6 +35,18 @@ def poll(cmd, ok, timeout=20):
             return True, out
         time.sleep(1)
     return False, out
+
+
+def layouts(name):
+    """The keyboard layouts NAME's Niri uses. Niri starts with "us" and applies the host's when
+    systemd-localed answers, so give it 20 seconds."""
+    for _ in range(20):
+        _, out = machine.execute(f"rt=/run/user/$(id -u {name}); runuser -u {name} -- "
+                                 "env NIRI_SOCKET=$(ls $rt/niri.*.sock | head -1) niri msg -j keyboard-layouts")
+        if "German" in out:
+            break
+        time.sleep(1)
+    return out.strip()
 
 
 def journal_portal(tag):
@@ -49,25 +67,12 @@ def journal_portal(tag):
            f"query exit={status}; jobs (uid type result):\n{jobs}user portal: {active.strip()}")
 
 
-def probe_file(ctx, timeout=900):
-    try:
-        machine.wait_until_succeeds(f"test -e /tmp/nuxos/probe-{ctx}.done", timeout=timeout)
-    except Exception as e:
-        return f"probe {ctx} never finished: {e}"
-    return machine.succeed(f"cat /tmp/nuxos/probe-{ctx}.txt")
-
-
-def judge_probe(tag, out, status=0):
-    """STATUS: how the context itself ended (the SSH session); nonzero fails both checks."""
-    out = f"exit={status}\n{out}"
-    record(f"{tag}: agents resolve", "pass" if status == 0 and agents_ok(out) else "fail", out)
-    record(f"{tag}: fresh uv run --with numpy imports NumPy", "pass" if status == 0 and uv_ok(out) else "fail", out)
-
-
 # The launcher entry must exist before login, so the launcher indexes it.
 user(f"mkdir -p ~/.local/share/applications && printf '%s\\n' '[Desktop Entry]' 'Type=Application' "
      f"'Name=NuxOS Probe' 'Exec={G}/probe.sh launcher' 'Terminal=false' "
      "> ~/.local/share/applications/nuxos-probe.desktop")
+machine.wait_until_succeeds("pgrep -u dms-greeter -x niri", timeout=180)
+greeter_layouts = layouts("dms-greeter")
 graphical_login("boot1")
 no_failed_units("boot1")
 journal_portal("boot1")
@@ -84,6 +89,23 @@ record("boot1: bluetooth, upower and rtkit-daemon running", "pass" if states == 
 check("boot1: Qt apps get the gtk3 theme (user services, Niri spawns)", f"{G}/qt-env.sh",
       ok=lambda s, o: s == 0 and qt_themed(o))
 shot("boot1-bar")
+
+# --- What a new user meets on the first day, before they set anything up.
+desktop_layouts = layouts(USER)
+record("boot1: greeter and desktop use the host's keyboard layouts",
+       "pass" if "German" in greeter_layouts and "German" in desktop_layouts else "fail",
+       f"greeter {greeter_layouts} desktop {desktop_layouts}")
+# From Niri: Flatpak's helper adds the remote only for the active local session's user.
+check("boot1: Flathub is there the first time Flatpak runs", f"{G}/spawned 'flatpak remotes --columns=name,url'",
+      ok=lambda s, o: s == 0 and "https://dl.flathub.org/repo/" in o)
+check("boot1: Dux switches the power profile",
+      "dms ipc call powerprofile set power-saver; sleep 1; dms ipc call powerprofile status; powerprofilesctl get; "
+      "dms ipc call powerprofile set balanced", ok=lambda s, o: o.split().count("power-saver") == 2)
+check("boot1: npm install -g puts a command on PATH", "npm install -g cowsay 2>&1 && cowsay ok")
+# Downloading takes seconds. Compiling takes many minutes, but may succeed in the end.
+check("boot1: mise installs Node without compiling it",
+      "set -o pipefail; timeout 120 mise install node@22 2>&1 | tail -5 && mise exec node@22 -- node --version",
+      ok=lambda s, o: s == 0 and o.split()[-1].startswith("v22."))
 
 # --- Real key presses through QMP. Super is Niri's Mod on a TTY session.
 count = "niri msg -j windows | jq '[.[]|select(.app_id==\"Alacritty\")]|length'"
@@ -112,6 +134,53 @@ after = user("wpctl get-volume @DEFAULT_AUDIO_SINK@")[1]
 step = volume_step(before, after)
 record("keys: the volume key steps the volume by 3%", "pass" if step == 0.03 else "fail",
        f"{before.strip()} -> {after.strip()} (step {step})")
+
+
+def locked():
+    """True or False, as Dux answers; None when it doesn't, which no check may take for unlocked."""
+    return lock_answer(*user("dms ipc call lock isLocked"))
+
+
+def suspend_and_resume():
+    """Suspend through logind, as closing the lid does. pm_test stops the kernel after it has
+    frozen every process, and thaws them 5 seconds later: the virtio-fs store refuses the next
+    step, suspending devices."""
+    machine.succeed("echo freezer >/sys/power/pm_test; systemctl suspend")
+    machine.wait_until_succeeds("journalctl -b -k -o cat | grep -x 'PM: suspend exit'", timeout=60)
+
+
+def lock_checks():
+    """Runs last in boot 1, because it suspends the machine."""
+    keys = "lockBeforeSuspend acLockTimeout batteryLockTimeout acPostLockMonitorTimeout batteryPostLockMonitorTimeout"
+    get = f"for k in {keys}; do dms ipc call settings get $k; done"
+    check("lock: Dux loaded the shipped lock settings", get,
+          ok=lambda s, o: o.split() == ["true", "600", "600", "60", "60"])
+
+    user("dms ipc call inhibit disable")
+    idle = locked()
+    suspend_and_resume()
+    after = locked()
+    # distro.nix asks Dux once more, after apps have prepared for sleep and before the kernel is told to.
+    asleep = lock_answer(*machine.execute("cat /run/lock-at-sleep"))
+    shot("lock-resumed")
+    record("lock: the session is locked before suspend and stays locked after resume",
+           "pass" if (idle, asleep, after) == (False, True, True) else "fail",
+           f"locked: idle={idle} going to sleep={asleep} resumed={after}")
+    if after:
+        machine.send_chars(PASSWORD, delay=dt.timedelta(milliseconds=100))
+        machine.send_key("ret")
+        time.sleep(5)
+        state = locked()
+        record("lock: the password unlocks the session", "pass" if state is False else "fail", f"locked={state}")
+
+    # The change goes through Dux, as from its Settings window, and must outlive the shell.
+    _, out = user("dms ipc call settings set acLockTimeout 20 >/dev/null; sleep 1; systemctl --user restart dms.service; sleep 15; "
+                  f"{get}; cat ~/.config/dms/config.d/*.json")
+    states = [locked()]
+    time.sleep(30)
+    states.append(locked())
+    record("lock: a timeout changed in Dux survives a restart and locks the idle session",
+           "pass" if out.split()[1:2] == ["20"] and states == [False, True] else "fail", f"locked={states} {out}")
 
 
 def ssh(cmd, key, timeout=900):
@@ -170,6 +239,7 @@ def launch_contexts():
            "pass" if uv_import_failed(out) else "fail", out)
 
 
+lock_checks()
 if not NEGATIVE:  # the negative control stops after boot 1's checks
     setup_for_boot2()
     launch_contexts()

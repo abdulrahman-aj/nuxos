@@ -12,6 +12,8 @@ export NUXOS_SKEL=$root/skel
 mkdir -p "$NUXOS_SKEL/.config/niri"
 echo seed-config >"$NUXOS_SKEL/.config/niri/config.kdl"
 echo seed-profile >"$NUXOS_SKEL/.bash_profile"
+mkdir -p "$NUXOS_SKEL/.config/dms/config.d"
+echo '{ "acLockTimeout": 600, "batteryLockTimeout": 600, "lockBeforeSuspend": true }' >"$NUXOS_SKEL/.config/dms/config.d/00-nuxos-lock.json"
 fails=0
 
 # check NAME TEST...: record whether the test command succeeds.
@@ -103,6 +105,22 @@ for f in .profile .bash_login; do
     check "existing $f: no .bash_profile to shadow it" test ! -e "$home/.bash_profile"
     check "existing $f: config.kdl still copied" grep -qx seed-config "$home/.config/niri/config.kdl"
 done
+
+# Dux settings from before NuxOS: a lock timeout in settings.json, another in a config.d file
+# that Dux reads before the starter, and something unrelated.
+setup_dux() {
+    mkdir -p "$home/.config/dms/config.d"
+    echo '{ "acLockTimeout": 60, "popupTransparency": 0.8 }' >"$home/.config/dms/settings.json"
+    echo '{ "batteryLockTimeout": 0 }' >"$home/.config/dms/config.d/00-mine.json"
+}
+# What Dux ends up with: settings.json, then config.d in order, later files winning.
+dux_reads() { jq -s -r "add | [.acLockTimeout, .batteryLockTimeout, .lockBeforeSuspend] | @tsv" "$home"/.config/dms/{settings,config.d/*}.json; }
+run dux
+check "Dux settings: the user's lock choices win, the other defaults apply" test "$(dux_reads)" = $'60\t0\ttrue'
+setup_broken_dux() { mkdir -p "$home/.config/dms"; echo '{ "acLockTimeout": 60,' >"$home/.config/dms/settings.json"; }
+run broken_dux
+check "unreadable Dux settings: exit 0" test "$status" -eq 0
+check "unreadable Dux settings: nothing that could override them" test ! -e "$home/.config/dms/config.d/00-nuxos-lock.json"
 
 echo "$fails failed"
 exit $((fails > 0))

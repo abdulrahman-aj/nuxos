@@ -2,7 +2,7 @@
 # run-virgl.sh NAME [driver args]: run-test.sh with a virgl GPU backed by the host's render node.
 # Niri finds no allocator on virtio-gpu without virgl, so the greeter would stay black.
 set -u
-P=$HOME/Work/NuxOS-prototype
+P=$(cd "$(dirname "$0")/../.." && pwd) # the repository, which ignores out/ and result-*
 here=$(dirname "$0")
 [[ -e $P/result-mesa ]] || nix build --out-link "$P/result-mesa" github:NixOS/nixpkgs/278fc0985ac9e8660f513971a9192699f0b63dd1#mesa
 . "$here/host-gl-env.sh" "$(readlink -f "$P/result-mesa")"

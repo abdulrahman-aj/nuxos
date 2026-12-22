@@ -11,13 +11,15 @@
   hardware.cpu.intel.updateMicrocode = lib.mkDefault true;
   # AMD needs only amdgpu, the firmware and Mesa (RADV). Intel GPUs also want the
   # VA-API driver for video decode.
-  hardware.graphics = { enable = true; extraPackages = [ pkgs.intel-media-driver ]; };
+  hardware.graphics.extraPackages = [ pkgs.intel-media-driver ];
 
   # Dux's Bluetooth menu talks to BlueZ; PipeWire's WirePlumber picks up Bluetooth audio.
-  hardware.bluetooth = { enable = true; powerOnBoot = true; };
-  # Realtime scheduling for PipeWire, and the power and battery state Dux's bar reads.
-  security.rtkit.enable = true;
-  services.upower.enable = true;
+  hardware.bluetooth.enable = lib.mkDefault true;
+  # Realtime scheduling for PipeWire, the battery state Dux's bar reads, and the backend of
+  # its power profile selector. Turn the last one off to use TLP or auto-cpufreq.
+  security.rtkit.enable = lib.mkDefault true;
+  services.upower.enable = lib.mkDefault true;
+  services.power-profiles-daemon.enable = lib.mkDefault true;
 
   # Realtek RTL8852CU USB Wi-Fi (rtw89_8852cu) first shows up as a 0bda:1a2b storage
   # device holding its Windows driver; switch it to Wi-Fi mode.

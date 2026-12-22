@@ -23,6 +23,13 @@
         environment.etc."nuxos/niri/binds.kdl".source = lib.mkForce (pkgs.writeText "no-binds.kdl" "");
         # No Qt theme from NuxOS for Qt apps (Dux's own apps default to gtk3 regardless).
         environment.etc."environment.d/90-nuxos-qt.conf".enable = lib.mkForce false;
+        # Each day-one default taken away, as if NuxOS had never set it.
+        services.xserver.xkb.layout = lib.mkForce "us";
+        environment.etc."flatpak/remotes.d/flathub.flatpakrepo".enable = lib.mkForce false;
+        environment.etc."mise/conf.d/nuxos.toml".enable = lib.mkForce false;
+        environment.etc."nuxos/skel/.config/dms/config.d/00-nuxos-lock.json".enable = lib.mkForce false;
+        services.power-profiles-daemon.enable = false;
+        programs.npm.npmrc = lib.mkForce "";
         # The greeter portal bug's mechanism: a client in the greeter's session activates the
         # portal, whose start then fails there. "-": the client's own failure is beside the point.
         systemd.user.services.nuxos-greeter-portal = {
@@ -46,6 +53,14 @@
       # A sound card for PipeWire, so the volume key has a sink to step.
       virtualisation.qemu.options = [ "-audiodev none,id=snd0" "-device intel-hda" "-device hda-duplex,audiodev=snd0" ];
       services.openssh.enable = true;
+      # Whether Dux has locked the session by the time the machine goes to sleep: logind starts
+      # this target once apps have released their sleep delays, before it suspends.
+      systemd.services.lock-at-sleep = {
+        wantedBy = [ "sleep.target" ];
+        before = [ "sleep.target" ];
+        serviceConfig = { Type = "oneshot"; StandardOutput = "truncate:/run/lock-at-sleep"; };
+        script = "/run/wrappers/bin/su - tester -c '. /etc/nuxos-test/guest/session-env; dms ipc call lock isLocked'";
+      };
       # The driver runs ssh on the host against this port; it must be free on the host.
       virtualisation.forwardPorts = [ { from = "host"; host.address = "127.0.0.1"; host.port = 22331; guest.port = 22; } ];
     };

@@ -3,10 +3,13 @@
 # Arch's /etc/skel but for homes that already exist. A file is placed only where nothing
 # of the user's is in the way: never over an existing file or link (dangling included),
 # never through a symlinked directory (Stow folds whole directories into links), and
-# ~/.bash_profile only when Bash has no login file yet. Anything skipped is logged; the
-# unit never fails, because a skipped starter file is not an error.
+# ~/.bash_profile only when Bash has no login file yet. Starter Dux settings leave out what
+# the user's Dux files already set. Anything skipped is logged; the unit never fails, because
+# a skipped starter file is not an error.
 skel=${NUXOS_SKEL:-/etc/nuxos/skel}
 home=${HOME:?}
+trimmed=$(mktemp)
+trap 'rm -f "$trimmed"' EXIT
 
 exists() { [[ -e $1 || -L $1 ]]; }
 
@@ -29,8 +32,22 @@ blocker() {
     fi
 }
 
+# Dux reads config.d over settings.json, so a starter file would override choices the user
+# made earlier. Write SRC to $trimmed without the settings that any of their files sets.
+trim_dux() {
+    local f mine=()
+    for f in "$home"/.config/dms/{settings,config.d/*}.json; do [[ -e $f ]] && mine+=("$f"); done
+    jq -s --slurpfile starter "$1" '(add // {}) as $mine | $starter[0]
+        | with_entries(select(.key as $k | $mine | has($k) | not))' /dev/null "${mine[@]}" >"$trimmed"
+}
+
 while IFS= read -r -d '' rel; do
     why=$(blocker "$rel")
+    src=$skel/$rel
+    if [[ -z $why && $rel == .config/dms/config.d/* ]]; then
+        trim_dux "$src" 2>/dev/null || why="can't read your Dux settings"
+        src=$trimmed
+    fi
     if [[ -n $why ]]; then
         echo "skip ~/$rel: $why"
         continue
@@ -39,7 +56,7 @@ while IFS= read -r -d '' rel; do
     # file in between (first-login setup, a dotfile sync). none-fail creates the destination
     # exclusively and fails instead of replacing it; that lost race is a skip too.
     if mkdir -p "$(dirname "$home/$rel")" &&
-        cp -LT --update=none-fail --no-preserve=mode,ownership "$skel/$rel" "$home/$rel" 2>/dev/null; then
+        cp -LT --update=none-fail --no-preserve=mode,ownership "$src" "$home/$rel" 2>/dev/null; then
         echo "copied ~/$rel"
     elif exists "$home/$rel"; then
         echo "skip ~/$rel: created by something else meanwhile"

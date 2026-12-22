@@ -43,6 +43,9 @@ in
   boot.loader.systemd-boot.enable = true;
   boot.loader.efi.canTouchEfiVariables = true;
 
+  # Allows packages with proprietary licenses, such as vscode. Delete it to allow only free ones.
+  nixpkgs.config.allowUnfree = true;
+
   # The NixOS release this machine was installed with. Don't change it on upgrades.
   system.stateVersion = "27.05";
 }

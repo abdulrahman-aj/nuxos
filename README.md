@@ -5,3 +5,13 @@ NuxOS is an experiment in moving the Niri and Dux desktop from
 installer, for the owner and a few friends.
 
 Nothing is decided yet. The repository holds the design discussion and the prototypes that test it.
+
+## Your own dotfiles
+
+At each login NuxOS copies starter files into your home wherever nothing of yours is in the
+way. If you link your dotfiles with Stow after the first login, delete the starter files your
+dotfiles replace first, or Stow reports them as conflicts and links nothing:
+
+- `~/.bash_profile`, also when your dotfiles use `~/.profile` or `~/.bash_login`: Bash reads only one of them
+- `~/.config/niri/config.kdl`
+- `~/.config/dms/config.d/00-nuxos-lock.json` (locking on suspend and after 10 idle minutes), also when your dotfiles set these in Dux's `settings.json` or in a `config.d` file that sorts before it: this file wins over both

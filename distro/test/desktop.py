@@ -1,7 +1,7 @@
-# Desktop suite (test/desktop.nix): parity, portal, theme, settings, the friction cases in
-# three launch contexts, then reboot and rebuild. Like the distro suite, it fails unless
-# exactly the expected checks fail. The negative control stops after the portal check, the
-# one it breaks; desktop-rest.py is everything after that.
+# Desktop suite (test/desktop.nix): parity, portal, theme, settings, the friction cases from
+# the launcher, probes in two other contexts, then reboot and rebuild. Like the distro suite,
+# it fails unless exactly the expected checks fail. The negative control stops after the
+# portal check, the one it breaks; desktop-rest.py is everything after that.
 DESKTOP_NEGATIVE_FAILS = {"portal: Ctrl+O in GTK opens the Dux Files chooser"}
 
 # --- Check 2: desktop parity, first boot.

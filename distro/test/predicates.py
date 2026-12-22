@@ -23,6 +23,21 @@ def uv_ok(out):
             and re.search(r"^uv-numpy: /\S+ \d+\.\d+", out, re.M) is not None)
 
 
+def mise_prebuilt(out):
+    """probe.sh: mise's effective all_compile is off, so it downloads runtimes instead of compiling."""
+    return re.search(r"^mise-all-compile: false$", out, re.M) is not None
+
+
+def npm_global_ok(out):
+    """probe.sh: `npm install -g cowsay` worked and `cowsay` then ran by name."""
+    return re.search(r"^npm-global: exit=0$", out, re.M) is not None
+
+
+def lock_answer(status, out):
+    """Dux's reply to `lock isLocked`: True, False, or None for a failed or unreadable query."""
+    return {"true": True, "false": False}.get(out.strip()) if status == 0 else None
+
+
 def volume_step(before, after):
     """Step between two `wpctl get-volume` outputs, or None if either is unreadable."""
     nums = [re.search(r"Volume: ([\d.]+)", s) for s in (before, after)]

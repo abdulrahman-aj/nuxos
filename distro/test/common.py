@@ -11,6 +11,7 @@ from PIL import Image, ImageStat
 
 USER = "tester"  # test/host.nix
 PASSWORD = "nuxos-test"
+G = "/etc/nuxos-test/guest"
 OUT = Path(machine.out_dir)
 results = []
 # The suite's negative control (test/*.nix `negative = true`) marks itself in /etc.
@@ -42,6 +43,23 @@ def check(name, cmd, ok=lambda status, out: status == 0, timeout=900):
     status, out = user(cmd, timeout)
     record(name, "pass" if ok(status, out) else "fail", f"exit={status} {out.strip()}")
     return status, out
+
+
+def probe_file(ctx, timeout=900):
+    try:
+        machine.wait_until_succeeds(f"test -e /tmp/nuxos/probe-{ctx}.done", timeout=timeout)
+    except Exception as e:
+        return f"probe {ctx} never finished: {e}"
+    return machine.succeed(f"cat /tmp/nuxos/probe-{ctx}.txt")
+
+
+def judge_probe(tag, out, status=0):
+    """STATUS: how the context itself ended (the SSH session); nonzero fails every check."""
+    out = f"exit={status}\n{out}"
+    record(f"{tag}: agents resolve", "pass" if status == 0 and agents_ok(out) else "fail", out)
+    record(f"{tag}: fresh uv run --with numpy imports NumPy", "pass" if status == 0 and uv_ok(out) else "fail", out)
+    record(f"{tag}: mise takes prebuilt runtimes", "pass" if status == 0 and mise_prebuilt(out) else "fail", out)
+    record(f"{tag}: npm install -g puts a command on PATH", "pass" if status == 0 and npm_global_ok(out) else "fail", out)
 
 
 def shot(name):

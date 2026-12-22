@@ -1,7 +1,7 @@
 # Run: python3 test/test_predicates.py. Checks the distro suite's rules on canned outputs,
 # including the failures the first rules let through (loader errors, one agent failing).
-from predicates import (agents_ok, case_table_ok, launcher_opened, parse_cases, portal_ok, qt_themed, theme_ok, uv_import_failed, uv_ok,
-                        verdict, volume_step)
+from predicates import (agents_ok, case_table_ok, launcher_opened, lock_answer, mise_prebuilt, npm_global_ok, parse_cases,
+                        portal_ok, qt_themed, theme_ok, uv_import_failed, uv_ok, verdict, volume_step)
 
 GOOD = """claude: exit=0 /home/tester/.local/share/mise/shims/claude 2.1.353 (Claude Code)
 codex: exit=0 /home/tester/.local/share/mise/shims/codex codex-cli 0.179.0
@@ -27,6 +27,24 @@ uv_cases = {
     "import failed": ("uv-numpy: exit=1\nImportError: libstdc++.so.6: cannot open shared object file\n", False),
     "exit 0 but no import line": ("uv-numpy: exit=0\n", False),
     "probe never ran": ("", False),
+}
+mise_cases = {
+    "prebuilt": ("mise-all-compile: false\n", True),
+    "NixOS default": ("mise-all-compile: true\n", False),
+    "mise missing": ("probe.sh: line 21: mise: command not found\nmise-all-compile: \n", False),
+}
+npm_cases = {
+    "installed and ran": (" ____\n< ok >\nnpm-global: exit=0\n", True),
+    "store path not writable": ("npm error code EACCES\nnpm-global: exit=243\n", False),
+    "not on PATH": ("added 41 packages\ncowsay: command not found\nnpm-global: exit=127\n", False),
+    "probe never ran": ("", False),
+}
+lock_cases = {
+    "locked": ((0, "true\n"), True),
+    "unlocked": ((0, "false\n"), False),
+    "shell not running": ((1, "IPC unavailable\n"), None),
+    "query failed after answering": ((1, "false\n"), None),
+    "no answer": ((0, ""), None),
 }
 volume_cases = {
     "3% up": (("Volume: 0.40", "Volume: 0.43"), 0.03),
@@ -110,6 +128,9 @@ cases_cases = {
 
 bad = [f"agents {name}" for name, (out, want) in agent_cases.items() if agents_ok(out) != want]
 bad += [f"uv {name}" for name, (out, want) in uv_cases.items() if uv_ok(out) != want]
+bad += [f"mise {name}" for name, (out, want) in mise_cases.items() if mise_prebuilt(out) != want]
+bad += [f"npm {name}" for name, (out, want) in npm_cases.items() if npm_global_ok(out) != want]
+bad += [f"lock {name}" for name, (args, want) in lock_cases.items() if lock_answer(*args) is not want]
 bad += [f"volume {name}" for name, (args, want) in volume_cases.items() if volume_step(*args) != want]
 bad += [f"control {name}" for name, (out, want) in control_cases.items() if uv_import_failed(out) != want]
 bad += [f"launcher {name}" for name, (args, want) in launcher_cases.items() if launcher_opened(*args) != want]
@@ -119,7 +140,8 @@ bad += [f"verdict {name}" for name, (args, want) in verdict_cases.items() if (ve
 bad += [f"theme {name}" for name, (args, want) in theme_cases.items() if theme_ok(*args) != want]
 bad += [f"cases {name}" for name, (tsv, want) in cases_cases.items() if parse_cases(tsv) != want]
 bad += [f"table {name}" for name, (args, want) in table_cases.items() if case_table_ok(*args) != want]
-for kind, cases in (("agents", agent_cases), ("uv", uv_cases), ("volume", volume_cases), ("control", control_cases),
+for kind, cases in (("agents", agent_cases), ("uv", uv_cases), ("mise", mise_cases), ("npm", npm_cases), ("lock", lock_cases),
+                    ("volume", volume_cases), ("control", control_cases),
                     ("launcher", launcher_cases), ("qt", qt_cases), ("portal", portal_cases),
                     ("verdict", verdict_cases), ("theme", theme_cases), ("cases", cases_cases),
                     ("table", table_cases)):

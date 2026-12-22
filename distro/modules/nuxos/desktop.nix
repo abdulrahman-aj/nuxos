@@ -24,8 +24,8 @@ in
   programs.dux-shell.enable = true;
   services.displayManager.dux-greeter = { enable = true; compositor.name = "niri"; };
   programs.dux-files = { enable = true; systemd.enable = true; portal.enable = true; };
-  programs.dux-calendar = { enable = true; systemd.enable = true; };
-  programs.dux-search.enable = true;
+  programs.dux-calendar = { enable = lib.mkDefault true; systemd.enable = true; };
+  programs.dux-search.enable = lib.mkDefault true;
   # Open/Save go to Dux Files first, GTK as fallback, as on arch-niri-dux. Niri's module sets "gtk" alone.
   xdg.portal.config.niri."org.freedesktop.impl.portal.FileChooser" = lib.mkForce [ "dfiles" "gtk" ];
 
@@ -33,18 +33,30 @@ in
   environment.etc."nuxos/niri/binds.kdl".source = niriBinds;
   environment.etc."nuxos/niri/session.kdl".source = ./niri/session.kdl;
   # Starter files, like Arch's /etc/skel: copied into each user's home at login where
-  # nothing of the user's is in the way (nuxos-skel.sh), so edits and dotfile managers
-  # win. A user unit, not tmpfiles: per-user tmpfiles can't be derived from users.users
+  # nothing of the user's is in the way (nuxos-skel.sh), so later edits win, and so do
+  # dotfiles that are in place before the first login. After it, Stow reports the copies as
+  # conflicts and aborts until the user deletes them (README.md).
+  # A user unit, not tmpfiles: per-user tmpfiles can't be derived from users.users
   # (NixOS implements them as users.users.<name>.packages), and plain user tmpfiles rules
   # also run for the dms-greeter system user, whose home isn't writable.
   environment.etc."nuxos/skel/.config/niri/config.kdl".source = ./niri/config.kdl;
   environment.etc."nuxos/skel/.bash_profile".source = ./bash_profile; # see friction.nix
+  # Dux never locks by itself by default. Timeouts are in seconds. Dux merges config.d over
+  # settings.json and writes a changed setting back to the file that set it, so its Settings
+  # window can change these for good. That needs a writable copy, not a link into /etc.
+  environment.etc."nuxos/skel/.config/dms/config.d/00-nuxos-lock.json".text = builtins.toJSON {
+    lockBeforeSuspend = true;
+    acLockTimeout = 600;
+    batteryLockTimeout = 600;
+    acPostLockMonitorTimeout = 60;
+    batteryPostLockMonitorTimeout = 60;
+  };
   systemd.user.services.nuxos-skel = {
     description = "Copy NuxOS starter files into the home directory";
     wantedBy = [ "default.target" ];
     before = [ "niri.service" ];
     unitConfig.ConditionUser = "!@system";
-    path = [ pkgs.coreutils pkgs.findutils ];
+    path = [ pkgs.coreutils pkgs.findutils pkgs.jq ];
     serviceConfig = { Type = "oneshot"; ExecStart = "${pkgs.bash}/bin/bash ${./nuxos-skel.sh}"; };
   };
 
@@ -62,8 +74,7 @@ in
   environment.sessionVariables.TERMINAL = "xdg-terminal-exec";
   xdg.terminal-exec = { enable = true; settings.default = [ "Alacritty.desktop" ]; };
 
-  # Hosts set their layouts (templates/host); the console follows them.
-  services.xserver.xkb.layout = lib.mkDefault "us";
+  # The console follows the keyboard layouts the host sets (templates/host).
   console.useXkbConfig = true;
 
   # Naskh for Arabic without moving the Latin default (arch-niri-dux 50-arabic.conf, verbatim),
@@ -73,8 +84,7 @@ in
   fonts.fontconfig.localConf = builtins.readFile ./fonts/50-arabic.conf;
   fonts.fontconfig.confPackages = [ (pkgs.writeTextDir "etc/fonts/conf.d/51-cjk.conf" (builtins.readFile ./fonts/51-cjk.conf)) ];
 
-  services.pipewire = { enable = true; alsa.enable = true; pulse.enable = true; };
-  services.gvfs.enable = true;
+  services.gvfs.enable = lib.mkDefault true;
   networking.networkmanager.enable = true;
 
   environment.systemPackages = with pkgs; [

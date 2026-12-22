@@ -1,0 +1,9 @@
+#!/usr/bin/env bash
+# spawned CMD: run CMD from Niri, as a launcher app or a key bind would, and print its output.
+# Unlike the harness's own shell, CMD then belongs to the active local session, which polkit
+# and logind treat differently. Fails unless CMD exits 0 within 60 seconds.
+out=$(mktemp -d)
+niri msg action spawn -- bash -c "{ $1; } >$out/log 2>&1; echo \$? >$out/status.tmp; mv $out/status.tmp $out/status"
+for _ in $(seq 120); do [[ -s $out/status ]] && break; sleep 0.5; done
+cat "$out/log"
+[[ $(cat "$out/status" 2>/dev/null) == 0 ]]
