@@ -6,6 +6,16 @@ installer, for the owner and a few friends.
 
 Nothing is decided yet. The repository holds the design discussion and the prototypes that test it.
 
+## Trying it in a window
+
+On any Linux machine with Nix and KVM, `make try` builds this checkout and opens it in a virtual
+machine, as a new user finds it. The terminal shows the password and the keys that give the window Super.
+
+- **Your changes stay** in `~/.local/share/nuxos/try/disk.qcow2`. `make try-fresh` deletes that disk and starts over.
+- **`make try ISO=path`** boots an installer ISO with an empty disk of its own, and boots that disk once something is installed on it. `make try-fresh ISO=path` empties it again.
+- **Memory:** the machine gets 2 to 4 GiB, and doesn't start with less than 3 GiB free.
+- **The clipboard** is shared, for text only. Suspend is off, because the screen would stay black.
+
 ## Apps
 
 The apps NuxOS comes with, such as Firefox, are a list in `/etc/nixos/configuration.nix`. Open it

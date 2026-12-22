@@ -1,0 +1,51 @@
+#!/usr/bin/env bash
+# try.sh [--fresh] [ISO]: open this checkout, or an installer ISO, in a window. See the README.
+set -eu
+here=$(cd "$(dirname "$0")" && pwd)
+dir=~/.local/share/nuxos/try
+fresh=
+[[ ${1-} == --fresh ]] && fresh=1 && shift
+iso=${1:+$(realpath -e "$1")}
+disk=$dir/${iso:+iso-}disk.qcow2
+mkdir -p "$dir"
+exec 9>"$dir/lock"
+flock -n 9 || { echo "A try VM is already open."; exit 1; }
+# The gate's figure already leaves the host 3 GiB. With a person at the screen, 1 will do.
+free=$(($("$here/vm-gate.sh") + 3)) mem=4
+((mem < free)) || mem=$((free - 1))
+((mem >= 2)) || { echo "Not enough memory: this needs 3 GiB and $free are free. Close something and try again."; exit 1; }
+[[ $fresh ]] && rm -f "$disk" "$disk.vars"
+
+TMPDIR=$(mktemp -d)
+trap 'rm -rf "$TMPDIR"' EXIT
+display=${DISPLAY-} opts=${QEMU_OPTS-}
+. "$here/vm-env.sh" "$dir"
+export DISPLAY=$display NIX_DISK_IMAGE=$disk TMPDIR USE_TMPDIR=1 RUST_LOG=off
+QEMU_OPTS="-vga none -device virtio-vga-gl,xres=1600,yres=900 -display gtk,gl=on,clipboard=on
+    -device virtio-serial -chardev qemu-vdagent,id=vdagent,name=vdagent,clipboard=on
+    -device virtserialport,chardev=vdagent,name=com.redhat.spice.0 -machine dump-guest-core=off $opts"
+cat <<END
+Disk: $disk (kept; make try-fresh${iso:+ ISO=...} starts over)
+Memory: $mem GiB, from the $free GiB this host has free
+Ctrl+Alt+G gives the window every key, Super too, and takes them back. Ctrl+Alt+F turns full screen
+on and off; Ctrl+Alt+G can't take the keys back until it's off.
+Shut down from the desktop: closing the window cuts the power.
+END
+if [[ ! $iso ]]; then
+    nix build --out-link "$dir/vm" "path:$here/..#try"
+    echo "User: nuxos   Password: nuxos"
+    # The memory is fixed in the script Nix writes.
+    sed "s/-m 2048 /-m $((mem * 1024)) /; s/size=2048M/size=${mem}G/" "$dir"/vm/bin/run-*-vm >"$TMPDIR/run"
+    bash "$TMPDIR/run"
+    exit
+fi
+nix build --out-link "$dir/tools" "path:$here/..#try-tools"
+[[ -e $disk ]] || "$dir/tools/bin/qemu-img" create -q -f qcow2 "$disk" 40G
+[[ -e $disk.vars ]] || install -m 644 "$dir/tools/FV/OVMF_VARS.fd" "$disk.vars"
+# The disk goes first: while it's empty, the firmware moves on to the ISO.
+# shellcheck disable=SC2086
+"$dir/tools/bin/qemu-system-x86_64" -machine q35,accel=kvm -cpu host -smp 4 -m $((mem * 1024)) -device qemu-xhci -device usb-tablet \
+    -drive "if=pflash,format=raw,readonly=on,file=$dir/tools/FV/OVMF_CODE.fd" -drive "if=pflash,format=raw,file=$disk.vars" \
+    -drive "if=none,id=disk,file=$disk" -device virtio-blk,drive=disk,bootindex=1 \
+    -drive "if=none,id=iso,format=raw,readonly=on,file=$iso" -device usb-storage,drive=iso,bootindex=2 \
+    -nic user,model=virtio-net-pci,ipv6=off $QEMU_OPTS

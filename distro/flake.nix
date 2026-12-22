@@ -44,7 +44,13 @@
       # The warm VM for trying one change (bench/dev-vm.sh), and the system it switches to.
       packages.x86_64-linux =
         let vm = nixpkgs.lib.nixos.runTest { imports = [ ./test/dev-vm.nix ]; hostPkgs = pkgs; };
-        in { dev-vm = vm.driver; dev-vm-system = vm.nodes.machine.system.build.toplevel; };
+        in {
+          dev-vm = vm.driver;
+          dev-vm-system = vm.nodes.machine.system.build.toplevel;
+          # The host template in a window (bench/try.sh), and what that needs to boot an ISO.
+          try = (host.nixosConfigurations.nuxos.extendModules { modules = [ ./bench/try.nix ]; }).config.system.build.vm;
+          try-tools = pkgs.symlinkJoin { name = "try-tools"; paths = [ pkgs.qemu_kvm pkgs.OVMF.fd ]; };
+        };
 
       # runTest rather than pkgs.testers.runNixOSTest, which makes nixpkgs.config read-only and
       # so rejects the template's allowUnfree.
