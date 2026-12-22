@@ -9,18 +9,23 @@
   outputs = { self, nixpkgs }:
     let
       pkgs = nixpkgs.legacyPackages.x86_64-linux;
-      # The template's own flake, with its nuxos input pointed at this repo.
-      hostWith = nuxos: (import ./templates/host/flake.nix).outputs { inherit nixpkgs nuxos; };
-      host = hostWith self;
+      # A template's own flake, with its nuxos input pointed at this repo.
+      hostWith = template: nuxos: (import "${template}/flake.nix").outputs { inherit nixpkgs nuxos; };
+      host = hostWith ./templates/host self;
+      # The same host after the user uncomments the example in personal.nix.
+      personal = hostWith (pkgs.runCommand "personal-host" { } ''
+        cp -r --no-preserve=mode ${./templates/host} $out
+        sed -i 's/^  # programs/  programs/' $out/personal.nix
+      '') self;
       # The same host renamed, as the installer does when the user picks a hostname.
-      renamed = hostWith (self // {
+      renamed = hostWith ./templates/host (self // {
         nixosModules.default = {
           imports = [ self.nixosModules.default ];
           networking.hostName = nixpkgs.lib.mkForce "nuxos-test";
         };
       });
       # The same host with what the installer adds for a laptop with an NVIDIA card.
-      nvidia = branch: (hostWith (self // {
+      nvidia = branch: (hostWith ./templates/host (self // {
         nixosModules.default = {
           imports = [ self.nixosModules.default ];
           services.xserver.videoDrivers = [ "nvidia" ];
@@ -47,8 +52,9 @@
         update = import ./test/update.nix;
       } // {
         # The template's flake, unchanged apart from its nuxos input, builds a system and
-        # accepts a package with a proprietary license.
+        # accepts a package with a proprietary license. A line in personal.nix reaches the system.
         template = let t = host.nixosConfigurations.nuxos; in
+          assert personal.nixosConfigurations.nuxos.config.programs.steam.enable;
           builtins.seq t.pkgs.vscode.drvPath t.config.system.build.toplevel;
         # Both NVIDIA drivers build against the pinned kernel. If one doesn't, hosts can't update.
         nvidia = pkgs.linkFarm "nvidia" { stable = nvidia "stable"; legacy_580 = nvidia "legacy_580"; };
@@ -57,6 +63,34 @@
           let names = builtins.attrNames renamed.nixosConfigurations;
           in assert nixpkgs.lib.assertMsg (names == [ "nuxos" "nuxos-test" ]) "host outputs: ${toString names}";
           pkgs.runCommand "template-hostname" { } "echo ${toString names} > $out";
+        # Deleting an app's line leaves its files and links with the "Open with" picker, which
+        # offers the other apps that can open them.
+        removed-apps =
+          let
+            config = without: (nixpkgs.lib.nixosSystem {
+              modules = [
+                self.nixosModules.default
+                ./templates/host/hardware-configuration.nix
+                (import ./test/host.nix { inherit without; })
+              ];
+            }).config;
+            opens = without: type: app:
+              let c = config without;
+              in "opens ${c.system.path} ${c.environment.etc."xdg/mimeapps.list".source} ${type} ${app}.desktop";
+          in
+          pkgs.runCommand "removed-apps" { nativeBuildInputs = [ pkgs.glib ]; } ''
+            . ${./test/removed-apps.sh}
+            ${opens [ ] "x-scheme-handler/https" "firefox"}
+            ${opens [ "firefox" ] "x-scheme-handler/https" "dms-open"}
+            ${opens [ "firefox" ] "application/pdf" "dms-open"}
+            ${opens [ "loupe" ] "image/png" "dms-open"}
+            gio mime image/png | grep firefox.desktop # offered in the picker
+            ${opens [ "loupe" ] "image/bmp" "dms-open"}
+            ${opens [ "celluloid" ] "video/mp4" "dms-open"}
+            ${opens [ "celluloid" ] "audio/flac" "dms-open"}
+            ${opens [ "gnome-text-editor" ] "text/plain" "dev.duxlabs.shell.notepad"}
+            touch $out
+          '';
         skel = pkgs.runCommand "nuxos-skel-test" { nativeBuildInputs = [ pkgs.jq ]; } ''
           bash ${./test/test_skel.sh} ${./modules/nuxos/nuxos-skel.sh} && touch $out
         '';

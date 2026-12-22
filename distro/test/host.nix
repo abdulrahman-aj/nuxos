@@ -1,6 +1,8 @@
 # templates/host/configuration.nix filled in the way the installer fills it, with
 # a generic test machine's values.
-# The test VM stands in for hardware-configuration.nix.
+# The test VM stands in for hardware-configuration.nix. WITHOUT names apps whose lines a user
+# deleted from the list.
+{ without ? [ ] }:
 { lib, ... }:
 let
   values = {
@@ -18,9 +20,14 @@ let
     in if m != null && values ? ${builtins.elemAt m 1}
        then "${builtins.elemAt m 0}\"${values.${builtins.elemAt m 1}}\"${builtins.elemAt m 2}"
        else line;
-  text = lib.concatMapStringsSep "\n" fill (lib.splitString "\n" (builtins.readFile ../templates/host/configuration.nix));
+  lines = lib.splitString "\n" (builtins.readFile ../templates/host/configuration.nix);
+  deleted = line: lib.any (app: builtins.match "    ${app}( #.*)?" line != null) without;
+  # The filled file sits in the store by itself, so its import needs the full path.
+  text = builtins.replaceStrings [ "./personal.nix" ] [ "${../templates/host/personal.nix}" ]
+    (lib.concatMapStringsSep "\n" fill (lib.filter (line: !deleted line) lines));
   missing = lib.filter (n: !lib.hasInfix "${n} = \"${values.${n}}\";" text) (lib.attrNames values);
 in
+assert lib.assertMsg (lib.count deleted lines == lib.length without) "not all in the template's list: ${toString without}";
 assert lib.assertMsg (missing == [ ]) "template values not filled: ${toString missing}";
 {
   imports = [ (builtins.toFile "configuration.nix" text) ];

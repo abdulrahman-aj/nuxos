@@ -3,7 +3,10 @@ environment {
     TERMINAL "xdg-terminal-exec"
 }
 
+// Dux Files' chooser shares its app-id with folder windows until 2.2, and those are titled with
+// the folder's name. Match the titles of GTK ("Pick Files", "Save a File"), Firefox
+// ("Open File - ...", "Save As - ...", "File Upload") and Dux Files ("Save files", "Select folder").
 window-rule {
-    match app-id=r#"^dev\.duxlabs\.files$"# title=r#"^(Open|Save|Select|Upload|Export|Import)"#
+    match app-id=r#"^dev\.duxlabs\.files$"# title=r#"^((Open|Save|Pick|Select) (a )?([Ff]iles?|[Ff]olders?|As)|File Upload)\b"#
     open-floating true
 }

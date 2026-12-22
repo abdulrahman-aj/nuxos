@@ -1,5 +1,5 @@
 # The NuxOS desktop: Niri, the Dux shell, greeter, files, calendar and search, with
-# arch-niri-dux's Niri layering, portals, fonts and input.
+# arch-niri-dux's Niri layering, portals and input.
 { lib, pkgs, ... }:
 let
   # Dux's own Niri config and stock binds, from the dux-shell source nixpkgs builds, so
@@ -89,18 +89,15 @@ in
   # The console follows the keyboard layouts the host sets (templates/host).
   console.useXkbConfig = true;
 
-  # Naskh for Arabic without moving the Latin default (arch-niri-dux 50-arabic.conf, verbatim),
-  # and Arch's regional CJK rules: with the CJK font alone, CJK text still matched Noto Sans.
-  fonts.packages = with pkgs; [ noto-fonts noto-fonts-cjk-sans adwaita-fonts ];
-  fonts.fontconfig.defaultFonts.sansSerif = [ "Noto Sans" ];
-  fonts.fontconfig.localConf = builtins.readFile ./fonts/50-arabic.conf;
-  fonts.fontconfig.confPackages = [ (pkgs.writeTextDir "etc/fonts/conf.d/51-cjk.conf" (builtins.readFile ./fonts/51-cjk.conf)) ];
-
   services.gvfs.enable = lib.mkDefault true;
   networking.networkmanager.enable = true;
 
   environment.systemPackages = with pkgs; [
-    alacritty adw-gtk3 wl-clipboard xwayland-satellite dux-gop gnome-text-editor
+    alacritty adw-gtk3 wl-clipboard xwayland-satellite
     libsecret glib # secret-tool and gsettings for the session
+    # Qt looks icons up in the GTK theme, Adwaita by default. Without that theme it doesn't
+    # fall back to hicolor, where apps put their icons, and the launcher shows letters.
+    adwaita-icon-theme
+    xdg-user-dirs # creates Downloads, Documents and the rest at login
   ];
 }

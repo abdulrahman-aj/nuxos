@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # run-suites.sh [SUITE...]: build the VM suites (all four by default) and run them side by
 # side, each once vm-gate.sh finds room for it. They run outside the Nix sandbox, because
-# the guest needs PyPI, mise and Flathub. Each suite's log, results.json and screenshots go
+# the guest needs PyPI, npm and Flathub. Each suite's log, results.json and screenshots go
 # to out/TIME/SUITE. Fails if any suite does.
 set -u
 here=$(cd "$(dirname "$0")" && pwd)

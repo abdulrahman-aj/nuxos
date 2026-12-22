@@ -3,8 +3,8 @@
 from json import loads as json_loads  # common.py imports json too; avoid redefining it
 import re
 
-AGENTS = ("claude", "codex", "opencode", "agy")
-_STATUS = re.compile(r"^(claude|codex|opencode|agy): (?:exit=(\d+)|not found)", re.M)
+AGENTS = ("claude", "codex")
+_STATUS = re.compile(r"^(claude|codex): (?:exit=(\d+)|not found)", re.M)
 
 
 def agent_statuses(out):
@@ -21,11 +21,6 @@ def uv_ok(out):
     """probe.sh's fresh `uv run --with numpy`: exit 0, and NumPy imported in uv's own Python."""
     return (re.search(r"^uv-numpy: exit=0$", out, re.M) is not None
             and re.search(r"^uv-numpy: /\S+ \d+\.\d+", out, re.M) is not None)
-
-
-def mise_prebuilt(out):
-    """probe.sh: mise's effective all_compile is off, so it downloads runtimes instead of compiling."""
-    return re.search(r"^mise-all-compile: false$", out, re.M) is not None
 
 
 def npm_global_ok(out):

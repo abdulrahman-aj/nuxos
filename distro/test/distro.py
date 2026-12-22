@@ -1,8 +1,8 @@
 # Distro suite (test/distro.nix). Boot 1 logs in as a fresh user with an empty home, so the
-# keys, first-day defaults and lock checks exercise what NuxOS ships. It then installs agent
-# CLIs and Node from a mise manifest, the home's only setup. Boot 2 starts a session with them
-# installed and runs every launch context. The run fails unless exactly the expected checks
-# fail (none, or the negative control's).
+# keys, first-day defaults and lock checks exercise what NuxOS ships. On the way it installs
+# tools as README.md describes and two agent CLIs, the home's only setup. Boot 2 starts a
+# session with them installed and runs every launch context. The run fails unless exactly the
+# expected checks fail (none, or the negative control's).
 import socket
 import subprocess
 
@@ -17,7 +17,6 @@ NEGATIVE_FAILS = {
     "boot1: Flathub is there the first time Flatpak runs",
     "boot1: Dux switches the power profile",
     "boot1: npm install -g puts a command on PATH",
-    "boot1: mise installs Node without compiling it",
     "lock: Dux loaded the shipped lock settings",
     "lock: the session is locked before suspend and stays locked after resume",
 }
@@ -102,11 +101,8 @@ check("boot1: Flathub is there the first time Flatpak runs", f"{G}/spawned 'flat
 check("boot1: Dux switches the power profile",
       "dms ipc call powerprofile set power-saver; sleep 1; dms ipc call powerprofile status; powerprofilesctl get; "
       "dms ipc call powerprofile set balanced", ok=lambda s, o: o.split().count("power-saver") == 2)
+home_setup()
 check("boot1: npm install -g puts a command on PATH", "npm install -g cowsay 2>&1 && cowsay ok")
-# Downloading takes seconds. Compiling takes many minutes, but may succeed in the end.
-check("boot1: mise installs Node without compiling it",
-      "set -o pipefail; timeout 120 mise install node@22 2>&1 | tail -5 && mise exec node@22 -- node --version",
-      ok=lambda s, o: s == 0 and o.split()[-1].startswith("v22."))
 
 # --- Real key presses through QMP. Super is Niri's Mod on a TTY session.
 count = "niri msg -j windows | jq '[.[]|select(.app_id==\"Alacritty\")]|length'"
@@ -192,7 +188,7 @@ def ssh(cmd, key, port, timeout=900):
 
 
 def setup_for_boot2():
-    home_setup()
+    agents_setup()
     check("setup: the home has no PATH setup of its own", "ls -A ~ ~/.config",
           ok=lambda s, o: s == 0 and ".bashrc" not in o and "environment.d" not in o and ".profile" not in o)
     # Enabled now, so it runs as boot 2's user manager starts.

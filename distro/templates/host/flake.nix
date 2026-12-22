@@ -1,8 +1,8 @@
 {
-  # Written by the NuxOS installer. The installer also wrote configuration.nix and
-  # hardware-configuration.nix next to this file, and pinned NuxOS in flake.lock.
+  # Written by the NuxOS installer. The installer also wrote configuration.nix, personal.nix
+  # and hardware-configuration.nix next to this file, and pinned NuxOS in flake.lock.
   #   Update NuxOS:            nuxos update
-  #   Apply your own changes:  sudo nixos-rebuild switch --flake /etc/nixos#nuxos
+  #   Apply your own changes:  sudo nixos-rebuild switch
   inputs.nuxos.url = "@nuxosUrl@";
   inputs.nixpkgs.follows = "nuxos/nixpkgs";
 

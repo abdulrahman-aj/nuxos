@@ -26,10 +26,9 @@
         # Each day-one default taken away, as if NuxOS had never set it.
         services.xserver.xkb.layout = lib.mkForce "us";
         environment.etc."flatpak/remotes.d/flathub.flatpakrepo".enable = lib.mkForce false;
-        environment.etc."mise/conf.d/nuxos.toml".enable = lib.mkForce false;
         environment.etc."nuxos/skel/.config/dms/config.d/00-nuxos-lock.json".enable = lib.mkForce false;
         services.power-profiles-daemon.enable = false;
-        programs.npm.npmrc = lib.mkForce "";
+        environment.etc.npmrc.text = lib.mkForce "";
         # The greeter portal bug's mechanism: a client in the greeter's session activates the
         # portal, whose start then fails there. "-": the client's own failure is beside the point.
         systemd.user.services.nuxos-greeter-portal = {

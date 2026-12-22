@@ -30,8 +30,8 @@ run_case() {
     printf '%s\t%s\t%s\t%s\n' "$name" "$status" "$((SECONDS - start))" "$last" >>"$tsv"
 }
 
-# Agent CLIs from mise, by name, as a launcher or script would call them.
-for agent in claude codex opencode agy; do
+# Agent CLIs by name, as a launcher or script would call them.
+for agent in claude codex; do
     run_case "agent-$agent" 120 "command -v $agent; $agent --version"
 done
 
@@ -62,11 +62,14 @@ run_case rustc-run 120 "command -v rustc || echo 'rustc not on PATH, using ~/.ca
 run_case cargo-build-hello 120 "
     d=\$(mktemp -d) && ~/.cargo/bin/cargo new -q \$d/hello && cd \$d/hello && ~/.cargo/bin/cargo run -q"
 
+run_case make-hello 120 "
+    d=\$(mktemp -d) && cd \$d && echo 'int puts(const char *); int main(void) { return puts(\"made\") < 0; }' >hello.c && make hello && ./hello"
+
 run_case script-bin-bash 120 "
     mkdir -p ~/.local/bin && printf '#!/bin/bash\necho bin-bash-ok\n' >~/.local/bin/nuxos-binbash && chmod +x ~/.local/bin/nuxos-binbash
     nuxos-binbash"
-run_case script-usr-bin-gh 120 "
-    s=\$(mktemp) && printf '#!/usr/bin/env bash\n/usr/bin/gh --version\n' >\$s && chmod +x \$s && \$s"
+run_case script-usr-bin-git 120 "
+    s=\$(mktemp) && printf '#!/usr/bin/env bash\n/usr/bin/git --version\n' >\$s && chmod +x \$s && \$s"
 
 run_case flatpak-install 2700 "
     flatpak install -y --noninteractive --or-update flathub com.github.tchx84.Flatseal"

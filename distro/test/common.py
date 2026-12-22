@@ -58,7 +58,6 @@ def judge_probe(tag, out, status=0):
     out = f"exit={status}\n{out}"
     record(f"{tag}: agents resolve", "pass" if status == 0 and agents_ok(out) else "fail", out)
     record(f"{tag}: fresh uv run --with numpy imports NumPy", "pass" if status == 0 and uv_ok(out) else "fail", out)
-    record(f"{tag}: mise takes prebuilt runtimes", "pass" if status == 0 and mise_prebuilt(out) else "fail", out)
     record(f"{tag}: npm install -g puts a command on PATH", "pass" if status == 0 and npm_global_ok(out) else "fail", out)
 
 
@@ -108,7 +107,13 @@ def graphical_login(tag):
     try:
         machine.wait_until_succeeds(f"pgrep -u {USER} -x niri", timeout=90)
         machine.wait_until_succeeds(f"ls /run/user/$(id -u {USER})/niri.wayland-1.*.sock", timeout=60)
-        machine.wait_until_succeeds(f"pgrep -u {USER} -f 'qs|quickshell'", timeout=90)
+        # Dux loses what it is asked before it has loaded, which took 60 seconds on a busy host.
+        for _ in range(180):
+            if lock_answer(*user("dms ipc call lock isLocked")) is not None:
+                break
+            time.sleep(1)
+        else:
+            raise Exception("Dux never answered")
         time.sleep(20)
         record(f"{tag}: greeter login", "pass")
         # Long cases run unattended; the launcher context needs an unlocked screen.

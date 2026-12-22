@@ -6,6 +6,39 @@ installer, for the owner and a few friends.
 
 Nothing is decided yet. The repository holds the design discussion and the prototypes that test it.
 
+## Apps
+
+The apps NuxOS comes with, such as Firefox, are a list in `/etc/nixos/configuration.nix`. Open it
+with `sudoedit /etc/nixos/configuration.nix`, delete or add a line, then run
+`sudo nixos-rebuild switch`. Bazaar installs apps from Flathub without touching that list.
+
+That file also holds this machine's values, such as its name and time zone. Your own system settings
+go in `/etc/nixos/personal.nix`, which starts empty and which updates never touch.
+
+## Terminal tools
+
+- **For your account, without a rebuild:** `nix profile add nixpkgs#ripgrep`
+- **Written down with the system:** add `ripgrep` to the same list as the apps, then rebuild.
+
+Developers can start with `nix profile add nixpkgs#nodejs nixpkgs#gcc nixpkgs#gnumake`.
+`npm install -g` and the installers of coding agents then work as on other distros.
+
+## Typing Japanese
+
+Add this to `/etc/nixos/personal.nix`, between the braces, and rebuild:
+
+```nix
+i18n.inputMethod = {
+  enable = true;
+  type = "fcitx5";
+  fcitx5.addons = [ pkgs.fcitx5-mozc ];
+  fcitx5.waylandFrontend = true;
+};
+```
+
+Log out and back in. Then open Fcitx 5 Configuration, search for Mozc and add it to the current input
+methods. Ctrl+Space switches between Japanese and your keyboard.
+
 ## Updating
 
 `nuxos update` updates the system and your Flatpak apps, from any directory. It asks for your
@@ -14,9 +47,8 @@ new version misbehaves, restart and pick the previous one in the boot menu.
 
 ## Your own dotfiles
 
-At each login NuxOS copies starter files into your home wherever nothing of yours is in the
-way. If you link your dotfiles with Stow after the first login, delete the starter files your
-dotfiles replace first, or Stow reports them as conflicts and links nothing:
+NuxOS copies these starter files into your home at login if they don't exist. Delete the ones
+your dotfiles replace before you link them, or Stow stops on a conflict:
 
 - `~/.bash_profile`, also when your dotfiles use `~/.profile` or `~/.bash_login`: Bash reads only one of them
 - `~/.config/niri/config.kdl`

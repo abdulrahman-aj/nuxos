@@ -19,7 +19,8 @@ user("niri msg action spawn -- env GDK_DEBUG=portals gnome-text-editor")
 user("/etc/nuxos-test/guest/wait-window 'org.gnome.TextEditor' 30")
 time.sleep(5)
 machine.send_key("ctrl-o")
+# Floating, by the rule in niri/session.kdl; folder windows tile.
 check("portal: Ctrl+O in GTK opens the Dux Files chooser",
-      "/etc/nuxos-test/guest/wait-window '^dev\\.duxlabs\\.files$' 45 && "
+      "/etc/nuxos-test/guest/wait-window '^dev\\.duxlabs\\.files$' 45 | grep '\"is_floating\":true' && "
       "grep -h FileChooser /etc/xdg/xdg-desktop-portal/niri-portals.conf", timeout=120)
 shot("boot1-portal")

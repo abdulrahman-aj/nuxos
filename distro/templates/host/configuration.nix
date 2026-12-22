@@ -1,6 +1,7 @@
-# This machine's own settings. The installer fills in the values below; everything
-# else comes from NuxOS (nuxos.nixosModules.default) and hardware-configuration.nix.
-{ ... }:
+# This machine's values, which the installer fills in, and its apps. Your own settings go in
+# personal.nix; everything else comes from NuxOS (nuxos.nixosModules.default) and
+# hardware-configuration.nix.
+{ pkgs, ... }:
 let
   hostName = "nuxos";
   userName = "nuxos";
@@ -14,6 +15,8 @@ let
   keyboardOptions = ""; # such as "grp:alt_shift_toggle", which also works on the console
 in
 {
+  imports = [ ./personal.nix ];
+
   networking.hostName = hostName;
   time.timeZone = timeZone;
   i18n.defaultLocale = locale;
@@ -39,6 +42,17 @@ in
     # (usermod -p in the target, after nixos-install). With users.mutableUsers at its
     # default (true), rebuilds keep it. Change it with `passwd`.
   };
+
+  # Your apps. Add or delete a line, then run: sudo nixos-rebuild switch
+  environment.systemPackages = with pkgs; [
+    firefox
+    bazaar # installs apps from Flathub
+    loupe # images
+    celluloid # video and music
+    gnome-text-editor
+    gnome-calculator
+    neovim
+  ];
 
   boot.loader.systemd-boot.enable = true;
   boot.loader.efi.canTouchEfiVariables = true;

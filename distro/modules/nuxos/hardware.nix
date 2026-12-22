@@ -21,13 +21,10 @@
   services.upower.enable = lib.mkDefault true;
   services.power-profiles-daemon.enable = lib.mkDefault true;
 
-  # Realtek RTL8852CU USB Wi-Fi (rtw89_8852cu) first shows up as a 0bda:1a2b storage
-  # device holding its Windows driver; switch it to Wi-Fi mode.
-  services.udev.extraRules = ''
-    SUBSYSTEM=="usb", ACTION=="add", ATTR{idVendor}=="0bda", ATTR{idProduct}=="1a2b", \
-      RUN+="${pkgs.usb-modeswitch}/bin/usb_modeswitch -K -v 0bda -p 1a2b"
-  '';
-  # Power saving drops that adapter's association. Scoped to its driver, so other
+  # USB Wi-Fi and mobile adapters that first show up as a storage device holding their
+  # Windows driver, such as the Realtek RTL8852CU (0bda:1a2b).
+  hardware.usb-modeswitch.enable = lib.mkDefault true;
+  # Power saving drops the RTL8852CU's association. Scoped to its driver, so other
   # Wi-Fi keeps NetworkManager's default (2 = disable).
   networking.networkmanager.settings."connection-rtw89-8852cu" = {
     match-device = "driver:rtw89_8852cu";

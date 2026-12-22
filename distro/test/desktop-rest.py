@@ -44,10 +44,10 @@ dux_settings("boot1")
 # contexts have an environment of their own, neither larger nor smaller: the launcher adds
 # ~/.local/bin to PATH itself, which would hide its absence elsewhere.
 # cases.sh's cases, all expected in the table.
-CASES = ["agent-claude", "agent-codex", "agent-opencode", "agent-agy", "uv-numpy-scipy", "uv-torch-cpu",
+CASES = ["agent-claude", "agent-codex", "uv-numpy-scipy", "uv-torch-cpu",
          "venv-pip-numpy", "uv-venv-pip-numpy", "appimage-nvim", "vendor-tarball-node", "curl-bun-install",
-         "bun-run", "curl-rustup-install", "rustc-run", "cargo-build-hello", "script-bin-bash",
-         "script-usr-bin-gh", "flatpak-install", "flatpak-launch"]
+         "bun-run", "curl-rustup-install", "rustc-run", "cargo-build-hello", "make-hello", "script-bin-bash",
+         "script-usr-bin-git", "flatpak-install", "flatpak-launch"]
 user("rm -f /tmp/nuxos/launcher.done; dms ipc call spotlight open")
 time.sleep(3)
 machine.send_chars("NuxOS Cases")
@@ -114,6 +114,3 @@ seed_check("rebuild", "rebuild", ["shipped-seed-is-new=1", "skel-exit=0", "user-
 niri_precedence("rebuild")
 dms_restart("restart")
 no_failed_units("rebuild")
-# Arch parity of the launcher's environment: PATH as the Dux shell process sees it.
-check("session: Dux shell PATH", "tr '\\0' '\\n' </proc/$(systemctl --user show -p MainPID --value dms.service)/environ | grep ^PATH=",
-      ok=lambda s, o: s == 0 and f"/home/{USER}/.local/bin:" in o and f"/home/{USER}/.local/share/mise/shims:" in o)
