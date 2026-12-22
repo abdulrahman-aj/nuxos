@@ -26,6 +26,10 @@ spare_mem() {
     done 2>/dev/null
     echo $(((free - owed) / 1024 - keep_mem))
 }
+# The share of the last 10 seconds in which every busy process waited for a disk. On a SATA SSD it
+# was under 10 with three VM jobs, and 20 to 41 once the drive was busy all the time. Another job
+# would then slow all of them down. Some kernels don't report it.
+disk_wait() { awk -F '[= ]' '/^full/ {full = int($3)} END {print full + 0}' /proc/pressure/io 2>/dev/null || echo 0; }
 spare_disk() { echo $(($(df --output=avail -BG "$root/" | tail -1 | tr -dc 0-9) - keep_disk)); }
 
 (($#)) || { spare_mem; exit; }
@@ -35,13 +39,13 @@ shift 2
 
 # One job starts at a time, holding the lock until its QEMU shows up above. A waiting job lets
 # go between looks, so a smaller one that fits goes first. After 10 minutes it keeps the lock,
-# so that small jobs can't hold up a large one for good.
+# so that small jobs can't hold up a large one for good, and no longer waits for a quieter disk.
 exec 9>>~/.cache/nuxos-vm-gate.lock
-room() { (($(spare_mem) > mem && $(spare_disk) >= disk)); }
+room() { (($(spare_mem) > mem && $(spare_disk) >= disk && (SECONDS >= 600 || $(disk_wait) < 20))); }
 # Look twice, because a suite's QEMU is gone for a moment when its guest restarts.
 told=-300 # say so now and then, because a silent log looks like a job that hangs
 until flock 9 && room && sleep 3 && room; do
-    ((SECONDS - told < 300)) || { told=$SECONDS; echo "vm-gate: waiting at $(date +%T) for over $mem GiB of memory and $disk GiB of disk; $(spare_mem) and $(spare_disk) to spare"; }
+    ((SECONDS - told < 300)) || { told=$SECONDS; echo "vm-gate: waiting at $(date +%T) for over $mem GiB of memory and $disk GiB of disk; $(spare_mem) and $(spare_disk) to spare, processes wait for the disk $(disk_wait)% of the time (under 20 to start)"; }
     ((SECONDS < 600)) && flock -u 9
     sleep 5
 done
