@@ -79,6 +79,13 @@
           builtins.seq t.pkgs.vscode.drvPath t.config.system.build.toplevel;
         # Both NVIDIA drivers build against the pinned kernel. If one doesn't, hosts can't update.
         nvidia = pkgs.linkFarm "nvidia" { stable = nvidia "stable"; legacy_580 = nvidia "legacy_580"; };
+        # While the screen is locked and off, Dux 2.2 with Niri 26.04 leaks graphics memory until the
+        # kernel kills programs. Niri's next release fixes it (duxlabs-dev/dux-shell#4705); then
+        # this check can go.
+        lock-leak = let inherit (nixpkgs.lib) assertMsg versionOlder; in
+          assert assertMsg (versionOlder pkgs.dux-shell.version "2.2" || versionOlder "26.04" pkgs.niri.version)
+            "Dux ${pkgs.dux-shell.version} with Niri ${pkgs.niri.version} leaks memory on the lock screen";
+          pkgs.emptyFile;
         # `nixos-rebuild switch --flake .` picks the hostname: a renamed host must still match.
         template-hostname =
           let names = builtins.attrNames renamed.nixosConfigurations;
