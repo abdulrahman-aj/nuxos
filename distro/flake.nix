@@ -19,6 +19,14 @@
           networking.hostName = nixpkgs.lib.mkForce "nuxos-test";
         };
       });
+      # The same host with what the installer adds for a laptop with an NVIDIA card.
+      nvidia = branch: (hostWith (self // {
+        nixosModules.default = {
+          imports = [ self.nixosModules.default ];
+          services.xserver.videoDrivers = [ "nvidia" ];
+          hardware.nvidia = { inherit branch; prime = { nvidiaBusId = "PCI:1@0:0:0"; intelBusId = "PCI:0@0:2:0"; }; };
+        };
+      })).nixosConfigurations.nuxos.config.system.build.toplevel;
     in
     {
       nixosModules.default = ./modules/nuxos;
@@ -41,6 +49,8 @@
         # accepts a package with a proprietary license.
         template = let t = host.nixosConfigurations.nuxos; in
           builtins.seq t.pkgs.vscode.drvPath t.config.system.build.toplevel;
+        # Both NVIDIA drivers build against the pinned kernel. If one doesn't, hosts can't update.
+        nvidia = pkgs.linkFarm "nvidia" { stable = nvidia "stable"; legacy_580 = nvidia "legacy_580"; };
         # `nixos-rebuild switch --flake .` picks the hostname: a renamed host must still match.
         template-hostname =
           let names = builtins.attrNames renamed.nixosConfigurations;
