@@ -1,0 +1,6 @@
+# Source as the desktop user to reach the running graphical session from outside it.
+export XDG_RUNTIME_DIR=/run/user/$(id -u)
+export DBUS_SESSION_BUS_ADDRESS=unix:path=$XDG_RUNTIME_DIR/bus
+export WAYLAND_DISPLAY=wayland-1
+NIRI_SOCKET=$(ls "$XDG_RUNTIME_DIR"/niri.wayland-1.*.sock 2>/dev/null | head -1)
+export NIRI_SOCKET

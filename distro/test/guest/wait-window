@@ -1,0 +1,11 @@
+#!/usr/bin/env bash
+# wait-window APP_ID_REGEX [SECONDS]: print the first matching Niri window as JSON.
+set -u
+deadline=$((SECONDS + ${2:-30}))
+while ((SECONDS < deadline)); do
+    w=$(niri msg -j windows | jq -c --arg re "$1" 'map(select((.app_id // "") | test($re))) | first // empty')
+    [[ -n $w ]] && { echo "$w"; exit 0; }
+    sleep 1
+done
+echo "no window matching $1" >&2
+exit 1

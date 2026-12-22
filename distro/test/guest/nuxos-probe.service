@@ -1,0 +1,12 @@
+# The user service context, written as people write them: enabled in boot 1, it runs
+# in boot 2 when the user manager starts, before niri-session imports the login
+# environment, so PATH and UV_PYTHON_PREFERENCE come from the user manager alone.
+[Unit]
+Description=NuxOS probe at session start
+
+[Service]
+Type=oneshot
+ExecStart=/etc/nuxos-test/guest/probe.sh service
+
+[Install]
+WantedBy=default.target

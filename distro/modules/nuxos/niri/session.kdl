@@ -1,0 +1,9 @@
+// Session tail from arch-niri-dux, minus the Arch-only lid helper.
+environment {
+    TERMINAL "xdg-terminal-exec"
+}
+
+window-rule {
+    match app-id=r#"^dev\.duxlabs\.files$"# title=r#"^(Open|Save|Select|Upload|Export|Import)"#
+    open-floating true
+}

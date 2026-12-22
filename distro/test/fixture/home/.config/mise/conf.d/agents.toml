@@ -1,0 +1,7 @@
+# The only home setup the distro suite gives its user: agent CLIs to install with mise,
+# prebuilt binaries and an npm package from the internet. PATH setup is the distro's job.
+[tools]
+claude = "latest"
+"npm:@openai/codex" = "latest"
+agy = "latest"
+opencode = "latest"

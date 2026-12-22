@@ -1,0 +1,56 @@
+# Distro checks on the host template filled in for a generic test machine: Dux comes up,
+# the Bluetooth, rtkit and UPower services run, no unit fails, the agents and uv work in
+# every launch context, and real key presses reach Dux's binds. Test harness only.
+# `negative = true` is the negative control: it breaks what boot 1 checks (distro.py's
+# NEGATIVE_FAILS), and the run passes only if exactly those checks fail.
+{ negative ? false }:
+{
+  name = if negative then "nuxos-distro-negative" else "nuxos-distro";
+  nodes.machine = { lib, pkgs, ... }:
+    let
+      # BlueZ's controller emulator, test only: QEMU has no Bluetooth device, and
+      # bluetooth.service only starts once a controller appears.
+      btvirt = pkgs.bluez.overrideAttrs (old: {
+        configureFlags = old.configureFlags ++ [ "--enable-testing" ];
+        postInstall = (old.postInstall or "") + "\ninstall -Dm755 emulator/btvirt $out/bin/btvirt\n";
+        doCheck = false;
+      });
+    in
+    {
+      imports = [ ./node.nix (lib.mkIf negative {
+        environment.etc."nuxos-test/negative".text = "";
+        # No stock binds: the three key checks.
+        environment.etc."nuxos/niri/binds.kdl".source = lib.mkForce (pkgs.writeText "no-binds.kdl" "");
+        # No Qt theme from NuxOS for Qt apps (Dux's own apps default to gtk3 regardless).
+        environment.etc."environment.d/90-nuxos-qt.conf".enable = lib.mkForce false;
+        # The greeter portal bug's mechanism: a client in the greeter's session activates the
+        # portal, whose start then fails there. "-": the client's own failure is beside the point.
+        systemd.user.services.nuxos-greeter-portal = {
+          wantedBy = [ "default.target" ];
+          after = [ "dbus.socket" ];
+          unitConfig.ConditionUser = "dms-greeter";
+          serviceConfig = {
+            Type = "oneshot";
+            ExecStart = "-${pkgs.glib}/bin/gdbus call --session --timeout 30 --dest org.freedesktop.portal.Desktop "
+              + "--object-path /org/freedesktop/portal/desktop --method org.freedesktop.portal.Settings.ReadOne "
+              + "org.freedesktop.appearance color-scheme";
+          };
+        };
+      }) ];
+      boot.kernelModules = [ "hci_vhci" ];
+      systemd.services.btvirt = {
+        description = "Virtual Bluetooth controller (test only)";
+        wantedBy = [ "multi-user.target" ];
+        serviceConfig.ExecStart = "${btvirt}/bin/btvirt -l1";
+      };
+      # A sound card for PipeWire, so the volume key has a sink to step.
+      virtualisation.qemu.options = [ "-audiodev none,id=snd0" "-device intel-hda" "-device hda-duplex,audiodev=snd0" ];
+      services.openssh.enable = true;
+      # The driver runs ssh on the host against this port; it must be free on the host.
+      virtualisation.forwardPorts = [ { from = "host"; host.address = "127.0.0.1"; host.port = 22331; guest.port = 22; } ];
+    };
+  extraPythonPackages = p: [ p.pillow ];
+  # QMPSession.send is annotated dict[str, str]; input-send-event needs nested lists.
+  skipTypeCheck = true;
+  testScript = builtins.readFile ./common.py + builtins.readFile ./setup.py + builtins.readFile ./predicates.py + builtins.readFile ./distro.py;
+}

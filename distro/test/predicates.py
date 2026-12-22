@@ -1,0 +1,96 @@
+# Pass/fail rules for the distro suite, kept apart so test_predicates.py can check them on
+# canned outputs. Every agent must report its own exit status; a summary line is not enough.
+from json import loads as json_loads  # common.py imports json too; avoid redefining it
+import re
+
+AGENTS = ("claude", "codex", "opencode", "agy")
+_STATUS = re.compile(r"^(claude|codex|opencode|agy): (?:exit=(\d+)|not found)", re.M)
+
+
+def agent_statuses(out):
+    """Map each agent to its exit status; "not found" counts as 127. Missing agents are absent."""
+    return {m[1]: int(m[2]) if m[2] is not None else 127 for m in _STATUS.finditer(out)}
+
+
+def agents_ok(out):
+    statuses = agent_statuses(out)
+    return all(statuses.get(a) == 0 for a in AGENTS)
+
+
+def uv_ok(out):
+    """probe.sh's fresh `uv run --with numpy`: exit 0, and NumPy imported in uv's own Python."""
+    return (re.search(r"^uv-numpy: exit=0$", out, re.M) is not None
+            and re.search(r"^uv-numpy: /\S+ \d+\.\d+", out, re.M) is not None)
+
+
+def volume_step(before, after):
+    """Step between two `wpctl get-volume` outputs, or None if either is unreadable."""
+    nums = [re.search(r"Volume: ([\d.]+)", s) for s in (before, after)]
+    return None if None in nums else round(float(nums[1][1]) - float(nums[0][1]), 3)
+
+
+def uv_import_failed(out):
+    """The control: the probe ran and Python's NumPy import failed on libstdc++, the failure
+    UV_PYTHON_PREFERENCE prevents. Not a missing probe, a download failure or a missing uv."""
+    m = re.search(r"^uv-numpy: exit=(\d+)$", out, re.M)
+    return (m is not None and m[1] == "1" and "libstdc++.so.6: cannot open shared object file" in out
+            and re.search(r"^uv-numpy: /\S+ \d+\.\d+", out, re.M) is None)
+
+
+def launcher_opened(before, after):
+    """`niri msg -j layers` before and after Mod+Space: Dux's launcher layer appeared."""
+    def spotlight(layers):
+        try:
+            return any(l.get("namespace") == "dms:spotlight" for l in json_loads(layers))
+        except ValueError:
+            return False
+    return not spotlight(before) and spotlight(after)
+
+
+def qt_themed(out):
+    """qt-env.sh output: user services and Niri-spawned apps both get the gtk3 Qt theme."""
+    lines = dict(line.split(": ", 1) for line in out.splitlines() if ": " in line)
+    return lines.get("manager") == "gtk3" and lines.get("spawned") == "gtk3"
+
+
+def portal_ok(status, jobs, active):
+    """Portal start jobs this boot ("UID TYPE RESULT" lines from the journal, any user manager)
+    all succeeded, the query worked and found some, and the desktop user's portal is active."""
+    results = [line.split()[-1] for line in jobs.splitlines() if line.strip()]
+    return status == 0 and bool(results) and all(r == "done" for r in results) and active.strip() == "active"
+
+
+def verdict(failed, expected):
+    """A suite passes only if exactly the EXPECTED checks failed: none for a normal run, the
+    negative control's breakages for that one. Returns an error message, or None."""
+    failed, expected = set(failed), set(expected)
+    if failed == expected:
+        return None
+    return (f"unexpected failures: {sorted(failed - expected)}; "
+            f"expected failures that passed: {sorted(expected - failed)}")
+
+
+def theme_ok(mode, portal, lums):
+    """Dux's light/dark toggle reached the portal (org.freedesktop.appearance color-scheme:
+    1 dark; 0 or 2 light) and the windows' pixels (mean luminance 0-255 per app)."""
+    m = re.search(r"<uint32 (\d)>", portal)
+    if m is None or not lums or any(v < 0 for v in lums.values()):
+        return False
+    if mode == "dark":
+        return m[1] == "1" and all(v < 128 for v in lums.values())
+    return m[1] in ("0", "2") and all(v >= 128 for v in lums.values())
+
+
+def case_table_ok(status, rows, expected):
+    """The context's case table was read (STATUS 0) and has a row for every EXPECTED case."""
+    return status == 0 and set(expected) <= set(rows)
+
+
+def parse_cases(tsv):
+    """cases.sh TSV rows (name, exit status, seconds, last line) as {name: (status, last)}."""
+    rows = {}
+    for line in tsv.splitlines():
+        parts = line.split("\t")
+        if len(parts) == 4 and parts[1].isdigit():
+            rows[parts[0]] = (int(parts[1]), parts[3])
+    return rows

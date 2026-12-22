@@ -1,0 +1,84 @@
+# The NuxOS desktop: Niri, the Dux shell, greeter, files, calendar and search, with
+# arch-niri-dux's Niri layering, portals, fonts and input.
+{ lib, pkgs, ... }:
+let
+  # Dux's own Niri config and stock binds, from the dux-shell source nixpkgs builds, so
+  # they always match the installed shell (`dms setup` deploys the same embedded files).
+  dux = "${pkgs.dux-shell.src}/core/internal/config/embedded";
+  # arch-niri-dux layering: Dux's niri.kdl without its relative includes (those resolve in
+  # the user's config.kdl), then the stock binds. Absolute include path: /etc entries are
+  # store symlinks, so a relative one could resolve next to the store copy instead.
+  niriDefaults = pkgs.runCommand "nuxos-niri-defaults.kdl" { } ''
+    sed '/^include /d' ${dux}/niri.kdl > $out
+    printf '\ninclude "/etc/nuxos/niri/binds.kdl"\n' >> $out
+  '';
+  # The full stock set: launcher, overview, windows, workspaces, screenshots, media and
+  # brightness keys. The user's dms/binds.kdl, which Dux creates empty and its keybind
+  # editor writes, is included after this file, so the user's binds win.
+  niriBinds = pkgs.runCommand "nuxos-niri-binds.kdl" { } ''
+    substitute ${dux}/niri-binds.kdl $out --replace-fail '{{TERMINAL_COMMAND}}' xdg-terminal-exec
+  '';
+in
+{
+  programs.niri = { enable = true; useNautilus = false; };
+  programs.dux-shell.enable = true;
+  services.displayManager.dux-greeter = { enable = true; compositor.name = "niri"; };
+  programs.dux-files = { enable = true; systemd.enable = true; portal.enable = true; };
+  programs.dux-calendar = { enable = true; systemd.enable = true; };
+  programs.dux-search.enable = true;
+  # Open/Save go to Dux Files first, GTK as fallback, as on arch-niri-dux. Niri's module sets "gtk" alone.
+  xdg.portal.config.niri."org.freedesktop.impl.portal.FileChooser" = lib.mkForce [ "dfiles" "gtk" ];
+
+  environment.etc."nuxos/niri/defaults.kdl".source = niriDefaults;
+  environment.etc."nuxos/niri/binds.kdl".source = niriBinds;
+  environment.etc."nuxos/niri/session.kdl".source = ./niri/session.kdl;
+  # Starter files, like Arch's /etc/skel: copied into each user's home at login where
+  # nothing of the user's is in the way (nuxos-skel.sh), so edits and dotfile managers
+  # win. A user unit, not tmpfiles: per-user tmpfiles can't be derived from users.users
+  # (NixOS implements them as users.users.<name>.packages), and plain user tmpfiles rules
+  # also run for the dms-greeter system user, whose home isn't writable.
+  environment.etc."nuxos/skel/.config/niri/config.kdl".source = ./niri/config.kdl;
+  environment.etc."nuxos/skel/.bash_profile".source = ./bash_profile; # see friction.nix
+  systemd.user.services.nuxos-skel = {
+    description = "Copy NuxOS starter files into the home directory";
+    wantedBy = [ "default.target" ];
+    before = [ "niri.service" ];
+    unitConfig.ConditionUser = "!@system";
+    path = [ pkgs.coreutils pkgs.findutils ];
+    serviceConfig = { Type = "oneshot"; ExecStart = "${pkgs.bash}/bin/bash ${./nuxos-skel.sh}"; };
+  };
+
+  # Qt settings for Qt apps: user services and, through niri.service, everything Niri
+  # spawns get them from the user manager (environment.d, as on arch-niri-dux). Not
+  # sessionVariables: those go through PAM into the greeter too, where Qt's gtk3 theme asks
+  # the portal for the colour scheme at startup, and the greeter's portal start fails
+  # because its graphical-session.target never starts ("Dependency failed for Portal
+  # service"). Dux's own apps set gtk3 themselves when unset.
+  environment.etc."environment.d/90-nuxos-qt.conf".text = ''
+    QT_QPA_PLATFORM=wayland;xcb
+    QT_QPA_PLATFORMTHEME=gtk3
+    QT_QPA_PLATFORMTHEME_QT6=gtk3
+  '';
+  environment.sessionVariables.TERMINAL = "xdg-terminal-exec";
+  xdg.terminal-exec = { enable = true; settings.default = [ "Alacritty.desktop" ]; };
+
+  # Hosts set their layouts (templates/host); the console follows them.
+  services.xserver.xkb.layout = lib.mkDefault "us";
+  console.useXkbConfig = true;
+
+  # Naskh for Arabic without moving the Latin default (arch-niri-dux 50-arabic.conf, verbatim),
+  # and Arch's regional CJK rules: with the CJK font alone, CJK text still matched Noto Sans.
+  fonts.packages = with pkgs; [ noto-fonts noto-fonts-cjk-sans adwaita-fonts ];
+  fonts.fontconfig.defaultFonts.sansSerif = [ "Noto Sans" ];
+  fonts.fontconfig.localConf = builtins.readFile ./fonts/50-arabic.conf;
+  fonts.fontconfig.confPackages = [ (pkgs.writeTextDir "etc/fonts/conf.d/51-cjk.conf" (builtins.readFile ./fonts/51-cjk.conf)) ];
+
+  services.pipewire = { enable = true; alsa.enable = true; pulse.enable = true; };
+  services.gvfs.enable = true;
+  networking.networkmanager.enable = true;
+
+  environment.systemPackages = with pkgs; [
+    alacritty adw-gtk3 wl-clipboard xwayland-satellite dux-gop gnome-text-editor
+    libsecret glib # secret-tool and gsettings for the session
+  ];
+}

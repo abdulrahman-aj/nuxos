@@ -1,0 +1,12 @@
+#!/usr/bin/env bash
+# shot FILE: screenshot whichever Niri session is up (a desktop user first, else the greeter) with grim.
+# Host-side QEMU screendump returns nothing under egl-headless + virgl.
+for u in $(ps -C niri -o user:32= | tr -d ' ' | sort -u | grep -vx dms-greeter) dms-greeter; do
+    pgrep -u "$u" -x niri >/dev/null || continue
+    rt=/run/user/$(id -u "$u")
+    sock=$(find "$rt" -maxdepth 1 -name 'wayland-*' ! -name '*.lock' -printf '%f\n' | head -1)
+    rm -f "$1"
+    runuser -u "$u" -- env XDG_RUNTIME_DIR="$rt" WAYLAND_DISPLAY="$sock" grim /tmp/shot.png &&
+        mv /tmp/shot.png "$1" && exit 0
+done
+exit 1

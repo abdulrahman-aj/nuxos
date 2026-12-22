@@ -1,0 +1,4 @@
+// A user's own Niri setting for the desktop suite. NuxOS's config.kdl loads overrides.kdl last, so it wins.
+layout {
+    default-column-width { proportion 1.0; }
+}
