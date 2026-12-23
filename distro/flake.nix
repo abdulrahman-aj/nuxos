@@ -25,9 +25,9 @@
         };
       });
       # The same host with what the installer adds for a laptop with an NVIDIA card.
-      nvidia = branch: (hostWith ./templates/host (self // {
+      nvidia = branch: settings: (hostWith ./templates/host (self // {
         nixosModules.default = {
-          imports = [ self.nixosModules.default ];
+          imports = [ self.nixosModules.default settings ];
           services.xserver.videoDrivers = [ "nvidia" ];
           hardware.nvidia = { inherit branch; prime = { nvidiaBusId = "PCI:1@0:0:0"; intelBusId = "PCI:0@0:2:0"; }; };
         };
@@ -77,8 +77,15 @@
         template = let t = host.nixosConfigurations.nuxos; in
           assert personal.nixosConfigurations.nuxos.config.programs.steam.enable;
           builtins.seq t.pkgs.vscode.drvPath t.config.system.build.toplevel;
-        # Both NVIDIA drivers build against the pinned kernel. If one doesn't, hosts can't update.
-        nvidia = pkgs.linkFarm "nvidia" { stable = nvidia "stable"; legacy_580 = nvidia "legacy_580"; };
+        # Both NVIDIA drivers build against the kernel they come with. If one doesn't, hosts can't update.
+        nvidia = pkgs.linkFarm "nvidia" {
+          stable = nvidia "stable" { };
+          # On an AM5 board, whose USB driver the long-term kernel doesn't have.
+          legacy_580 = nvidia "legacy_580" ({ pkgs, ... }: {
+            boot.kernelPackages = pkgs.linuxPackages;
+            boot.initrd.availableKernelModules = [ "xhci_pci_prom21" ];
+          });
+        };
         # While the screen is locked and off, Dux 2.2 with Niri 26.04 leaks graphics memory until the
         # kernel kills programs. Niri's next release fixes it (duxlabs-dev/dux-shell#4705); then
         # this check can go.

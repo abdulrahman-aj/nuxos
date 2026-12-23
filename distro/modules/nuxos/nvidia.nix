@@ -1,6 +1,10 @@
 # NVIDIA cards. A host names its driver with NixOS's own options, and the rest follows here:
 #   services.xserver.videoDrivers = [ "nvidia" ];   any card the driver supports
 #   hardware.nvidia.branch = "legacy_580";          Maxwell to Volta, such as GTX 9xx and 10xx
+#   boot.kernelPackages = pkgs.linuxPackages;       with it: NixOS's long-term kernel, because this
+#                                                   driver gets fixes for new ones late, if at all.
+#                                                   It can't follow from the branch here, which
+#                                                   NixOS checks against the kernel's drivers.
 #   hardware.nvidia.prime.*BusId                    laptops with two GPUs. NixOS requires the IDs,
 #                                                   but only X reads their values.
 # The installer writes these for the card it finds. Cards older than that stay on nouveau: their
@@ -25,6 +29,11 @@ in
       powerManagement.finegrained = lib.mkDefault (hybrid && cfg.open);
       nvidiaSettings = lib.mkDefault false; # does little on Wayland, and every host compiles it
     };
+
+    # hardware-configuration.nix lists drivers of the kernel it was made on, the latest one. The
+    # long-term kernel may not have one yet, such as AM5's xhci_pci_prom21, whose work its xhci_pci
+    # does, and NixOS would refuse to build the initrd.
+    boot.initrd.allowMissingModules = lib.mkIf (cfg.branch == "legacy_580") (lib.mkDefault true);
 
     # Loads the driver before the greeter starts. Niri 26.04 otherwise may pick the firmware's
     # framebuffer, which the driver then removes, and stays black (niri-wm/niri#4647). NixOS

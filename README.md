@@ -67,8 +67,9 @@ The installer sets up the driver for the card it finds. Before you change the ca
 lines in `/etc/nixos/configuration.nix`, run `sudo nixos-rebuild boot` and shut down:
 
 - **Turing and newer (RTX, GTX 16xx):** `services.xserver.videoDrivers = [ "nvidia" ];`
-- **Maxwell, Pascal and Volta (GTX 750, 9xx and 10xx):** the same line, and `hardware.nvidia.branch = "legacy_580";`.
-  With each new kernel, your machine compiles this driver for a few minutes.
+- **Maxwell, Pascal and Volta (GTX 750, 9xx and 10xx):** the same line, and these two:
+  - `hardware.nvidia.branch = "legacy_580";`. With each new kernel, your machine compiles this driver for a few minutes.
+  - `boot.kernelPackages = pkgs.linuxPackages;`, NixOS's long-term kernel. This old driver often doesn't build on the newest one.
 - **Older NVIDIA cards, and other brands:** neither line
 
 On a laptop where the installer set up two GPUs, `nvidia-offload PROGRAM` runs a program on the NVIDIA one.
