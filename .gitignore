@@ -2,3 +2,7 @@ out/
 result
 result-*
 *.qcow2
+__pycache__/
+# The installer's VM tests: disk images, and what they serve to the guests.
+/vm
+/srv

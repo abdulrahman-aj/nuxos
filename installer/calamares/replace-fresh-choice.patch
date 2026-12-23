@@ -1,0 +1,61 @@
+--- a/src/modules/partition/gui/ChoicePage.cpp
++++ b/src/modules/partition/gui/ChoicePage.cpp
+@@ -497,7 +497,6 @@ ChoicePage::applyActionChoice( InstallChoice choice )
+ {
+     cDebug() << "InstallChoice" << choice << Config::installChoiceNames().find( choice );
+     m_beforePartitionBarsView->selectionModel()->disconnect( SIGNAL( currentRowChanged( QModelIndex, QModelIndex ) ) );
+-    auto priorSelection = m_beforePartitionBarsView->selectionModel()->currentIndex();
+     m_beforePartitionBarsView->selectionModel()->clearSelection();
+     m_beforePartitionBarsView->selectionModel()->clearCurrentIndex();
+ 
+@@ -556,12 +555,6 @@ ChoicePage::applyActionChoice( InstallChoice choice )
+                  this,
+                  &ChoicePage::onPartitionToReplaceSelected,
+                  Qt::UniqueConnection );
+-
+-        // Maintain the selection for replace
+-        if ( priorSelection.isValid() )
+-        {
+-            m_beforePartitionBarsView->selectionModel()->setCurrentIndex( priorSelection, QItemSelectionModel::Select );
+-        }
+         break;
+ 
+     case InstallChoice::Alongside:
+@@ -724,7 +717,8 @@ ChoicePage::onLeave()
+                 efiSystemPartitions.first(),
+                 Calamares::JobQueue::instance()->globalStorage()->value( "efiSystemPartition" ).toString() );
+         }
+-        else if ( efiSystemPartitions.count() > 1 && m_efiComboBox )
++        // The box is empty until a partition is chosen, and the user can go back before that.
++        else if ( efiSystemPartitions.count() > 1 && m_efiComboBox && m_efiComboBox->currentIndex() >= 0 )
+         {
+             PartitionInfo::setMountPoint(
+                 efiSystemPartitions.at( m_efiComboBox->currentIndex() ),
+@@ -830,6 +824,15 @@ ChoicePage::onPartitionToReplaceSelected( const QModelIndex& current, const QMod
+         return;
+     }
+ 
++    // The views only filter clicks. Typing selects any partition whose name starts that way.
++    if ( !PartUtils::canBeReplaced(
++             static_cast< Partition* >( current.data( PartitionModel::PartitionPtrRole ).value< void* >() ),
++             Logger::Once() ) )
++    {
++        applyActionChoice( m_config->installChoice() );  // starts over, with nothing chosen
++        return;
++    }
++
+     // Reset state on selection regardless of whether this will be used.
+     m_reuseHomeCheckBox->setChecked( false );
+ 
+@@ -1556,6 +1559,11 @@ ChoicePage::calculateNextEnabled() const
+             cDebug() << "No EFI partition for alongside or replace";
+             return false;
+         }
++        if ( m_core->efiSystemPartitions().count() > 1 && ( !m_efiComboBox || m_efiComboBox->currentIndex() < 0 ) )
++        {
++            cDebug() << "No EFI partition chosen for alongside or replace";
++            return false;
++        }
+     }
+ 
+     // You can have an invisible encryption checkbox, which is

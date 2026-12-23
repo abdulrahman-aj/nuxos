@@ -1,0 +1,75 @@
+--- a/src/modules/partition/core/PartUtils.cpp
++++ b/src/modules/partition/core/PartUtils.cpp
+@@ -69,6 +69,31 @@ convenienceName( const Partition* const candidate )
+     return p;
+ }
+ 
++Partition*
++nuxosBootOf( const Partition* root )
++{
++    if ( root->label() != QStringLiteral( "nuxos-root" ) || !root->parent() )
++    {
++        return nullptr;
++    }
++    for ( Partition* p : root->parent()->children() )
++    {
++        if ( p->label() == QStringLiteral( "nuxos-boot" ) && p->lastSector() + 1 == root->firstSector()
++             && p->type().compare( QStringLiteral( "bc13c2ff-59e6-4262-a352-b275fd6f7172" ), Qt::CaseInsensitive ) == 0 )
++        {
++            // Its name and type stay when someone formats it for their data. It must be FAT as
++            // NuxOS made it, or hold nothing yet, if the install stopped early. blkid knows more
++            // filesystems than KPMcore, which has one type for no filesystem and for an unknown one.
++            const auto r = Calamares::System::runCommand(
++                { "blkid", "-p", "-s", "TYPE", "-o", "value", p->partitionPath() }, std::chrono::seconds( 10 ) );
++            const QString found = r.getOutput().trimmed();
++            const bool nothing = found.isEmpty() && ( r.getExitCode() == 0 || r.getExitCode() == 2 );
++            return found == QStringLiteral( "vfat" ) || nothing ? p : nullptr;
++        }
++    }
++    return nullptr;
++}
++
+ /** @brief Get the globalStorage setting for required space. */
+ static double
+ getRequiredStorageGiB( bool& ok )
+@@ -101,6 +126,10 @@ canBeReplaced( Partition* candidate, const Logger::Once& o )
+     }
+ 
+     qint64 availableStorageB = candidate->capacity();
++    if ( const Partition* boot = nuxosBootOf( candidate ) )
++    {
++        availableStorageB += boot->capacity();
++    }
+     qint64 requiredStorageB = Calamares::GiBtoBytes( requiredStorageGiB + 0.5 );
+ 
+     if ( availableStorageB > requiredStorageB )
+--- a/src/modules/partition/core/PartUtils.h
++++ b/src/modules/partition/core/PartUtils.h
+@@ -41,6 +41,12 @@ namespace PartUtils
+  */
+ QString convenienceName( const Partition* const candidate );
+ 
++/**
++ * @brief The boot partition that a NuxOS install made right before this root partition of its
++ * own, or nullptr. Replacing the root also replaces it, as a disk may hold only one.
++ */
++Partition* nuxosBootOf( const Partition* root );
++
+ /**
+  * @brief canBeReplaced checks whether the given Partition satisfies the criteria
+  * for replacing it with the new OS.
+--- a/src/modules/partition/core/PartitionActions.cpp
++++ b/src/modules/partition/core/PartitionActions.cpp
+@@ -282,6 +282,12 @@ doReplacePartition( PartitionCoreModule* core, Device* dev, Partition* partition
+     firstSector = partition->firstSector();
+     lastSector = partition->lastSector();
+ 
++    if ( Partition* boot = PartUtils::nuxosBootOf( partition ) )
++    {
++        firstSector = boot->firstSector();
++        core->deletePartition( dev, boot );
++    }
++
+     if ( !partition->roles().has( PartitionRole::Unallocated ) )
+     {
+         core->deletePartition( dev, partition );

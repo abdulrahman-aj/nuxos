@@ -1,0 +1,23 @@
+--- a/src/modules/partition/gui/ChoicePage.cpp
++++ b/src/modules/partition/gui/ChoicePage.cpp
+@@ -1355,7 +1355,7 @@ ChoicePage::setupActions()
+         force_uncheck( m_grp, m_somethingElseButton );
+     }
+ 
+-    bool atLeastOneCanBeResized = false;
++    const bool atLeastOneCanBeResized = false;  // Never offer to install alongside, which NuxOS doesn't support
+     bool atLeastOneCanBeReplaced = false;
+     bool atLeastOneIsMounted = false;  // Suppress 'erase' if so
+     bool isInactiveRAID = false;
+@@ -1377,11 +1377,6 @@ ChoicePage::setupActions()
+ 
+     for ( auto it = PartitionIterator::begin( currentDevice ); it != PartitionIterator::end( currentDevice ); ++it )
+     {
+-        if ( PartUtils::canBeResized( *it, o ) )
+-        {
+-            cDebug() << Logger::SubEntry << "contains resizable" << it;
+-            atLeastOneCanBeResized = true;
+-        }
+         if ( PartUtils::canBeReplaced( *it, o ) )
+         {
+             cDebug() << Logger::SubEntry << "contains replaceable" << it;

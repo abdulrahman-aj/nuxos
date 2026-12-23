@@ -1,5 +1,5 @@
 # Friction removers: run what the internet hands you, as on a mainstream distro,
-# without per-project Nix. Each fixed a failure measured in the prototype.
+# without per-project Nix.
 { lib, pkgs, ... }:
 {
   nix.settings.experimental-features = [ "nix-command" "flakes" ];

@@ -13,7 +13,8 @@ flock -n 9 || { echo "A try VM is already open."; exit 1; }
 # The gate's figure already leaves the host 3 GiB. With a person at the screen, 1 will do.
 free=$(($("$here/vm-gate.sh") + 3)) mem=4
 ((mem < free)) || mem=$((free - 1))
-((mem >= 2)) || { echo "Not enough memory: this needs 3 GiB and $free are free. Close something and try again."; exit 1; }
+need=${iso:+4} need=${need:-2} # the installer refuses a machine with less memory free
+((mem >= need)) || { echo "Not enough memory: this needs $((need + 1)) GiB and $free are free. Close something and try again."; exit 1; }
 [[ $fresh ]] && rm -f "$disk" "$disk.vars"
 
 TMPDIR=$(mktemp -d)

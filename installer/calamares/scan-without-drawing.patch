@@ -1,0 +1,43 @@
+--- a/src/modules/partition/gui/ScanningDialog.cpp
++++ b/src/modules/partition/gui/ScanningDialog.cpp
+@@ -15,6 +15,7 @@
+ #include <QBoxLayout>
+ #include <QFutureWatcher>
+ #include <QLabel>
++#include <QThread>
+ #include <QtConcurrent/QtConcurrent>
+ 
+ 
+@@ -43,22 +44,16 @@
+                      const std::function< void() >& callback,
+                      QWidget* parent )
+ {
+-    ScanningDialog* theDialog = new ScanningDialog( text, windowTitle, parent );
+-    theDialog->show();
+-
+-    QFutureWatcher< void >* watcher = new QFutureWatcher< void >();
+-    connect( watcher,
+-             &QFutureWatcher< void >::finished,
+-             theDialog,
+-             [ watcher, theDialog, callback ]
+-             {
+-                 watcher->deleteLater();
+-                 theDialog->hide();
+-                 theDialog->deleteLater();
+-                 callback();
+-             } );
+-
+-    watcher->setFuture( future );
++    Q_UNUSED( text )
++    Q_UNUSED( windowTitle )
++    Q_UNUSED( parent )
++    // The future changes the partitions that this window draws, without a lock. A window that went
++    // on would read them while they are deleted.
++    while ( !future.isFinished() )
++    {
++        QThread::msleep( 10 );
++    }
++    callback();
+ }
+ 
+ 

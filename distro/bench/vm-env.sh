@@ -1,6 +1,6 @@
 # shellcheck shell=bash
 # . vm-env.sh DIR: the environment a test driver needs outside the Nix sandbox. Keeps a link
-# to Mesa in DIR.
+# to Mesa in DIR, from a fixed nixpkgs: it's the host's side of the test, not NuxOS's.
 mesa=$(nix build --print-out-paths --out-link "$1/mesa" github:NixOS/nixpkgs/278fc0985ac9e8660f513971a9192699f0b63dd1#mesa) || return
 
 # A virgl GPU backed by the host's render node: Niri finds no allocator on virtio-gpu without

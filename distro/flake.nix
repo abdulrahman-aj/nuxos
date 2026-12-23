@@ -1,8 +1,7 @@
 {
   description = "NuxOS: a NixOS-based distro with the Niri and Dux desktop";
 
-  # nixos-unstable, the channel the hardware run passed on (Linux 7.3.9,
-  # Mesa 26.3.2, Dux 2.1.2). The channel branch, not master, so everything substitutes
+  # The channel branch, not master, so nearly everything substitutes
   # from cache.nixos.org.
   inputs.nixpkgs.url = "github:NixOS/nixpkgs/nixos-unstable";
 
@@ -41,7 +40,7 @@
 
       templates.host = {
         path = ./templates/host;
-        description = "A NuxOS machine: what the installer generates";
+        description = "A NuxOS machine's /etc/nixos, for the installer to fill in: it puts the real URL in flake.nix";
       };
 
       # The warm VM for trying one change (bench/dev-vm.sh), and the system it switches to.

@@ -1,3 +1,5 @@
+By Kacper Paczos, from https://gitlab.gnome.org/GNOME/gnome-keyring/-/merge_requests/112
+
 diff --git a/daemon/dbus/gkd-secret-service.c b/daemon/dbus/gkd-secret-service.c
 index 7a4458152243967a8092b378d36aa3143dfbd0f0..090923423b7b41218ae54dc4c2a0d402d19b89d0 100644
 --- a/daemon/dbus/gkd-secret-service.c

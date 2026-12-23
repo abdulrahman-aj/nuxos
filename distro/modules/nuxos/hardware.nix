@@ -1,8 +1,6 @@
-# Hardware support any NuxOS machine gets. The live-USB hardware run (RX 9060 XT, 4K at
-# 180 Hz, USB Wi-Fi, suspend) passed on the same nixpkgs with the kernel, firmware,
-# microcode, graphics and usb_modeswitch settings below, but with Wi-Fi power saving off
-# for every adapter. Untested on hardware: the driver-scoped power saving setting,
-# Bluetooth (pairing, audio), rtkit and UPower.
+# Hardware support any NuxOS machine gets. Tried on one AMD desktop (graphics, USB Wi-Fi,
+# suspend). Untested on hardware: the driver-scoped Wi-Fi power saving setting, Bluetooth
+# (pairing, audio), rtkit and UPower.
 { lib, pkgs, ... }:
 {
   boot.kernelPackages = lib.mkDefault pkgs.linuxPackages_latest;

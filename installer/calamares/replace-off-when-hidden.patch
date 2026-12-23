@@ -1,0 +1,13 @@
+--- a/src/modules/partition/gui/ChoicePage.cpp
++++ b/src/modules/partition/gui/ChoicePage.cpp
+@@ -448,7 +448,9 @@
+     if ( m_lastSelectedDeviceIndex != m_drivesCombo->currentIndex() )
+     {
+         m_lastSelectedDeviceIndex = m_drivesCombo->currentIndex();
+-        m_config->setInstallChoice( m_config->initialInstallChoice() );
++        // setupActions() hides Replace on a disk it can't work on, such as an MBR one.
++        const bool noReplace = m_config->initialInstallChoice() == InstallChoice::Replace && m_replaceButton->isHidden();
++        m_config->setInstallChoice( noReplace ? InstallChoice::NoChoice : m_config->initialInstallChoice() );
+         checkInstallChoiceRadioButton( m_config->installChoice() );
+     }
+ 

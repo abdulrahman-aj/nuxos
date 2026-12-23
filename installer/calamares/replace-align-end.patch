@@ -1,0 +1,23 @@
+--- a/src/modules/partition/core/PartitionCoreModule.cpp
++++ b/src/modules/partition/core/PartitionCoreModule.cpp
+@@ -42,6 +42,7 @@
+ #endif
+ #include "partition/PartitionIterator.h"
+ #include "partition/PartitionQuery.h"
++#include "partition/PartitionSize.h"
+ #include "utils/Logger.h"
+ #include "utils/Traits.h"
+ #include "utils/Variant.h"
+@@ -986,6 +987,12 @@
+                                   const PartitionRole& role )
+ {
+     const bool isEfi = PartUtils::isEfiSystem();
++    // Shorten the region to whole 4 KiB, as doAutopartition() already aligns Erase's end.
++    // KPMcore formats LUKS2 with --sector-size 4096, which fails on a length that isn't a
++    // multiple of 4 KiB, and free space running to the GPT backup header usually has one.
++    // The start stays. The layout's fixed sizes are whole MiB, so its last entry, which
++    // takes the rest, gets a whole-4 KiB length too.
++    lastSector = firstSector + Calamares::Partition::alignEndSectorTo4K( dev->logicalSize(), lastSector - firstSector );
+     QList< Partition* > partList
+         = m_partLayout.createPartitions( dev, firstSector, lastSector, luksFsType, luksPassphrase, parent, role );
+ 

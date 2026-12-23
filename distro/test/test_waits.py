@@ -28,8 +28,8 @@ def bad_waits(source):
 
 
 for source, want in {
-    "time.sleep(3)\nmachine.send_chars('x')": [1],  # d7ed61d: typed before the launcher was open
-    "user('systemctl --user restart dms.service; sleep 15; dms ipc call settings get k')": [1],  # d43ea6f
+    "time.sleep(3)\nmachine.send_chars('x')": [1],  # may type before the launcher is open
+    "user('systemctl --user restart dms.service; sleep 15; dms ipc call settings get k')": [1],
     "user(f'sleep 2; grim {x}')": [1],
     "from time import sleep\nsleep(1)": [2],
     "machine.sleep(5)": [1],

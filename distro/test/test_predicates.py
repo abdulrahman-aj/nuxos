@@ -1,5 +1,5 @@
 # Run: python3 test/test_predicates.py. Checks the distro suite's rules on canned outputs,
-# including the failures the first rules let through (loader errors, one agent failing).
+# including failures that are easy to miss (loader errors, one agent failing).
 from predicates import (agents_ok, case_table_ok, fills_output, launcher_opened, lock_answer, npm_global_ok, parse_cases,
                         portal_ok, qt_themed, theme_ok, uv_ok, verdict, volume_step)
 
@@ -45,7 +45,7 @@ volume_cases = {
     "no sink": (("", "Volume: 0.40"), None),
 }
 
-# Layers from distro3 (before, after Mod+Space) and nobinds3 (after); a toast may come and go.
+# Niri's layers before and after Mod+Space, from real runs; a toast may come and go.
 BAR = '{"namespace":"dms:bar","keyboard_interactivity":"None"},{"namespace":"quickshell","keyboard_interactivity":"None"}'
 TOAST = '{"namespace":"dms:toast","keyboard_interactivity":"None"}'
 SPOT = '{"namespace":"dms:spotlight","keyboard_interactivity":"Exclusive"}'
@@ -94,11 +94,12 @@ verdict_cases = {
     "both a control and a reason": (([{**A, "unproven": "why"}, B_FAILS], CONTROLS, False), False),
 }
 
-LUM_LIGHT = {"org.gnome.TextEditor": 255.0, "dev.duxlabs.files": 237.9}  # run10
-LUM_DARK = {"org.gnome.TextEditor": 29.0, "dev.duxlabs.files": 34.4}  # run10
+# From a real run.
+LUM_LIGHT = {"org.gnome.TextEditor": 255.0, "dev.duxlabs.files": 237.9}
+LUM_DARK = {"org.gnome.TextEditor": 29.0, "dev.duxlabs.files": 34.4}
 theme_cases = {
-    "light, run10": (("light", "(<uint32 0>,)", LUM_LIGHT), True),
-    "dark, run10": (("dark", "(<uint32 1>,)", LUM_DARK), True),
+    "light": (("light", "(<uint32 0>,)", LUM_LIGHT), True),
+    "dark": (("dark", "(<uint32 1>,)", LUM_DARK), True),
     "dark setting, light Files window": (("dark", "(<uint32 1>,)", {**LUM_DARK, "dev.duxlabs.files": 237.9}), False),
     "dark pixels, portal still light": (("dark", "(<uint32 0>,)", LUM_DARK), False),
     "portal unreachable": (("light", "Error: GDBus.Error", LUM_LIGHT), False),

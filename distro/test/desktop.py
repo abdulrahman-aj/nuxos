@@ -35,7 +35,7 @@ check("session: dms, dsearch, dcal, dfiles user units",
 check("fonts: fc-match table", "/etc/nuxos-test/guest/fonts.sh")
 keyring("boot1")
 
-# A real client, as Arch's probe uses Chromium: GTK4 forced onto the portal, Ctrl+O.
+# A real client: GTK4 forced onto the portal, Ctrl+O.
 # (A bare gdbus OpenFile with no parent window reaches dfiles but never shows a dialog.)
 user("echo nuxos-picked >~/nuxos-pick.txt")
 user("niri msg action spawn -- env GDK_DEBUG=portals gnome-text-editor")

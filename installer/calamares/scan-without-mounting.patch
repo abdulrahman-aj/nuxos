@@ -1,0 +1,22 @@
+--- a/src/modules/partition/core/PartUtils.cpp
++++ b/src/modules/partition/core/PartUtils.cpp
+@@ -403,17 +403,14 @@ runOsprober( DeviceModel* dm )
+                 path = path.left( index );
+             }
+ 
+-            FstabEntryList fstabEntries = lookForFstabEntries( path );
+-            QString homePath = findPartitionPathForMountPoint( fstabEntries, "/home" );
+-
+             osproberEntries.append( { prettyName,
+                                       path,
+                                       file,
+                                       QString(),
+                                       canBeResized( dm, path, o ),
+                                       lineColumns,
+-                                      fstabEntries,
+-                                      homePath } );
++                                      {},
++                                      QString() } );
+             osproberCleanLines.append( line );
+         }
+     }

@@ -1,0 +1,9 @@
+// The live session's part of Niri's configuration, on top of NuxOS's.
+
+// The keyboard layout, which live/keyboard.sh writes.
+include optional=true "live-keyboard.kdl"
+
+window-rule {
+    match app-id="calamares"
+    open-maximized true
+}

@@ -1,0 +1,57 @@
+--- a/src/modules/partition/gui/ChoicePage.cpp
++++ b/src/modules/partition/gui/ChoicePage.cpp
+@@ -711,6 +711,11 @@
+               || m_config->installChoice() == InstallChoice::Replace ) )
+     {
+         QList< Partition* > efiSystemPartitions = m_core->efiSystemPartitions();
++        // Leaving again after choosing another one must not leave two at the same mount point.
++        for ( Partition* esp : std::as_const( efiSystemPartitions ) )
++        {
++            PartitionInfo::setMountPoint( esp, QString() );
++        }
+         if ( efiSystemPartitions.count() == 1 )
+         {
+             PartitionInfo::setMountPoint(
+@@ -756,6 +761,22 @@
+             }
+         }
+     }
++
++    // Every partition as this install will leave it, for nuxoscheck@pre. Calamares itself
++    // publishes "partitions" only once it has written them.
++    QVariantList plan;
++    for ( int i = 0; i < m_core->deviceModel()->rowCount(); ++i )
++    {
++        Device* dev = m_core->deviceModel()->deviceForIndex( m_core->deviceModel()->index( i ) );
++        for ( auto it = PartitionIterator::begin( dev ); it != PartitionIterator::end( dev ); ++it )
++        {
++            plan << QVariantMap { { "disk", dev->deviceNode() },
++                                  { "device", ( *it )->partitionPath() },
++                                  { "parttype", ( *it )->type() },
++                                  { "mountPoint", PartitionInfo::mountPoint( *it ) } };
++        }
++    }
++    gs->insert( "nuxosPlan", plan );
+ }
+ 
+ void
+@@ -1242,15 +1263,18 @@
+     else
+     {
+         m_efiComboBox->show();
++        m_efiComboBox->clear();  // this runs again for each partition the user selects
+         m_efiLabel->setText( tr( "EFI system partition:", "@label" ) );
++        bool onThisDevice = false;
+         for ( int i = 0; i < efiSystemPartitions.count(); ++i )
+         {
+             Partition* efiPartition = efiSystemPartitions.at( i );
+             m_efiComboBox->addItem( efiPartition->partitionPath(), i );
+ 
+             // We pick an ESP on the currently selected device, if possible
+-            if ( efiPartition->devicePath() == selectedDevice()->deviceNode() && efiPartition->number() == 1 )
++            if ( efiPartition->devicePath() == selectedDevice()->deviceNode() && !onThisDevice )
+             {
++                onThisDevice = true;
+                 m_efiComboBox->setCurrentIndex( i );
+             }
+         }

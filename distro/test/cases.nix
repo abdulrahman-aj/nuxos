@@ -5,8 +5,8 @@
   name = "nuxos-cases";
   nodes.machine = ./node.nix;
   extraPythonPackages = p: [ p.pillow ];
-  # The cases download from Flathub, PyPI and others into a fresh VM; with a slow Flathub
-  # (~600 kB/s in desktop7) the run took over an hour.
+  # The cases download from Flathub, PyPI and others into a fresh VM; with Flathub
+  # at 600 kB/s the run took over an hour.
   globalTimeout = 2 * 3600;
   # QMPSession.send is annotated dict[str, str]; input-send-event needs nested lists.
   skipTypeCheck = true;

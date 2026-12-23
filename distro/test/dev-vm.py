@@ -14,7 +14,7 @@ USER = "tester"  # test/host.nix
 # What `run` can check. For each: text in the suite's statement that makes the check, and where
 # its setup starts, if it has one: the nearest line above with this text, or a blank one for "".
 CHECKS = {
-    "seed": ("the user can edit config.kdl", None),
+    "skel": ("the user can edit config.kdl", None),
     "bashrc": ("a login shell reads", None),
     "keyring": ('keyring("boot1")', None),
     "units": ("session: dms, dsearch", None),
@@ -30,7 +30,7 @@ CHECKS = {
     "key-terminal": ("keys: Mod+T", ""),
     "key-launcher": ("keys: Mod+Space", ""),
     "key-volume": ("keys: the volume key", ""),
-    "apps": ("guest/apps.sh {case}", None),  # or one of its cases, as in apps:neovim
+    "apps": ("guest/apps.sh {case}", None),  # or one of its cases, as in apps:link
 }
 
 

@@ -1,7 +1,7 @@
 """web-fonts.py PAGE SCREENSHOT: compare the fonts Firefox drew each [data-fonts] line
 with against that attribute. The fonts come from the list behind its Inspector's Fonts panel,
 which reports what was drawn, not what the style sheet asked for."""
-import base64, json, os, socket, subprocess, sys, tempfile, time
+import base64, json, socket, subprocess, sys, tempfile, time
 
 page, screenshot = sys.argv[1:]
 script = open(__file__.replace(".py", ".js")).read()

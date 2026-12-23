@@ -1,0 +1,22 @@
+--- a/src/core/partition.cpp
++++ b/src/core/partition.cpp
+@@ -91,7 +91,9 @@
+     m_LastSector(other.m_LastSector),
+     m_DevicePath(other.m_DevicePath),
+     m_Label(other.m_Label),
++    m_Type(other.m_Type),
+     m_UUID(other.m_UUID),
++    m_Attributes(other.m_Attributes),
+     m_MountPoint(other.m_MountPoint),
+     m_AvailableFlags(other.m_AvailableFlags),
+     m_ActiveFlags(other.m_ActiveFlags),
+@@ -130,7 +132,9 @@
+     m_LastSector = other.m_LastSector;
+     m_DevicePath = other.m_DevicePath;
+     m_Label = other.m_Label;
++    m_Type = other.m_Type;
+     m_UUID = other.m_UUID;
++    m_Attributes = other.m_Attributes;
+     m_PartitionPath = other.m_PartitionPath;
+     m_MountPoint = other.m_MountPoint;
+     m_AvailableFlags = other.m_AvailableFlags;

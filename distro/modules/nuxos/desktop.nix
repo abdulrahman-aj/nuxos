@@ -1,11 +1,11 @@
 # The NuxOS desktop: Niri, the Dux shell, greeter, files, calendar and search, with
-# arch-niri-dux's Niri layering, portals and input.
+# Niri's config in layers, portals and input.
 { lib, pkgs, ... }:
 let
   # Dux's own Niri config and stock binds, from the dux-shell source nixpkgs builds, so
   # they always match the installed shell (`dms setup` deploys the same embedded files).
   dux = "${pkgs.dux-shell.src}/core/internal/config/embedded";
-  # arch-niri-dux layering: Dux's niri.kdl without its relative includes (those resolve in
+  # Dux's niri.kdl without its relative includes (those resolve in
   # the user's config.kdl), then the stock binds. Absolute include path: /etc entries are
   # store symlinks, so a relative one could resolve next to the store copy instead.
   niriDefaults = pkgs.runCommand "nuxos-niri-defaults.kdl" { } ''
@@ -38,7 +38,7 @@ in
   programs.dux-files = { enable = true; systemd.enable = true; portal.enable = true; };
   programs.dux-calendar = { enable = lib.mkDefault true; systemd.enable = true; };
   programs.dux-search.enable = lib.mkDefault true;
-  # Open/Save go to Dux Files first, GTK as fallback, as on arch-niri-dux. Niri's module sets "gtk" alone.
+  # Open/Save go to Dux Files first, GTK as fallback. Niri's module sets "gtk" alone.
   xdg.portal.config.niri."org.freedesktop.impl.portal.FileChooser" = lib.mkForce [ "dfiles" "gtk" ];
 
   environment.etc."nuxos/niri/defaults.kdl".source = niriDefaults;
@@ -73,7 +73,7 @@ in
   };
 
   # Qt settings for Qt apps: user services and, through niri.service, everything Niri
-  # spawns get them from the user manager (environment.d, as on arch-niri-dux). Not
+  # spawns get them from the user manager (environment.d). Not
   # sessionVariables: those go through PAM into the greeter too, where Qt's gtk3 theme asks
   # the portal for the colour scheme at startup, and the greeter's portal start fails
   # because its graphical-session.target never starts ("Dependency failed for Portal

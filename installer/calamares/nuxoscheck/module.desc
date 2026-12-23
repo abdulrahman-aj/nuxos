@@ -1,0 +1,6 @@
+# Two instances: nuxoscheck@pre before any disk write, nuxoscheck@post after mounting.
+---
+type: "job"
+name: "nuxoscheck"
+interface: "python"
+script: "main.py"

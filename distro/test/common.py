@@ -103,7 +103,7 @@ def luminance(path):
 
 
 def click(x, y, w=1920, h=1080):
-    # Absolute tablet coordinates (0..32767) through QMP, as arch-niri-dux's harness does.
+    # Absolute tablet coordinates (0..32767) through QMP.
     # HMP mouse_move landed on the wrong picker row.
     send = machine.qmp_client.send
     send("input-send-event", {"events": [
@@ -125,7 +125,7 @@ def graphical_login(tag):
     # The greeter is black until it has loaded, then drawn at once. Look again a second later.
     drawn = lambda: luminance(shot(f"{tag}-greeter")) > 1
     until(lambda: drawn() and (settle(1, "a second look at the greeter") or drawn()), 90, every=1)
-    # Same sequence as arch-niri-dux's pinned upstream greeter: focus, pick the user, type.
+    # What the greeter expects: focus, pick the user, type.
     click(960, 540)
     settle(1, "the greeter opens its user picker")
     shot(f"{tag}-greeter-open")
@@ -208,7 +208,7 @@ def keyring(tag):
 
 def no_failed_units(tag):
     # Asserted, not listed. The journal, not `systemctl --failed`: niri-session runs
-    # `systemctl --user reset-failed` at login, which hid run6-8's failed seed unit.
+    # `systemctl --user reset-failed` at login, which hides a unit that failed before.
     # The message ID is systemd's "Failed with result" (SD_MESSAGE_UNIT_FAILURE_RESULT).
     _, out = machine.execute("journalctl -b -q -o cat --no-pager MESSAGE_ID=d9b373ed55a64feb8242e02dbe79a49c; "
                              "systemctl --failed --no-legend --plain")

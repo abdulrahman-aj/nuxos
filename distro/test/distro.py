@@ -103,7 +103,7 @@ _, out = machine.execute("systemctl is-active bluetooth.service upower.service r
 states = out.split()[:3]
 record("boot1: bluetooth, upower and rtkit-daemon running", "pass" if states == ["active"] * 3 else "fail", out)
 
-# The Qt theme moved from PAM to the user manager (desktop.nix); Qt apps must still get it.
+# The Qt theme comes from the user manager, not PAM (desktop.nix).
 check("boot1: Qt apps get the gtk3 theme (user services, Niri spawns)", f"{G}/qt-env.sh",
       ok=lambda s, o: s == 0 and qt_themed(o))
 shot("boot1-bar")

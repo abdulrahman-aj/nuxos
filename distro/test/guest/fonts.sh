@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# fc-match against a table: arch-niri-dux's probes, then CJK, Arabic, icons and emoji for each
+# fc-match against a table: CJK, Arabic, icons and emoji for each
 # generic family.
 fail=0
 while IFS='|' read -r pattern expected; do

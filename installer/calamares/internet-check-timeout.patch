@@ -1,0 +1,13 @@
+--- a/src/libcalamares/network/Manager.cpp
++++ b/src/libcalamares/network/Manager.cpp
+@@ -224,7 +224,9 @@
+     do
+     {
+         // Start by pinging the same one as last time
+-        m_hasInternet = ::synchronousPing( threadNAM, m_hasInternetUrls.at( m_lastCheckedUrlIndex ), RequestOptions() );
++        // The mutex is held meanwhile, and the window waits for it.
++        m_hasInternet = ::synchronousPing(
++            threadNAM, m_hasInternetUrls.at( m_lastCheckedUrlIndex ), { {}, std::chrono::seconds( 5 ) } );
+         // if it's not responding, **then** move on to the next one,
+         // and wrap around if needed
+         if ( !m_hasInternet )

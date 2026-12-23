@@ -1,7 +1,12 @@
 # NuxOS
 
 NuxOS is a NixOS-based distribution with the Niri compositor and the Dux shell. It succeeds
-[arch-niri-dux](https://github.com/abdulrahman-aj/arch-niri-dux). It isn't released yet.
+[arch-niri-dux](https://github.com/abdulrahman-aj/arch-niri-dux). It isn't released yet. It's
+tested in virtual machines, and so far it has run on only one real computer, with an AMD
+graphics card. NVIDIA cards are untested.
+
+- `distro/` is the system itself: the NixOS module, the template of a machine's `/etc/nixos`, and their tests.
+- `installer/` is the graphical installer that boots from a USB stick ([its README](installer/README.md)).
 
 ## Trying it in a window
 
@@ -10,7 +15,7 @@ machine, as a new user finds it. The terminal shows the password and the keys th
 
 - **Your changes stay** in `~/.local/share/nuxos/try/disk.qcow2`. `make try-fresh` deletes that disk and starts over.
 - **`make try ISO=path`** boots an installer ISO with an empty disk of its own, and boots that disk once something is installed on it. `make try-fresh ISO=path` empties it again.
-- **Memory:** the machine gets 2 to 4 GiB, and doesn't start with less than 3 GiB free.
+- **Memory:** the machine gets 2 to 4 GiB, and doesn't start with less than 3 GiB free. An installer ISO needs 4, so 5 free.
 - **The clipboard** is shared, for text only. Suspend is off, because the screen would stay black.
 
 ## Apps
@@ -73,3 +78,20 @@ lines in `/etc/nixos/configuration.nix`, run `sudo nixos-rebuild boot` and shut 
 - **Older NVIDIA cards, and other brands:** neither line
 
 On a laptop where the installer set up two GPUs, `nvidia-offload PROGRAM` runs a program on the NVIDIA one.
+
+## Developing
+
+These need an x86-64 Linux with KVM, a graphics card (`/dev/dri/renderD128`) and Nix with flakes enabled.
+
+- **`nix flake check ./distro`** runs the quick checks.
+- **`make suites SUITE=desktop`** runs one VM suite, and `make suites` all of them. They need the internet. Logs and screenshots go to `out/`.
+- **`make dev-vm ARGS=start`** keeps a machine running to try one change after another. `distro/bench/dev-vm.sh` explains the rest.
+- **The installer** has its own tests, described in [its README](installer/README.md).
+
+GitHub runs the quick checks and the `desktop` suite on every pull request, but nothing for one that only changes the installer or the docs.
+
+## License
+
+[MIT](LICENSE). The `.patch` files change other projects, and keep the license of the code they
+change, whose texts are in `LICENSES/`: GPL-3.0-or-later for Calamares and KPMcore, LGPL-2.1-or-later
+for GNOME Keyring.

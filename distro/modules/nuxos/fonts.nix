@@ -49,7 +49,7 @@ in
     serif = [ "Noto Serif" "Noto Serif CJK JP" ];
     monospace = [ "JetBrainsMono Nerd Font" "Noto Sans Mono CJK JP" ];
   };
-  # Naskh for Arabic without moving the Latin default (arch-niri-dux 50-arabic.conf, verbatim).
+  # Naskh for Arabic without moving the Latin default (50-arabic.conf).
   # 48-naskh-fallback.conf covers what it misses in Electron apps and Chromium.
   fonts.fontconfig.localConf = builtins.readFile ./fonts/50-arabic.conf;
   fonts.fontconfig.confPackages = lib.mapAttrsToList (name: text: pkgs.writeTextDir "etc/fonts/conf.d/${name}" text) {

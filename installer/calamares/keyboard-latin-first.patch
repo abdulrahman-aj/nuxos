@@ -1,0 +1,27 @@
+--- a/src/modules/keyboard/Config.cpp
++++ b/src/modules/keyboard/Config.cpp
+@@ -434,8 +434,10 @@
+         QProcess::execute( "sudo", xkbOptionsCommand );
+         cDebug() << "Executed: sudo" << xkbOptionsCommand;
+ 
+-        // And add additional layout to the sources-list
+-        sources.append( concatLayoutAndVariant( extra.additionalLayout, extra.additionalVariant ) );
++        // And add additional layout to the sources-list, first as in applyXkb() and in the
++        // installed system: GNOME starts in the first one, and passwords typed here must be
++        // the ones the same keys type there.
++        sources.prepend( concatLayoutAndVariant( extra.additionalLayout, extra.additionalVariant ) );
+     }
+ 
+     const QStringList sourcesCommand = QStringList( sudoArguments ) << "sources" << squareBracketedList( sources );
+@@ -854,6 +856,11 @@
+             gs->insert( "keyboardGroupSwitcher", m_additionalLayoutInfo.groupSwitcher );
+             gs->insert( "keyboardVConsoleKeymap", m_additionalLayoutInfo.vconsoleKeymap );
+         }
++        else
++        {
++            // Going back from a non-Latin layout to a Latin one must not keep the second layout.
++            gs->remove( "keyboardAdditionalLayout" );
++        }
+     }
+ 
+     //FIXME: also store keyboard model for something?

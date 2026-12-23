@@ -1,4 +1,4 @@
-// Session tail from arch-niri-dux, minus the Arch-only lid helper.
+// NuxOS's own part of the Niri config.
 environment {
     TERMINAL "xdg-terminal-exec"
 }
