@@ -131,7 +131,7 @@ def run_job(module_dir, host_flake, gs, machine=MACHINES["no NVIDIA"], free=900,
 
 def evaluate(path):
     expr = f"""
-      let c = import {path}/configuration.nix {{ pkgs.linuxPackages = "long-term"; }}; user = builtins.head (builtins.attrNames c.users.users);
+      let c = import {path}/configuration.nix {{ pkgs.linuxPackages = "long-term"; lib.mkDefault = x: x; }}; user = builtins.head (builtins.attrNames c.users.users);
           u = c.users.users.${{user}};
       in {{ inherit user; full = u.description; host = c.networking.hostName;
            # Password attributes the file sets, other than the "!" lock marker.
@@ -142,7 +142,7 @@ def evaluate(path):
            options = c.services.xserver.xkb.options;
            swap = c.swapDevices or [ ];
            nvidia = {{ ${{if c.services.xserver ? videoDrivers then "drivers" else null}} = c.services.xserver.videoDrivers; }}
-             // {{ ${{if c.boot ? kernelPackages then "kernel" else null}} = c.boot.kernelPackages; }}
+             // {{ ${{if c ? boot.kernelPackages then "kernel" else null}} = c.boot.kernelPackages; }}
              // c.hardware.nvidia or {{ }}; }}"""
     out = subprocess.run(["nix-instantiate", "--eval", "--strict", "--json", "--expr", expr],
                          check=True, capture_output=True, text=True).stdout
