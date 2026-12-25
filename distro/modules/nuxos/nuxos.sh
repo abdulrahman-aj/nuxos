@@ -102,9 +102,11 @@ if ! [[ /run/booted-system/kernel -ef /run/current-system/kernel &&
 fi
 # Only a hint, because firmware should never change unnoticed, and `fwupdmgr update` without a
 # terminal installs it without asking. Also without a terminal, fwupdmgr leaves out firmware that
-# needs a step by hand, so `script` gives it one.
-if ((status == 0)) && timeout --foreground 30 script -qec \
-    "fwupdmgr get-updates --no-metadata-check --no-unreported-check" /dev/null </dev/null &>/dev/null; then
+# needs a step by hand, so `script` gives it one. fwupd usually isn't running, and if D-Bus starts it
+# for fwupdmgr, that fails when it takes more than 25 seconds.
+if ((status == 0)) && timeout --foreground 60 systemctl start fwupd &>/dev/null &&
+    timeout --foreground 30 script -ec "fwupdmgr get-updates --no-metadata-check --no-unreported-check" \
+        /dev/null </dev/null &>/dev/null; then
     echo "Firmware updates are available. To install them: fwupdmgr update"
 fi
 exit "$status"
