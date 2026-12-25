@@ -5,6 +5,13 @@
   nodes.machine = { config, pkgs, ... }: {
     imports = [ ../modules/nuxos/generations.nix ];
     nix.settings.experimental-features = [ "nix-command" ]; # friction.nix, in NuxOS
+    # nixpkgs builds the disk image in a VM whose module loader misses zlib since kmod 34. Delete this
+    # once nixos-unstable has nixpkgs' commit 252b151d9.
+    nixpkgs.overlays = [ (_: prev: {
+      vmTools = prev.vmTools.override {
+        kmod = prev.kmod.overrideAttrs (old: { mesonFlags = old.mesonFlags ++ [ "-Dzlib=disabled" ]; });
+      };
+    }) ];
     nix.enable = true; # off in test VMs, as is the next one
     system.switch.enable = true;
     virtualisation = { useBootLoader = true; useEFIBoot = true; diskSize = 6144; memorySize = 2048; };
