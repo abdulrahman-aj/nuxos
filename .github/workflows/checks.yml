@@ -1,6 +1,6 @@
 # Pull requests run the quick checks, and the desktop suite with its negative control.
 # The weekly update (weekly.yml) runs every suite, on the lock file it's about to publish.
-# None of them cover the installer, whose tests are run by hand (installer/README.md).
+# The installer has its own (installer.yml).
 # Started by hand, this runs the chosen suites on any branch or tag.
 name: Checks
 on:

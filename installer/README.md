@@ -14,7 +14,7 @@ nix flake check            # the patched jobs, nuxoscheck, nuxosconfig, the VM t
 nix run .#vm-test          # lists the VM scenarios; name one or more to run them (see VM tests)
 ```
 
-`inputs.nuxos.url` in `flake.nix` names both the NuxOS an ISO installs and the repository installed hosts update from. It is the `release` branch, which only gets versions that passed NuxOS's tests. After changing it, or to install a newer version, run `nix flake update nuxos`.
+`inputs.nuxos.url` in `flake.nix` names both the NuxOS an ISO installs and the repository installed hosts update from. It is the `release` branch, which only gets versions that passed NuxOS's tests. After changing it, or to install a newer version, run `nix flake update nuxos`. Before you build an ISO for others, run `git fetch origin` and `../.github/check-installer-pin.sh`. It fails if `release` doesn't have the pinned version yet, because machines installed from that ISO would go back to an older one at their first update.
 
 - **Don't take a changed `flake.lock` from someone else's pull request.** Its `nuxos` entry could name a commit from their fork, and every machine installed from your ISO would run it. Update it yourself.
 - **To build an ISO with your own changes to `distro/`**, commit them and add `--no-write-lock-file --override-input nuxos "git+file://$(realpath ..)?dir=distro"`. The installed system still follows `release`, so its first `nuxos update` drops your changes. To keep them, push to a fork and change `inputs.nuxos.url`.

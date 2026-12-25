@@ -88,7 +88,7 @@ These need an x86-64 Linux with KVM, a graphics card (`/dev/dri/renderD128`) and
 - **`make dev-vm ARGS=start`** keeps a machine running to try one change after another. `distro/bench/dev-vm.sh` explains the rest.
 - **The installer** has its own tests, described in [its README](installer/README.md).
 
-GitHub runs the quick checks and the `desktop` suite on every pull request, but nothing for one that only changes the installer or the docs.
+GitHub runs the quick checks and the `desktop` suite on every pull request, except one that only changes the installer or the docs. One that changes the installer runs the installer's quick checks.
 
 ## License
 
