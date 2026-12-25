@@ -220,7 +220,7 @@ in
 
           # GiB. An install and its first rebuilds wrote 9 in the VM tests, and an update that
           # replaces most packages needs about as much again while the old generation is still
-          # there. Replace offers nothing smaller.
+          # there. Replace offers nothing smaller, and nuxoscheck@pre refuses to erase a smaller disk.
           substituteInPlace $out/etc/calamares/modules/welcome.conf \
             --replace-fail "requiredStorage: 10" "requiredStorage: 30"
           # Without internet the welcome page only warns: the stick carries the system (offline.nix).

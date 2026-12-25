@@ -4,11 +4,10 @@ A graphical Calamares ISO that installs NuxOS from a flake. The installed system
 
 ## Build and check
 
-Run these in `installer/`:
+`make try-installer`, in the repository's root, builds the ISO and opens it in a window ([README](../README.md#trying-it-in-a-window)). For the rest, run these in `installer/`:
 
 ```sh
-nix build .#iso            # the ISO; fails until the update URL is set (below)
-nix build .#iso-test       # the ISO for the VM tests
+nix build .#iso            # the ISO
 nix build .#host-flake     # the /etc/nixos the installer writes, before the wizard's values
 nix flake check            # the patched jobs, nuxoscheck, nuxosconfig, the VM tests' disk checks and which machines install offline
 nix run .#vm-test          # lists the VM scenarios; name one or more to run them (see VM tests)
@@ -19,11 +18,6 @@ nix run .#vm-test          # lists the VM scenarios; name one or more to run the
 - **Don't take a changed `flake.lock` from someone else's pull request.** Its `nuxos` entry could name a commit from their fork, and every machine installed from your ISO would run it. Update it yourself.
 - **To build an ISO with your own changes to `distro/`**, commit them and add `--no-write-lock-file --override-input nuxos "git+file://$(realpath ..)?dir=distro"`. The installed system still follows `release`, so its first `nuxos update` drops your changes. To keep them, push to a fork and change `inputs.nuxos.url`.
 
-The repository is still private, which has two consequences:
-
-- **`.#iso` refuses to build**, because no installed host could update. Once the repository is public, set `nuxosIsPublic` in `flake.nix`. `.#iso-test` is the same ISO without that refusal.
-- **Nix needs your GitHub login to download the pinned source.** Run `export NIX_CONFIG="access-tokens = github.com=$(gh auth token)"` first, in the same terminal.
-
 ## What the installer does
 
 The wizard shows Welcome, Location, Keyboard, Users, Partitions and Summary. The Users page refuses the login names of accounts NuxOS already defines, such as `greeter` and the `nixbld` users; the list comes from evaluating NuxOS's template host. Partitioning supports Erase and Replace only, with LUKS2 required, ext4, no swap partition and no manual mode. Replace accepts only regions of more than 30.5 GiB. On an MBR disk only Erase is offered, because an MBR partition can't have the XBOOTLDR type. The jobs then run in this order:
@@ -31,6 +25,7 @@ The wizard shows Welcome, Location, Keyboard, Users, Partitions and Summary. The
 1. **`nuxoscheck@pre`** stops the install before anything is written, and says what to do instead. It checks these:
    - **The choices.** The firmware is UEFI, encryption is ticked, the computer name is one NixOS accepts (a DNS label: letters, digits, hyphens and underscores, starting and ending with a letter or digit), the login name doesn't end in `$` and the full name has no colon. A flake check compares its verdicts on names with NixOS's own.
    - **The disk.** It isn't marked as part of a RAID. The stick doesn't start the RAIDs of the firmware (see The live session), so the wizard shows their disks as ordinary ones. A disk that was taken out of a RAID can keep the mark, and is refused too. The message says that wipefs can remove it. It gives no command, because nothing on the stick can tell such a disk from one that is still in use. The check goes by the one type `lsblk` shows for the whole disk. It misses a DDF RAID, found on some servers, whose first header is damaged, and even an install into free space would then break that RAID. So don't install on a disk you know is in a firmware RAID.
+   - **The disk's size.** It has at least 30 GiB, the limit of the Welcome page, which is content if any one disk is that large, the stick included.
    - **The planned layout.** The ESP is on NuxOS's own disk, no other XBOOTLDR is on that disk, and nothing else is mounted, such as a `/home` kept from a replaced Linux, which would not be encrypted.
    - **The free memory.** With too little, the kernel would kill the install after the disk is partitioned. The limit is what an install uses beyond the running desktop at its worst moment, with 260 to 280 MiB to spare. It is 1750 MiB, or 1900 for an NVIDIA card whose driver has to be downloaded, or 2100 for one that uses the 580 driver, such as a GTX 9xx or 10xx, because that has to be compiled. All were measured in VMs with 4 GB, which have 2500 to 2600 MiB free with the wizard open. The Welcome page itself accepts a computer from 2918 MiB in all, where about 1600 are free, so such a computer can still be refused here. Copying the ISO to RAM from the boot menu takes 3.8 GB, so then an install needs a computer with about 8 GB.
    - **The connection, only for an NVIDIA card whose driver the install will download.** cache.nixos.org must answer within 20 seconds, and so must one of NVIDIA's two servers for that card's driver. `nuxosconfig` then installs the driver that was checked.
@@ -119,7 +114,6 @@ The other files in `live/` hand Niri the layout chosen in the wizard and open th
 - **systemd-boot takes over the firmware's fallback loader.** `bootctl install` replaces `EFI/Boot/bootx64.efi` on a shared ESP with systemd-boot, as other distributions' boot loaders do. `nuxoscheck@pre` refuses if that was a system's only boot loader. `EFI/Microsoft` is untouched and the boot menu lists Windows Boot Manager. A machine that boots Windows only through the fallback path, such as one whose firmware lost its entries, gets systemd-boot's menu instead. The boot loader writes about 0.4 MB to the ESP in all, mostly two 200 KB copies of systemd-boot. The VM tests allow that one changed file, and only when its new bytes are the installed systemd-boot.
 - **Another systemd-boot's menu settings are lost.** A distribution that shares its ESP with NuxOS and also uses systemd-boot keeps its menu entries, but NuxOS replaces its `loader.conf`, which sets the default entry and the timeout.
 - **A failed install leaves partitions behind.** A failure after the `partition` job leaves what that job made. In Replace, that is a `nuxos-boot` and a `nuxos-root` that is either unformatted or an encrypted, partly installed system, and partitions other than the one selected keep their bytes. In Erase, the disk has already been wiped. "Retry and reinstall" above says how to go on.
-- **Erase has no minimum size.** The 30 GiB apply to Replace, and to the Welcome page, which needs only one disk that large. Erasing a smaller disk is not refused.
 - **The summary's warning is plain text.** It lists "Deleting partition /dev/…" for an occupied Replace, and "Erase disk /dev/…" for Erase, without naming the operating systems on them.
 
 ## Not tested yet
@@ -128,14 +122,13 @@ The VM tests can't settle these:
 
 - **Windows boots after the install.** The fixture's Windows is fake. The real test is an install beside Windows with BitLocker on, then Windows started from the firmware's own entry and from systemd-boot's menu, and again after a NuxOS update. Microsoft lists boot manager changes as a reason for BitLocker to ask for the recovery key.
 - **4Kn disks and other ESP sizes.** The runs used 512-byte-sector disks and 100 MiB and 1 GiB ESPs.
-- **An update from GitHub itself.** The VM tests answer for GitHub on the build host. No installed system has updated without that stand-in.
 
 ## VM tests
 
 `nix run .#vm-test -- SCENARIO...` installs NuxOS in QEMU guests under OVMF, on file-backed disk images, and judges the result. It prints one PASS or FAIL line per scenario and exits nonzero if any failed. The scenarios are in `test/vm/run.py`, and the command prints them when you name none. On a new clone, in `installer/`:
 
 ```sh
-nix build .#iso-test -o ../result-iso
+nix build .#iso -o ../result-iso
 git init --bare ../srv/nuxos.git
 git push "$(realpath ../srv/nuxos.git)" REV:refs/heads/pinned     # REV: the nuxos commit in flake.lock
 test/serve-nuxos.sh ../srv                          # stays up in the background

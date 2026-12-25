@@ -84,7 +84,7 @@ def check_pre(gs):
         errors.append("Your login name can't end in a dollar sign ($). Enter it without one.")
     driver = nvidia_driver()
     gs.insert("nuxosNvidiaDriver", driver)  # for nuxosconfig, so that it installs what is checked here
-    return errors or check_plan(gs.value("nuxosPlan") or [], install) or check_memory(driver) or check_nvidia(driver)
+    return errors or check_plan(gs.value("nuxosPlan") or [], install, gs.value("requiredStorageGiB")) or check_memory(driver) or check_nvidia(driver)
 
 
 def nvidia_driver():
@@ -133,9 +133,10 @@ def check_nvidia(driver):
             f"{' or '.join(silent)}. Connect to the internet and try again."]
 
 
-def check_plan(plan, install):
+def check_plan(plan, install, need):
     """Refuse a layout that can't become a working NuxOS. plan has every partition of every
-    disk as the install will leave it: its disk, device, parttype and mountPoint."""
+    disk as the install will leave it: its disk, device, parttype and mountPoint. need is the size
+    in GiB that the Welcome page asks of any one disk."""
     root = [p for p in plan if p["mountPoint"] == "/"]
     esp = [p for p in plan if p["mountPoint"] == "/efi"]
     if len(root) != 1 or len(esp) != 1:
@@ -150,6 +151,12 @@ def check_plan(plan, install):
         return [f"{root['disk']} is marked as part of a RAID, and installing NuxOS on it would break that RAID. Choose another disk. "
                 "If you no longer need the RAID, delete it in the firmware's setup. "
                 "If the disk doesn't belong to a RAID any more, its mark can be removed with wipefs."]
+
+    # Replace never fails this: the space it takes has to be larger than this by itself.
+    size = int(blk(root["disk"], "SIZE"))
+    if size < need * 2**30:
+        # Rounded down, so that a disk just under the limit doesn't seem to reach it.
+        return [f"{root['disk']} is too small: it has {size * 10 // 2**30 / 10} GiB, and NuxOS needs a disk of at least {need:g} GiB. Choose another disk."]
 
     # systemd-boot finds XBOOTLDR only on the disk of the ESP it was started from.
     if esp["disk"] != root["disk"]:
@@ -243,7 +250,7 @@ def mount_of(path):
 
 
 def blk(dev, column):
-    return sh("lsblk", "-dno", column, dev)
+    return sh("lsblk", "-bdno", column, dev)
 
 
 def check_post(gs):
