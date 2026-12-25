@@ -26,8 +26,8 @@ in
       # Draws on the picture the firmware set up. Otherwise Plymouth waits 8 seconds for a graphics
       # driver, which the initrd doesn't have. It's better off without one: this way the prompt doesn't
       # depend on the card, and NVIDIA's driver, once loaded, refuses to resume a hibernated system
-      # (NVIDIA/open-gpu-kernel-modules#1343). With 1 it would still wait when
-      # that picture is 640x480, 800x600 or 1024x768.
+      # (NVIDIA/open-gpu-kernel-modules#1343). With 1 it would still wait when that picture is
+      # 640x480, 800x600 or 1024x768.
       extraConfig = "UseSimpledrm=2";
     };
     boot.kernelParams = lib.mkIf plymouth.enable [ "quiet" ];
