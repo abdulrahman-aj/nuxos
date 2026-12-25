@@ -72,7 +72,8 @@ with subtest("Without Plymouth, three wrong passwords open the emergency screen,
         if until(asked_again, 5):
             break
     assert asked_again(), "no emergency screen that answers to Enter"
-    assert any(answer(PASSWORD) for _ in range(3))  # the first keys may come before the prompt
+    # The first keys may come before the prompt. systemd tried the last password again, so two are left.
+    assert any(answer(PASSWORD) for _ in range(2)), "the password was refused"
     check_started()
 
 machine.succeed(f"sed -i 's/ plymouth.enable=0//' {ENTRIES}; sync")
