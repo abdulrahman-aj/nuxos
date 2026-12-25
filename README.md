@@ -47,8 +47,8 @@ Developers can start with `nix profile add nixpkgs#nodejs nixpkgs#gcc nixpkgs#gn
 password once. If the new version can't be downloaded or built, your system stays as it was. If a
 new version misbehaves, restart and pick the previous one in the boot menu.
 
-Type the disk password as before, now in a box. If a start fails without saying why, press `e` in the
-boot menu and add `plymouth.enable=0` at the end of the line, and the messages show what fails.
+If a start fails without saying why, press `e` in the boot menu and add `plymouth.enable=0` at the end
+of the line. The messages then show what fails.
 
 Dux itself checks only for Flatpak updates, so it can say "Up to date" when NuxOS isn't.
 
