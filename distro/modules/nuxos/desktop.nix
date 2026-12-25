@@ -107,11 +107,12 @@ in
   networking.networkmanager.enable = true;
   # For Dux's hotspot. By default NetworkManager lets a hotspot's guests in through an nftables table
   # of its own, but NixOS's firewall still drops their DHCP and DNS requests. This puts
-  # NetworkManager's rules in the same chain, before NixOS's.
+  # NetworkManager's rules in the same chain, before NixOS's. It doesn't help a host that sets
+  # networking.nftables.enable, whose firewall drops them either way.
   networking.networkmanager.settings.main.firewall-backend = lib.mkDefault "iptables";
 
-  # pkexec, for apps that ask for a password to run something as root. NixOS leaves it out unless a
-  # desktop module, such as GNOME's, turns it on, and NuxOS uses none of them.
+  # pkexec, for Dux and other apps that ask for a password to run something as root. NixOS leaves it
+  # out unless a desktop module, such as GNOME's, turns it on, and NuxOS uses none of them.
   security.polkit.enablePkexecWrapper = lib.mkDefault true;
 
   environment.systemPackages = with pkgs; [

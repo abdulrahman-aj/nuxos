@@ -15,7 +15,7 @@ CONTROLS = {
     "boot1: greeter and desktop use the host's keyboard layouts": r'greeter {"names":\["English \(US\)"\].* desktop {"names":\["English \(US\)"\]',
     "boot1: Flathub is there the first time Flatpak runs": "exit=0 $",
     "boot1: Dux switches the power profile": "power-profiles-daemon not available",
-    "boot1: devices on the hotspot reach the internet": "Could not resolve host|Resolving timed out",
+    "boot1: devices on the hotspot reach the internet": "no lease, failing",
     "boot1: npm install -g puts a command on PATH": "npm error path /nix/store/",
     "boot1: no unit failed this boot (system or user)": "rtkit-daemon.service: Failed with result",
     "keys: Mod+T opens a terminal window": "windows 0 -> 0",

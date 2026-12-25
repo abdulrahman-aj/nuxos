@@ -1,6 +1,7 @@
 # Hardware support any NuxOS machine gets. Tried on one AMD desktop (graphics, USB Wi-Fi,
 # suspend). Untested on hardware: the driver-scoped Wi-Fi power saving setting, Bluetooth
-# (pairing, audio), rtkit and UPower.
+# (pairing, audio), rtkit, UPower, fingerprint readers, iPhones, and from desktop.nix the Wi-Fi
+# hotspot and suspending on battery.
 { lib, pkgs, ... }:
 {
   boot.kernelPackages = lib.mkDefault pkgs.linuxPackages_latest;
@@ -18,10 +19,11 @@
   security.rtkit.enable = lib.mkDefault true;
   services.upower.enable = lib.mkDefault true;
   services.power-profiles-daemon.enable = lib.mkDefault true;
-  # For Dux's lock screen, which has a PAM file of its own. By default NixOS would also accept a
-  # fingerprint for sudo and at login, where the keyring then stays locked without the password.
+  # For Dux's lock screen, which has a PAM file of its own. For sudo and login too, set
+  # services.fprintd.enablePam = true. The keyring then stays locked after a login by finger.
   services.fprintd = { enable = lib.mkDefault true; enablePam = lib.mkDefault false; };
-  # iPhones and iPads over USB, in Dux Files.
+  # Pairs iPhones and iPads over USB. Without that, the kernel gets no internet from one that shares
+  # its connection, and gvfs can't open its files. Dux Files doesn't show them, but `gio` can.
   services.usbmuxd.enable = lib.mkDefault true;
 
   # USB Wi-Fi and mobile adapters that first show up as a storage device holding their

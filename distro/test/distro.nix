@@ -58,6 +58,7 @@
         };
       }) ];
       boot.kernelModules = [ "hci_vhci" ];
+      environment.etc."nuxos-test/udhcpc".source = lib.getExe' pkgs.busybox "udhcpc"; # guest/hotspot.sh
       systemd.services.btvirt = {
         description = "Virtual Bluetooth controller (test only)";
         wantedBy = [ "multi-user.target" ];
