@@ -77,6 +77,23 @@ rm "$root/.config/niri"
 login
 has "$config" "$binds"
 
+new_home empty # config.kdl counts as missing, so the shortcuts come with it
+mkdir -p "$root/.config/niri"
+: >"$root/$config"
+login
+has "$config" "$binds"
+
+new_home busy # a program of the user's writes the file just before ours goes in its place
+# shellcheck disable=SC2329 # the script calls it
+mv() { echo mine >"${@: -1}"; command mv "$@"; }
+export -f mv
+login
+unset -f mv
+for f in .bash_profile "$config" "$binds" "$lock"; do
+    [[ $(<"$root/$f") == mine ]] || fail "the user's new $f was replaced"
+    [[ ! -e $root/$f.nuxos-new ]] || fail "a copy of $f stayed behind"
+done
+
 new_home interrupted # the power goes when a file is there but still empty
 # shellcheck disable=SC2329 # the script calls it
 install() { command install -D /dev/null "${@: -1}"; kill -9 "$BASHPID"; }
