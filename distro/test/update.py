@@ -1,5 +1,6 @@
 # Suite for `nuxos update` (test/update.nix).
 import contextlib
+import time
 
 HOST = "/etc/nixos"
 PROFILE = "/nix/var/nix/profiles/system"
@@ -85,6 +86,27 @@ def apps_current():
 publish_app()
 install = "flatpak remote-add {0} --no-gpg-verify test file:///srv/flatpaks && flatpak install {0} -y --noninteractive test org.test.App"
 machine.succeed(install.format("--system"), f"su - tester -c '{install.format('--user')}'")
+
+# fwupd's fake webcam has firmware 1.2.2, and at first there is a newer one.
+with subtest("New firmware is only mentioned"), nothing_changes():
+    up_to_date = ["System: already up to date.", "Flatpak apps: up to date."]
+    hint = "Firmware updates are available. To install them: fwupdmgr update"
+    machine.succeed("systemctl start fwupd")
+    assert update() == (0, [*up_to_date, hint])
+    # Before any restart of fwupd, which forgets what was installed.
+    machine.succeed("fwupdmgr get-devices --json </dev/null | jq -e '.Devices[] | select(.Plugin == \"test\").Version == \"1.2.2\"'")
+    machine.succeed("systemctl kill --signal=STOP fwupd")  # it never answers
+    start = time.monotonic()
+    assert update() == (0, up_to_date)
+    assert time.monotonic() - start < 120, "waited too long for fwupd"  # fwupdmgr itself gives up after 200 s
+    # The same firmware, needing a step by hand. A mount, because an update puts back what's in /etc.
+    machine.succeed("xml=$(sed -n 's|^MetadataURI=file://||p' /etc/fwupd/remotes.d/fwupd-tests.conf); "
+                    "sed 's|</provides>|&<requires><client>update-action</client></requires>|' $xml >/srv/firmware.xml; "
+                    "mount --bind /srv/firmware.xml $xml; systemctl restart fwupd")
+    machine.fail("fwupdmgr get-updates </dev/null")  # without a terminal it isn't listed
+    assert update() == (0, [*up_to_date, hint])
+    # From here on there is none, so every later update must stay silent about it.
+    machine.succeed("echo '<components/>' >/srv/firmware.xml; systemctl restart fwupd")
 
 with subtest("Nothing to update"), nothing_changes():
     assert update() == (0, ["System: already up to date.", "Flatpak apps: up to date."])
