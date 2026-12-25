@@ -39,4 +39,8 @@
 
   # Nix also needs git to fetch NuxOS's updates.
   environment.systemPackages = with pkgs; [ python3 git curl unzip ];
+
+  # The packages' HTML manuals take 128 MB, nobody finds them in /run/current-system/sw/share/doc,
+  # and one that fails to build stops the whole system. `man` and `info` stay.
+  documentation.doc.enable = lib.mkDefault false;
 }
