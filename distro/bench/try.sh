@@ -44,7 +44,7 @@ fi
 nix build --out-link "$dir/tools" "path:$here/..#try-tools"
 if [[ ! $iso ]]; then
     echo "Building the installer. The first time takes several minutes, a 4 GB download and 16 GB of disk."
-    nix build --out-link "$dir/installer" "path:$here/../../installer#iso-test"
+    nix build --out-link "$dir/installer" "path:$here/../../installer#iso"
     iso=$(realpath -e "$dir"/installer/iso/*.iso)
 fi
 cat <<END

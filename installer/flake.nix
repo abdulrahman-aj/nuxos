@@ -17,9 +17,6 @@
       system = "x86_64-linux";
       revision = self.rev or self.dirtyRev or "unknown";
       pkgs = nixpkgs.legacyPackages.${system};
-      # Whether anyone can download the repository above. Set it once that is so: until then no
-      # installed host could update, so `.#iso` refuses to build.
-      nuxosIsPublic = false;
       nuxosUrl = builtins.flakeRefToString (nixpkgs.lib.importJSON ./flake.lock).nodes.nuxos.original;
       hostFlake = import ./host { inherit pkgs nuxos nuxosUrl; };
       # Calamares looks at copies of the partitions to decide which ones may be replaced, and
@@ -80,15 +77,7 @@
     in
     {
       packages.${system} = {
-        iso =
-          if nuxosIsPublic then self.packages.${system}.iso-test
-          else pkgs.runCommand "iso-of-a-private-nuxos" { } ''
-            echo "Hosts installed from this ISO could never update, because ${nuxosUrl} is private." >&2
-            echo "Once it is public, set nuxosIsPublic in flake.nix. For the VM tests, build .#iso-test." >&2
-            exit 1
-          '';
-        # The same ISO, for the VM tests. They lead their guests' github.com to the build host.
-        iso-test = installer.config.system.build.isoImage;
+        iso = installer.config.system.build.isoImage;
         host-flake = hostFlake;
         # Installs in VMs and judges the result: test/vm/run.py has the scenarios.
         vm-test = pkgs.writeShellApplication {

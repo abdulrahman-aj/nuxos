@@ -3,10 +3,9 @@
 # the NuxOS repository that has the commit flake.lock pins. Push it there from a checkout:
 #   git -C NUXOS_CHECKOUT push ssh://HOST/SRV/nuxos.git REV:refs/heads/pinned
 #
-# Puts that commit's source in the Nix store, where Nix finds it by its hash, because it can't
-# download it while the repository is private. Makes two commits on top of it. The branch release
-# writes /etc/nuxos-fixture, so an installed host has a newer NuxOS to update to, and its system
-# shows which one it runs. The branch small has no desktop, for quicker test installs.
+# Makes two commits on top of it. The branch release writes /etc/nuxos-fixture, so an installed
+# host has a newer NuxOS to update to, and its system shows which one it runs. The branch small has
+# no desktop, for quicker test installs.
 #
 # Then starts three user units, which VMs reach as 10.0.2.2 (QEMU user networking):
 #   nuxos-file-server  SRV over HTTP on port 8419
@@ -21,8 +20,6 @@ here=$(realpath "$(dirname "$0")")
 [ -d "$repo" ] || git init -q --bare "$repo"
 rev=$(nix eval --raw --impure --expr "(builtins.fromJSON (builtins.readFile $here/../flake.lock)).nodes.nuxos.locked.rev")
 git -C "$repo" cat-file -e "$rev" || { echo "push $rev to $repo first, as described in $0" >&2; exit 1; }
-source=$(nix eval --raw --impure --expr "\"\${builtins.fetchGit { url = \"file://$repo\"; rev = \"$rev\"; allRefs = true; }}\"")
-nix-store --add-root "$srv/nuxos-source" --realise "$source" >/dev/null
 
 # on REV BRANCH MODULE: make BRANCH a commit on REV that has MODULE as NuxOS's module.
 on() {
