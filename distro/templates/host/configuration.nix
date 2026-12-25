@@ -53,7 +53,7 @@ in
     gnome-calculator
     neovim
   ];
-  programs.gpu-screen-recorder.gtk.enable = true; # records the screen
+  programs.gpu-screen-recorder.enable = true; # lets the Quick Capture plugin in Dux record your screen
 
   boot.loader.systemd-boot.enable = true;
   boot.loader.efi.canTouchEfiVariables = true;
