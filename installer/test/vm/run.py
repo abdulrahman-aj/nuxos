@@ -43,13 +43,13 @@ PASSWORD, PASSPHRASE = "Quiet-Harbor-47", "Nux-Luks-Pass-58"  # only ever used i
 SESSION_LOG = "/root/.cache/calamares/session.log"
 STORE_CACHE, UPSTREAM = "http://10.0.2.2:8420", "https://cache.nixos.org"  # the first is test/serve-nuxos.sh's
 SCENARIOS = {}
-RTX_3060, GTX_1080 = "0x2503", "0x1b80"
+RTX_3060 = "0x2503"
 SMALL = os.environ["SMALL"] == "true"  # the NuxOS to install is serve-nuxos.sh's small one
 
 
 def scenario(f, installs=True):
     f.installs = installs
-    f.full = f.__name__ in ("erase", "arabic", "offline", "offline_german", "nvidia_legacy")  # needs all of NuxOS: a newer one to update to, Niri, or the system on the ISO
+    f.full = f.__name__ in ("erase", "arabic", "offline", "offline_german", "nvidia")  # needs all of NuxOS: a newer one to update to, Niri, or the system on the ISO
     SCENARIOS[f.__name__.replace("_", "-")] = f
     return f
 
@@ -177,22 +177,14 @@ def hibernate(t):
     t.check("the same system goes on, with its programs", len(before) == 2 and running() == before, f"{before}, then {running()}")
 
 
-@short
-def nvidia(t):
-    """With an NVIDIA card and a network, go ahead. Stopped where nixos-install would start."""
-    t.make("blank")
-    t.install(erase=True, nvidia=RTX_3060, until_layout=True)
-
-
 @scenario
-def nvidia_legacy(t):
-    """With an NVIDIA card that needs the legacy driver, install the long-term kernel, compile the
-    driver for it and start from it. The card is only made up, so nothing uses the driver."""
+def nvidia(t):
+    """With an NVIDIA card, install its driver too. The card is only made up, so nothing uses the driver."""
     t.make("blank")
-    t.install(erase=True, nvidia=GTX_1080, upstream=True)
+    t.install(erase=True, nvidia=RTX_3060, upstream=True)
     t.boot()
-    kernel, driver = t.vm.shell("uname -r; modinfo -F version nvidia")[1].split()
-    t.check("the long-term kernel runs, with the legacy driver", (kernel, driver.split(".")[0]) == (os.environ["LONG_TERM_KERNEL"], "580"), f"{kernel}, {driver}")
+    rc, driver = t.vm.shell("modinfo -F version nvidia")
+    t.check("the driver is there for the running kernel", rc == 0, driver)
     # They are on this disk during the install (calamares/build-on-disk.sh).
     rc, left = t.vm.shell("ls -A /nix/var/nix/builds")
     t.check("no build files are left", rc == 0 and not left.strip(), f"exit {rc}: {left}")

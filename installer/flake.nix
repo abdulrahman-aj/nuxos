@@ -88,7 +88,6 @@
             MESA = pkgs.mesa;
             INSTALLER = installer.pkgs.calamares-nixos;
             PIN = "${nuxos.rev} ${nuxos.narHash}";
-            LONG_TERM_KERNEL = distroHost.pkgs.linuxPackages.kernel.version;
             SMALL = pkgs.lib.boolToString (distroHost.config.environment.etc ? nuxos-small);
             REVISION = revision;
           };

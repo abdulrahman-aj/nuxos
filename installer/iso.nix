@@ -66,15 +66,12 @@ let
   checkPre = json "nuxoscheck-pre.conf" {
     phase = "pre";
     path = checkPath;
-    # What a machine with an NVIDIA card can't get from the ISO: the driver itself, which NVIDIA
-    # serves from two addresses, and the parts of it that cache.nixos.org has. By the driver's
-    # name in nuxoscheck's nvidia_driver().
-    nvidiaNeeds = {
-      cache = [ "https://cache.nixos.org/nix-cache-info" ];
-      current = offlineHost.config.hardware.nvidia.package.src.urls;
-      # nuxosconfig gives these machines the long-term kernel, whose drivers are its own.
-      legacy_580 = offlineHost.pkgs.linuxPackages.nvidiaPackages.legacy_580.src.urls;
-    };
+    # What a machine that gets NVIDIA's driver can't get from the ISO: the parts of it that
+    # cache.nixos.org has, and the driver itself, which NVIDIA serves from two addresses.
+    nvidiaNeeds = [
+      [ "https://cache.nixos.org/nix-cache-info" ]
+      offlineHost.config.hardware.nvidia.package.src.urls
+    ];
   };
   checkPost = json "nuxoscheck-post.conf" { phase = "post"; path = checkPath; };
 
