@@ -16,8 +16,9 @@ source=$(jq -r '.nodes[.nodes[.root].inputs.nuxos | strings]
 read -r url ref locked <<<"$source"
 
 # Not GitHub's API, and so not `nix flake metadata`: it allows 60 calls an hour from one address,
-# which an office or a university shares. Git must not find the user's settings, which could log in
-# or rewrite the address, nor open a window that asks for a password.
+# which an office or a university shares. Git must not find the user's own settings, which could
+# log in or rewrite the address, nor open a window that asks for a password. System-wide settings
+# in /etc/gitconfig still apply, because a proxy may be set there.
 latest=$(HOME=/var/empty XDG_CONFIG_HOME=/var/empty GIT_ASKPASS='' git -C / ls-remote "$url" "$ref")
 latest=${latest%%[[:space:]]*}
 [[ $latest && $latest != "$locked" ]] || exit 0

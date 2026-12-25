@@ -1,5 +1,4 @@
 # Suite for the notification about a NuxOS update (test/update-notice.nix).
-import contextlib
 import json
 
 UNIT = "nuxos-update-notice"
@@ -49,11 +48,9 @@ def quiet():
     assert not made and finished(), made
 
 
-@contextlib.contextmanager
-def forgotten():
-    """Without the memory of what was announced, so that something else has to keep it quiet."""
+def forget():
+    """Delete the memory of what was announced, so that something else has to keep it quiet."""
     machine.succeed(f"rm -f {STATE}/*")
-    yield
 
 
 machine.wait_for_unit("multi-user.target")
@@ -74,7 +71,7 @@ with subtest("A new release is announced once"):
     release()
     made = check()
     print(made)
-    assert len(made) == 1 and "nuxos update" in made[0], made
+    assert len(made) == 1 and "nuxos update" in made[0] and '"suppress-sound": True' in made[0], made
     quiet()
 
 with subtest("Not again after a restart"):
@@ -97,11 +94,13 @@ with subtest("A newer release, while nothing can show it, then offline, is annou
     quiet()
     assert len(notifications()) == len(before) + 1
 
-with subtest("After the update to it"), forgotten():
+with subtest("After the update to it"):
+    forget()
     lock(machine.succeed("git -C /srv/work rev-parse HEAD").strip())
     quiet()
 
-with subtest("Another branch or repository is compared with itself"), forgotten():
+with subtest("Another branch or repository is compared with itself"):
+    forget()
     mine = release("mine")
     fork = {"type": "github", "owner": "test", "repo": "nuxos", "ref": "mine"}
     lock(mine, fork)
@@ -113,7 +112,8 @@ with subtest("Another branch or repository is compared with itself"), forgotten(
     release("mine")
     quiet()
 
-with subtest("Sources that can't be asked, and no readable lock"), forgotten():
+with subtest("Sources that can't be asked, and no readable lock"):
+    forget()
     for original in ({"type": "path", "path": "/srv/work"}, {"type": "git", "url": "file:///srv/work"},
                      {"type": "github", "owner": "test", "repo": "nuxos", "rev": installed},
                      {"type": "github", "owner": "test", "repo": "nuxos", "ref": "gone"}):
@@ -126,7 +126,8 @@ with subtest("Sources that can't be asked, and no readable lock"), forgotten():
     quiet()
     machine.succeed(f"mv /tmp/lock {LOCK}; chmod 644 {LOCK}")
 
-with subtest("The timer runs it, and doesn't once it's turned off"), forgotten():
+with subtest("The timer runs it, and doesn't once it's turned off"):
+    forget()
     before = notifications()
     machine.succeed("date -s '+5 hours'")
     machine.wait_until_succeeds(f"test $(grep -c ' Notify ' /home/tester/notifications) -gt {len(before)}", timeout=60)
