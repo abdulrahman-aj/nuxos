@@ -33,7 +33,7 @@ def main():
     def install():
         """What a good install changes: two partitions, and systemd-boot on the ESP."""
         subprocess.run(["sfdisk", "-q", "--append", after], check=True, text=True,
-                       input=f"size=1GiB, type={disks.XBOOTLDR}\ntype={disks.LINUX}\n")
+                       input=f"size=2GiB, type={disks.XBOOTLDR}\ntype={disks.LINUX}\n")
         esp_write("EFI/systemd/systemd-bootx64.efi", BOOTLOADER)
         esp_write("EFI/Boot/bootx64.efi", BOOTLOADER)
 

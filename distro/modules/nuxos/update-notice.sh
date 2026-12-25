@@ -7,11 +7,13 @@
 lock=/etc/nixos/flake.lock
 [[ -r $lock ]] || exit 0
 # The host's own source, so a fork or another branch is compared with itself. Empty for what can't
-# be asked this way, such as a local path, and for a host that chose one revision.
-source=$(jq -r '.nodes[.nodes[.root].inputs.nuxos | strings]
-    | select(.original.type == "github" and (.original | has("rev") | not))
-    | "https://\(.original.host // "github.com")/\(.original.owner)/\(.original.repo)"
-      + " \(.original | if .ref then "refs/heads/\(.ref)" else "HEAD" end) \(.locked.rev)"' "$lock")
+# be asked this way, such as a local path, and for a host that chose one revision. The installer
+# writes the type git, and github is Nix's short form.
+source=$(jq -r '.nodes[.nodes[.root].inputs.nuxos | strings] | .locked.rev as $rev | .original
+    | select(has("rev") | not)
+    | (if .type == "github" then "https://\(.host // "github.com")/\(.owner)/\(.repo)"
+       elif .type == "git" then .url | select(startswith("https://")) else empty end)
+      + " \(.ref // "HEAD" | if . == "HEAD" or startswith("refs/") then . else "refs/heads/\(.)" end) \($rev)"' "$lock")
 [[ $source ]] || exit 0
 read -r url ref locked <<<"$source"
 

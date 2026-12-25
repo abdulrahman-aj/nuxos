@@ -40,17 +40,18 @@
         "dir": "distro",
         "lastModified": 1797999051,
         "narHash": "sha256-abol/iMvyPOB2Q5YrAQzol0qgOxSHgUsgfqEXca/Hhk=",
-        "owner": "abdulrahman-aj",
-        "repo": "nuxos",
+        "ref": "release",
         "rev": "c5bab661a11ce9edcc352334fafb408165a57ffe",
-        "type": "github"
+        "shallow": true,
+        "type": "git",
+        "url": "https://github.com/abdulrahman-aj/nuxos"
       },
       "original": {
         "dir": "distro",
-        "owner": "abdulrahman-aj",
         "ref": "release",
-        "repo": "nuxos",
-        "type": "github"
+        "shallow": true,
+        "type": "git",
+        "url": "https://github.com/abdulrahman-aj/nuxos"
       }
     },
     "root": {

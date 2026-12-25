@@ -38,7 +38,9 @@ let
   partition = json "partition.conf" {
     # An existing (Windows) ESP is mounted at /efi and keeps only the boot loader.
     # Kernels and initrds go to the XBOOTLDR partition at /boot.
-    efi = { mountPoint = "/efi"; recommendedSize = "1GiB"; minimumSize = "32MiB"; label = "EFI"; };
+    # recommendedSize is for Erase, whose new one also has room for firmware updates (fwupd saves
+    # them there) and for a Windows installed later.
+    efi = { mountPoint = "/efi"; recommendedSize = "512MiB"; minimumSize = "32MiB"; label = "EFI"; };
     initialPartitioningChoice = "replace";
     allowManualPartitioning = false;
     # An MBR partition can't have the XBOOTLDR type. On an MBR disk only Erase is offered.
@@ -52,9 +54,11 @@ let
     availableFileSystemTypes = [ "ext4" ];
     showNotEncryptedBootMessage = false;
     # Calamares drops the whole layout if an entry lacks name or size.
+    # /boot fills up with the kernels of the ten versions that the boot menu offers, about 740 MB
+    # today, and can't grow later, because the encrypted partition comes right after it.
     partitionLayout = [
       { name = "nuxos-boot"; type = "bc13c2ff-59e6-4262-a352-b275fd6f7172";
-        filesystem = "fat32"; noEncrypt = true; mountPoint = "/boot"; size = "1G"; }
+        filesystem = "fat32"; noEncrypt = true; mountPoint = "/boot"; size = "2G"; }
       { name = "nuxos-root"; filesystem = "unknown"; mountPoint = "/"; size = "100%"; }
     ];
   };
@@ -66,15 +70,12 @@ let
   checkPre = json "nuxoscheck-pre.conf" {
     phase = "pre";
     path = checkPath;
-    # What a machine with an NVIDIA card can't get from the ISO: the driver itself, which NVIDIA
-    # serves from two addresses, and the parts of it that cache.nixos.org has. By the driver's
-    # name in nuxoscheck's nvidia_driver().
-    nvidiaNeeds = {
-      cache = [ "https://cache.nixos.org/nix-cache-info" ];
-      current = offlineHost.config.hardware.nvidia.package.src.urls;
-      # nuxosconfig gives these machines the long-term kernel, whose drivers are its own.
-      legacy_580 = offlineHost.pkgs.linuxPackages.nvidiaPackages.legacy_580.src.urls;
-    };
+    # What a machine that gets NVIDIA's driver can't get from the ISO: the parts of it that
+    # cache.nixos.org has, and the driver itself, which NVIDIA serves from two addresses.
+    nvidiaNeeds = [
+      [ "https://cache.nixos.org/nix-cache-info" ]
+      offlineHost.config.hardware.nvidia.package.src.urls
+    ];
   };
   checkPost = json "nuxoscheck-post.conf" { phase = "post"; path = checkPath; };
 
