@@ -130,8 +130,8 @@ with subtest("The timer runs it, and doesn't once it's turned off"), forgotten()
     before = notifications()
     machine.succeed("date -s '+5 hours'")
     machine.wait_until_succeeds(f"test $(grep -c ' Notify ' /home/tester/notifications) -gt {len(before)}", timeout=60)
-    release()
-    machine.succeed("/run/current-system/specialisation/off/bin/switch-to-configuration test >&2", "date -s '+5 hours'")
-    machine.sleep(15)
-    assert len(notifications()) == len(before) + 1, notifications()
-    machine.shutdown()
+    # A stopped timer can't start anything, and waiting for nothing to happen would prove less.
+    timer = f"{USERCTL} show -P ActiveState {UNIT}.timer"
+    assert machine.succeed(timer) == "active\n"
+    machine.succeed("/run/current-system/specialisation/off/bin/switch-to-configuration test >&2")
+    assert machine.succeed(timer) == "inactive\n"
