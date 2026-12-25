@@ -127,7 +127,7 @@ rollback_system() {
     # The new list has the installed version, if it's newer than the target, and not the target's.
     if ! { stage_lock "$target/etc/nuxos/flake.lock" && install -d "${left%/*}" && touch "$left" &&
         { cat "$left" && { ! $older || revision "$profile/etc/nuxos/flake.lock"; }; } |
-        awk -v target="$(revision "$staged")" '$0 != target' >"$left.new" && chmod a+r "$left.new"; }; then
+        awk -v target="$(revision "$staged")" '$0 != target && !seen[$0]++' >"$left.new" && chmod a+r "$left.new"; }; then
         fail "System: not rolled back. The error is above. Nothing changed."
         return
     fi
