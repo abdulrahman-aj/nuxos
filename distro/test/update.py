@@ -1,10 +1,13 @@
-# Suite for `nuxos update` (test/update.nix).
+# Suite for `nuxos update` and `nuxos rollback` (test/update.nix).
 import contextlib
+import os
 import time
 
 HOST = "/etc/nixos"
+TOPLEVEL = f"$(realpath {HOST})#nixosConfigurations.nuxos.config.system.build.toplevel"
+AS_SUDO = "SUDO_UID=$(id -u tester)"  # or Git refuses root a repository in the user's home
 PROFILE = "/nix/var/nix/profiles/system"
-UPDATE = "expect -f /etc/nuxos-test/update.exp nuxos-test"
+NUXOS = "expect -f /etc/nuxos-test/update.exp nuxos-test"
 machine.wait_for_unit("multi-user.target")
 SYSTEMS = {n: machine.succeed(f"readlink {FARM}/{n}").strip() for n in ("base", "next", "newkernel", "slowswitch", "badswitch")}
 
@@ -28,24 +31,45 @@ def build(script):
 
 def state():
     """The running system, the installed one and the locked revision."""
-    return (machine.succeed("readlink -f /run/current-system").strip(), machine.succeed(f"readlink -f {PROFILE}").strip(),
+    return (machine.succeed("cat /run/current-system/from").strip(), machine.succeed(f"cat {PROFILE}/from").strip(),
             machine.succeed(f"jq -r .nodes.nuxos.locked.rev {HOST}/flake.lock").strip())
 
 
 def updated_to(system):
     assert state() == (SYSTEMS[system], SYSTEMS[system], released()), (system, state(), released())
+    # The system has the lock it was built from, so a rebuild changes nothing.
+    rebuilt = machine.succeed(f"{AS_SUDO} nix build --no-link --print-out-paths {TOPLEVEL}").strip()
+    assert rebuilt == running() == machine.succeed(f"readlink -f {PROFILE}").strip(), rebuilt
+
+
+def running():
+    return machine.succeed("readlink -f /run/current-system").strip()
 
 
 def released():
     return machine.succeed("git -C /srv/work rev-parse HEAD").strip()
 
 
-def update(cwd="/"):
+def nuxos(command, cwd="/"):
     """Run it as an ordinary user. Returns its status and its results, which come last."""
-    status, out = machine.execute(f"su - tester -c 'cd {cwd} && {UPDATE}'")
-    print(f"UPDATE exit={status}\n{out}")
+    status, out = machine.execute(f"su - tester -c 'cd {cwd} && {NUXOS} {command}'")
+    print(f"NUXOS {command} exit={status}\n{out}")
     assert out.count("password for") == 1, "asked for the password more than once, or never"
     return status, out.replace("\r", "").strip().rsplit("\n\n", 1)[1].split("\n")
+
+
+def update(cwd="/"):
+    return nuxos("update", cwd)
+
+
+def restart(system=None):
+    """Into SYSTEM, as if picked in the boot menu, or into the default."""
+    system = system or machine.succeed("cat /var/boot-default").strip()
+    os.environ["QEMU_KERNEL_PARAMS"] = f"init={system}/init"
+    machine.shutdown()
+    machine.start()
+    machine.wait_for_unit("multi-user.target")
+    machine.wait_for_open_port(9418)
 
 
 @contextlib.contextmanager
@@ -59,12 +83,11 @@ machine.succeed("git config --system user.name t; git config --system user.email
                 "git config --system safe.directory /srv/nuxos.git; "
                 "git init -q /srv/work; git init -q --bare /srv/nuxos.git; git -C /srv/work remote add origin ../nuxos.git")
 publish("base")
-write(f"{HOST}/flake.nix", """{
-  inputs.nuxos.url = "git://localhost/nuxos.git?ref=release";
-  outputs = { nuxos, ... }: { nixosConfigurations.nuxos.config.system.build.toplevel = nuxos.system; };
-}""")
+write(f"{HOST}/personal.nix", "{ }")
+machine.succeed(f"cp -L /etc/nuxos-test/flake.nix {HOST}")
 machine.wait_for_open_port(9418)
-machine.succeed(f"nix flake lock {HOST}; nix-env -p {PROFILE} --set {SYSTEMS['base']}")
+machine.succeed(f"nix flake lock {HOST}; nix-env -p {PROFILE} --set $(nix build --no-link --print-out-paths {TOPLEVEL})",
+                f"{PROFILE}/bin/switch-to-configuration switch >&2")
 
 # A runtime and an app from a local Flatpak repository, installed for the system and the user.
 write("/srv/apps/runtime/metadata", "[Runtime]\nname=org.test.Platform\nruntime=org.test.Platform/x86_64/1\nsdk=org.test.Platform/x86_64/1")
@@ -150,7 +173,7 @@ with subtest("Someone edits the lock during the build"):
     coreutils = machine.succeed("dirname $(dirname $(readlink -f $(command -v sleep)))").strip()
     before = state()
     publish(build(f'${{builtins.appendContext "{coreutils}" {{ "{coreutils}".path = true; }}}}/bin/sleep 7 && : >$out'))
-    machine.succeed(f"(su - tester -c '{UPDATE}' >/tmp/out 2>&1 || echo $? >/tmp/status) >&2 &")
+    machine.succeed(f"(su - tester -c '{NUXOS} update' >/tmp/out 2>&1 || echo $? >/tmp/status) >&2 &")
     machine.wait_until_succeeds("pgrep -f '[b]in/sleep 7'", timeout=30)
     edited = machine.succeed(f"echo >>{HOST}/flake.lock; sha256sum {HOST}/flake.lock")
     machine.wait_until_succeeds("test -s /tmp/status", timeout=30)
@@ -165,11 +188,11 @@ for what, path in (("written", HOST), ("installed", "/nix/var/nix/profiles")):
         status, out = update()
         machine.succeed(f"chattr -i {path}")
         assert status == 1 and f"could not be {what}." in out[0] and "Nothing changed." in out[0], out
-        assert machine.succeed(f"ls {HOST}").split() == ["flake.lock", "flake.nix"]
+        assert machine.succeed(f"ls {HOST}").split() == ["flake.lock", "flake.nix", "personal.nix"]
 
 with subtest("Ctrl+C, a closed terminal and a second update can't stop a switch halfway"):
     publish("slowswitch")
-    machine.succeed(f"rm /tmp/status; (su - tester -c '{UPDATE}' >/tmp/out 2>&1; echo $? >/tmp/status) >&2 &")
+    machine.succeed(f"rm /tmp/status; (su - tester -c '{NUXOS} update' >/tmp/out 2>&1; echo $? >/tmp/status) >&2 &")
     machine.wait_until_succeeds("test -e /run/switching", timeout=60)
     status, out = machine.execute("nuxos update 2>&1")
     assert status == 1, out
@@ -194,7 +217,7 @@ with subtest("Switching to a system that builds fails, and the next update takes
     updated_to("newkernel")
 
 with subtest("/etc/nixos as root's repository, then as a link into the user's"):
-    machine.succeed(f"cd {HOST} && echo '{{ }}' >personal.nix && git init -q && git add . && git commit -qm host")
+    machine.succeed(f"cd {HOST} && git init -q && git add . && git commit -qm host")
     publish("base")
     assert update()[0] == 0
     updated_to("base")
@@ -209,7 +232,72 @@ with subtest("/etc/nixos as root's repository, then as a link into the user's"):
     assert machine.succeed(f"su - tester -c 'git -C {dotfiles} status --porcelain'") == " M nixos/flake.lock\n"
     assert machine.succeed(f"find {dotfiles} ! -user tester") == ""
 
-with subtest("Anything but `update` prints the usage"), nothing_changes():
-    for args in ("", "upgrade", "update now", "--help"):
+LEFT = "System: not updated, because that would bring back the version that you left."
+
+with subtest("Going back from a change of the user's own"):
+    publish("base")
+    assert update()[0] == 0
+    first, before = running(), state()
+    write(f"{HOST}/personal.nix", "{ } # broken")
+    machine.succeed(f"{AS_SUDO} nixos-rebuild switch --no-reexec --flake $(realpath {HOST})#nuxos >&2")
+    assert running() != first
+    status, out = nuxos("rollback")
+    assert status == 0 and "System: rolled back to the version installed on 20" in out[0] and "stay as they are" in out[1], out
+    assert machine.succeed(f"readlink -f {PROFILE}").strip() == first
+    with nothing_changes():
+        assert "already rolled back" in nuxos("rollback")[1][0]
+        assert LEFT in update()[1][0]  # the change is still in /etc/nixos
+    restart()
+    assert running() == first and state() == before
+    write(f"{HOST}/personal.nix", "{ }")
+    assert update()[1][0] == "System: already up to date."
+
+with subtest("A bad update: start the old version, and only something newer replaces it"):
+    lock = machine.succeed(f"cat {HOST}/flake.lock")
+    publish("next")
+    assert update()[0] == 0
+    updated_to("next")
+    bad = running()
+    restart(first)
+    assert running() == first
+    with nothing_changes():
+        status, out = update()
+        assert status == 0 and LEFT in out[0] and "run: nuxos rollback" in out[1], out
+    # Cut off at the last step, then run again.
+    machine.succeed("chattr +i /nix/var/nix/profiles")
+    status, out = nuxos("rollback")
+    machine.succeed("chattr -i /nix/var/nix/profiles")
+    assert status == 1 and "Run this again." in out[0], out
+    status, out = nuxos("rollback")
+    assert status == 0 and "the running version stays" in out[0], out
+    restart()
+    assert running() == first and state() == before
+    assert machine.succeed(f"cat {HOST}/flake.lock") == lock
+    assert machine.succeed("find /home/tester/dotfiles ! -user tester") == ""
+    # Also after the user changed something, which makes another system of the bad release.
+    write(f"{HOST}/personal.nix", "{ } # mine")
+    machine.succeed(f"{AS_SUDO} nixos-rebuild switch --no-reexec --flake $(realpath {HOST})#nuxos >&2")
+    mine = running()
+    assert mine not in (first, bad) and state() == before
+    with nothing_changes():
+        status, out = update()
+        assert status == 0 and LEFT in out[0] and out[1].startswith("Flatpak"), out
+    publish("newkernel")
+    assert update()[0] == 0
+    updated_to("newkernel")
+
+with subtest("Going back again and again never ends at a version that was left"):
+    with nothing_changes():
+        machine.succeed(f"chattr +i $(realpath {HOST})")
+        status, out = nuxos("rollback")
+        machine.succeed(f"chattr -i $(realpath {HOST})")
+        assert status == 1 and "could not be written. Nothing changed." in out[0], out
+    for system in (mine, first):
+        assert nuxos("rollback")[0] == 0
+        restart()
+        assert running() == system and machine.succeed(f"cat {HOST}/flake.lock") == lock
+
+with subtest("Anything but `update` and `rollback` prints the usage"), nothing_changes():
+    for args in ("", "upgrade", "update now", "rollback now", "--help"):
         status, out = machine.execute(f"su - tester -c 'nuxos {args} 2>&1'")
         assert status == 2 and out.startswith("usage: nuxos update"), (args, status, out)

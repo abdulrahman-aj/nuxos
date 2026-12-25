@@ -1,8 +1,8 @@
-# `nuxos update`, and Dux's update button running it.
+# `nuxos update` and `nuxos rollback`, and Dux's update button running it.
 { lib, pkgs, ... }:
 {
   environment.systemPackages = [
-    (pkgs.writeShellApplication { name = "nuxos"; text = builtins.readFile ./nuxos.sh; })
+    (pkgs.writeShellApplication { name = "nuxos"; runtimeInputs = [ pkgs.jq ]; text = builtins.readFile ./nuxos.sh; })
   ];
   services.fwupd.enable = lib.mkDefault true; # `nuxos update` tells about new firmware
   # Dux's own updater only knows Flatpak here. A starter file (desktop.nix), so users can
