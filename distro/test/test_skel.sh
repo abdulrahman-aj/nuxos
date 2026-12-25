@@ -23,8 +23,10 @@ has .bash_profile "$config" "$binds" "$lock"
 echo mine >>"$root/$config"
 put "$settings" '{}' # as Dux does when any setting changes
 rm "$root/.bash_profile" "$root/$binds"
+: >"$root/$lock"
 login
 hasnt .bash_profile "$binds"
+[[ ! -s $root/$lock ]] || fail "a file that the user emptied is back"
 grep -q mine "$root/$config" || fail "the user's change is gone"
 
 new_home before # the list existed: its files are recognized, so that deleting one works at once
@@ -43,6 +45,25 @@ hasnt "$binds" "$lock"
 [[ $(<"$root/$config") == mine ]] || fail "the user's file was replaced"
 [[ $(readlink "$root/.bash_profile") == /nonexistent ]] || fail "the user's link was replaced"
 rm "$root/$config" "$root/$settings" "$root/.bash_profile"
+login
+has .bash_profile "$config" "$binds" "$lock"
+
+new_home dotfiles # linked before the first login, and removed later
+mkdir -p "$root/dotfiles" "$root/.config/niri/dms"
+echo mine >"$root/dotfiles/config.kdl"
+ln -s ../../dotfiles/config.kdl "$root/$config"
+login
+: >"$root/$binds" # as Dux does when it's missing
+login
+[[ ! -s $root/$binds ]] || fail "the user's config.kdl got NuxOS's shortcuts"
+rm "$root/$config"
+login
+has "$config" "$binds"
+[[ $(<"$root/dotfiles/config.kdl") == mine ]] || fail "the dotfiles changed"
+
+new_home elsewhere # a home that is itself a link
+ln -s elsewhere "$tmp/alias"
+root=$tmp/alias
 login
 has .bash_profile "$config" "$binds" "$lock"
 

@@ -69,9 +69,9 @@ dotfiles replace before you link them, or Stow stops on a conflict. They stay de
 - `~/.config/dms/config.d/00-nuxos-lock.json` (locking on suspend and after 10 idle minutes)
 - `~/.config/dms/config.d/00-nuxos-update.json` (Dux's updater runs `nuxos update`)
 
-It never replaces a file of yours, and copies nothing into a folder that is a link. If you bring your own `config.kdl`, it leaves out its shortcuts. If you bring Dux's `~/.config/dms/settings.json`, it leaves out the two Dux files, so set up locking yourself.
+It never replaces a file of yours unless it's empty, and copies nothing into a folder that is a link. If you bring your own `config.kdl`, it leaves out its shortcuts. If Dux's `~/.config/dms/settings.json` is there before your first login, it leaves out the two Dux files, so set up locking yourself. If you bring it later, files that updates add to `config.d` still come, and win over it.
 
-To get a file back, copy it from `/etc/nuxos/skel`. For the shortcuts: `install -m644 /etc/nuxos/skel/.config/niri/dms/binds.kdl ~/.config/niri/dms/`
+To get a file back: `install -m644 /etc/nuxos/skel/FILE ~/FILE`, with a path from the list such as `.config/niri/dms/binds.kdl` as `FILE`. A plain `cp` makes it read-only.
 
 ## NVIDIA cards
 

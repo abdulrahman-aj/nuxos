@@ -17,10 +17,11 @@ find -L . -type f "${own[@]}" -printf '%P\n' | while read -r f; do
     grep -qsxF "$f" "$list" && continue
     # Neither the file nor a folder above it may be a link: it can lead into the user's dotfiles.
     [[ $(realpath -m "$home/$f") == "$home/$f" ]] || continue
+    # An empty file counts as missing, because Dux makes one of each of its Niri files that it lacks.
     # In place only once it's complete and on the disk, or half a file would pass for the user's own.
     new=$home/$f.nuxos-new
-    [[ -e $home/$f ]] || { install -Dvm644 "$f" "$new" && sync "$new" &&
-        mv -T --update=none-fail "$new" "$home/$f"; } || rm -f "$new"
+    [[ -s $home/$f ]] || { install -Dvm644 "$f" "$new" && sync "$new" &&
+        [[ ! -s $home/$f ]] && mv -fT "$new" "$home/$f"; } || rm -f "$new"
     # Also what an earlier login copied but couldn't add to the list.
     if cmp -s "$f" "$home/$f"; then echo "$f" >>"$list"; fi
 done
