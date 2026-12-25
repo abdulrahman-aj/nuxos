@@ -103,7 +103,7 @@ with subtest("New firmware is only mentioned"), nothing_changes():
                     "sed -i \"s|^MetadataURI=.*|MetadataURI=file:///srv/firmware/$(basename $xml)|\" fwupd-tests.conf; systemctl restart fwupd")
     machine.fail("fwupdmgr get-updates </dev/null")  # without a terminal it isn't listed
     assert update() == (0, [*up_to_date, hint])
-    machine.succeed("script -qec 'fwupdmgr update --assume-yes' /dev/null </dev/null")  # fails if there's nothing to install
+    machine.succeed("script -qec 'fwupdmgr update --assume-yes --no-metadata-check --no-unreported-check' /dev/null </dev/null")  # fails if there's nothing to install
 
 with subtest("Nothing to update"), nothing_changes():
     assert update() == (0, ["System: already up to date.", "Flatpak apps: up to date."])
