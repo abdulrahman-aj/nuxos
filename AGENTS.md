@@ -4,4 +4,5 @@
 - **Merging to `main` publishes.** Within a week the weekly job moves `release` to it, and installed machines update from there. Never push to `release` by hand.
 - **Real disks are off limits.** Test the installer on disk images only. Writing to a real disk or USB stick needs the owner's OK each time.
 - **A busy computer looks like a broken NuxOS.** When a VM test times out, look at the computer's load before you look for a bug.
+- **Write as if this repository were public.** It will be, with its history, issues, pull requests and CI logs. No names of private projects, people or computers.
 - **Open work is in the GitHub issues.** File what you find and don't fix.
