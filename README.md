@@ -41,6 +41,10 @@ Developers can start with `nix profile add nixpkgs#nodejs nixpkgs#gcc nixpkgs#gn
 password once. If the new version can't be downloaded or built, your system stays as it was. If a
 new version misbehaves, restart and pick the previous one in the boot menu.
 
+If there is new firmware for your computer or a device, the command ends by showing it, and installs
+it only if you type `y`. On a computer that also has Windows, have your BitLocker recovery key at
+hand first, because Windows may ask for it afterwards.
+
 Dux itself checks only for Flatpak updates, so it can say "Up to date" when NuxOS isn't.
 
 Updates come from the branch `release`. Every Monday GitHub takes `main` with the newest packages

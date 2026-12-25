@@ -100,4 +100,20 @@ if ! [[ /run/booted-system/kernel -ef /run/current-system/kernel &&
     /run/booted-system/kernel-modules -ef /run/current-system/kernel-modules ]]; then
     echo "Restart to use the new kernel."
 fi
+
+# Firmware comes after the system, because installing a boot loader deletes the firmware that waits
+# on the ESP for a restart. After an error, that error stays the last thing on the screen. In a VM,
+# or with fwupd turned off, the list is empty and nothing is said.
+if ((status == 0)) && [[ -t 0 && -t 1 ]]; then
+    while IFS=$'\t' read -r -u 3 id name old new; do
+        printf '\nNew firmware:\n'
+        fwupdmgr get-updates "$id" --no-metadata-check --no-unreported-check || continue
+        while read -rsn1 -t 0.1; do :; done # keys pressed before the question are no answer to it
+        read -rp "Update the firmware of $name from $old to $new? [y/N] " answer || echo
+        # Not left to fwupdmgr, whose own question takes Enter for a yes.
+        [[ ${answer,,} == @(y|yes) ]] || continue
+        fwupdmgr update "$id" --assume-yes --no-metadata-check || status=1
+    done 3< <(fwupdmgr get-updates --json 2>/dev/null |
+        jq -r '.Devices[] | [.DeviceId, .Name, .Version, .Releases[0].Version] | @tsv')
+fi
 exit "$status"

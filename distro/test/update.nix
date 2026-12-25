@@ -21,6 +21,7 @@
       system.switch.enable = true;
       boot.loader.grub.enable = false; # nothing to install it to
       services.flatpak.enable = true;
+      services.fwupd.daemonSettings.TestDevices = true; # a webcam with firmware 1.2.2, and 1.2.4 for it
       xdg.portal = { enable = true; extraPortals = [ pkgs.xdg-desktop-portal-gtk ]; config.common.default = "*"; };
       users.users.tester = { isNormalUser = true; password = "nuxos-test"; extraGroups = [ "wheel" ]; };
       # Every sudo asks again, so a second one shows up as a second question.

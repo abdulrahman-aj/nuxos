@@ -86,6 +86,25 @@ publish_app()
 install = "flatpak remote-add {0} --no-gpg-verify test file:///srv/flatpaks && flatpak install {0} -y --noninteractive test org.test.App"
 machine.succeed(install.format("--system"), f"su - tester -c '{install.format('--user')}'")
 
+
+def firmware():
+    return machine.succeed("fwupdmgr get-devices --json | jq -r '.Devices[] | select(.Plugin == \"test\").Version'").strip()
+
+
+# First, because the webcam then has the newest firmware, and no later update may mention any.
+with subtest("Firmware is installed only after a typed y"), nothing_changes():
+    status, out = machine.execute("nuxos update </dev/null 2>&1")
+    assert status == 0 and "firmware" not in out and firmware() == "1.2.2", out
+    machine.succeed("systemctl stop git-daemon")
+    status, out = update()
+    assert status == 1 and "firmware" not in out[-1] and firmware() == "1.2.2", out
+    machine.succeed("systemctl start git-daemon")
+    machine.wait_for_open_port(9418)
+    for answer, version in (("", "1.2.2"), ("n", "1.2.2"), ("y", "1.2.4")):
+        status, out = machine.execute(f"su - tester -c '{UPDATE} \"{answer}\"' 2>&1")
+        print(f"FIRMWARE answer={answer!r} exit={status}\n{out}")
+        assert status == 0 and out.count("from 1.2.2 to 1.2.4?") == 1 and firmware() == version, firmware()
+
 with subtest("Nothing to update"), nothing_changes():
     assert update() == (0, ["System: already up to date.", "Flatpak apps: up to date."])
 
