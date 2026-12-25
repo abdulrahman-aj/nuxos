@@ -21,8 +21,8 @@ def release(branch="release"):
 
 def lock(rev, original=None):
     """What /etc/nixos says after an install or an update to REV."""
-    github = {"type": "github", "owner": "test", "repo": "nuxos", "dir": "distro"}
-    nuxos = {"original": original or github | {"ref": "release"}, "locked": github | {"rev": rev}}
+    git = {"type": "git", "url": "https://github.com/test/nuxos", "ref": "release", "shallow": True, "dir": "distro"}
+    nuxos = {"original": original or git, "locked": git | {"rev": rev}}
     text = json.dumps({"nodes": {"root": {"inputs": {"nuxos": "nuxos"}}, "nuxos": nuxos}, "root": "root", "version": 7})
     machine.succeed(f"cat >{LOCK} <<'END'\n{text}\nEND")
 

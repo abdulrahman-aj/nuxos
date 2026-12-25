@@ -2,15 +2,18 @@
 # with the nuxos URL filled in in flake.nix, and a flake.lock that pins NuxOS to the exact
 # revision this ISO was built from. The nuxosconfig job fills in configuration.nix, and
 # nixos-generate-config replaces the placeholder hardware-configuration.nix. The lock is
-# assembled here rather than by `nix flake lock`, which needs the network in the sandbox.
-{ pkgs, nuxos, nuxosUrl }:
+# assembled here rather than by `nix flake lock`, which needs the network in the sandbox. pin is
+# the entry for NuxOS in the installer's own flake.lock, which Nix wrote.
+{ pkgs, nuxos, pin }:
 let
   inherit (pkgs) lib;
   nuxosLock = lib.importJSON "${nuxos}/flake.lock";
-  # What the host's flake.nix says. `original` must equal it, or Nix sees a stale lock.
-  original = builtins.parseFlakeRef nuxosUrl;
-  # The installer's own pin. From the input itself, which --override-input can change.
-  locked = removeAttrs original [ "ref" ] // { inherit (nuxos) rev narHash lastModified; };
+  # The host's flake.nix gets it as a URL. They must be equal, or Nix sees a stale lock.
+  inherit (pin) original;
+  # The revision comes from the input itself, which --override-input can change.
+  locked = pin.locked // { inherit (nuxos) rev narHash lastModified; };
+  # The NixOS release that this ISO installs. The template can only have a fixed one.
+  inherit (nuxos.inputs.nixpkgs.lib.trivial) release;
   # NuxOS's own lock nodes become the host's, below a new `nuxos` node. Follows paths are
   # relative to the lock root, so each gets the `nuxos` prefix.
   prefixFollows = node: node // lib.optionalAttrs (node ? inputs) {
@@ -28,6 +31,8 @@ in
 assert lib.assertMsg (!(nuxosLock.nodes ? nuxos)) "NuxOS's own lock has a node named nuxos";
 pkgs.runCommand "nuxos-host-flake" { } ''
   cp -r --no-preserve=mode ${nuxos}/templates/host $out
-  substituteInPlace $out/flake.nix --replace-fail @nuxosUrl@ ${lib.escapeShellArg nuxosUrl}
+  substituteInPlace $out/flake.nix --replace-fail @nuxosUrl@ ${lib.escapeShellArg (builtins.flakeRefToString original)}
+  sed -i 's/system\.stateVersion = ".*"/system.stateVersion = "${release}"/' $out/configuration.nix
+  grep -qF 'system.stateVersion = "${release}";' $out/configuration.nix
   cp ${pkgs.writeText "flake.lock" (builtins.toJSON lock)} $out/flake.lock
 ''
