@@ -1,4 +1,4 @@
-# Suite for `nuxos update` and `nuxos rollback` (test/update.nix).
+# Suite for `nuxos update`, `nuxos rollback` and `nuxos edit` (test/update.nix).
 import contextlib
 import os
 import time
@@ -60,6 +60,25 @@ def nuxos(command, cwd="/"):
 
 def update(cwd="/"):
     return nuxos("update", cwd)
+
+
+def save(texts):
+    write("/tmp/new-edits", "\n".join(texts))
+    machine.succeed("chown tester /tmp/new-edits; mv /tmp/new-edits /tmp/edits")
+
+
+def edit(texts, answers=""):
+    """Save TEXTS in the editor, one each time it opens, and give ANSWERS to the questions."""
+    machine.succeed("rm -f /tmp/editors")
+    save(texts)
+    status, out = machine.execute(f"su - tester -c '{NUXOS} edit {answers}'")
+    print(f"NUXOS edit exit={status}\n{out}")
+    assert machine.succeed("cat /tmp/editors").split() == ["tester"] * len(texts), "not every edit was opened, or not as the user"
+    return status, out.replace("\r", "")
+
+
+def settings(system="/run/current-system"):
+    return machine.succeed(f"cat {system}/personal.nix").strip()
 
 
 def restart(system=None):
@@ -191,6 +210,9 @@ for what, path in (("written", HOST), ("installed", "/nix/var/nix/profiles")):
         assert machine.succeed(f"ls {HOST}").split() == ["flake.lock", "flake.nix", "personal.nix"]
 
 with subtest("Ctrl+C, a closed terminal and a second update can't stop a switch halfway"):
+    # Nor does an open editor hold up the update.
+    machine.succeed(f"(su - tester -c '{NUXOS} edit' >/tmp/edit-out 2>&1; echo $? >/tmp/edit-status) >&2 &")
+    machine.wait_until_succeeds("test -e /tmp/editors", timeout=60)
     publish("slowswitch")
     machine.succeed(f"rm /tmp/status; (su - tester -c '{NUXOS} update' >/tmp/out 2>&1; echo $? >/tmp/status) >&2 &")
     machine.wait_until_succeeds("test -e /run/switching", timeout=60)
@@ -198,10 +220,18 @@ with subtest("Ctrl+C, a closed terminal and a second update can't stop a switch 
     assert status == 1, out
     # What the kernel sends to everything in the terminal's foreground.
     group = machine.succeed("ps -o pgid= -p $(pgrep -o nixos-rebuild)").strip()
-    machine.succeed(f"kill -INT -- -{group}; kill -HUP -- -{group}; test ! -e /tmp/status; touch /run/go-on")
-    machine.wait_until_succeeds("test -s /tmp/status", timeout=60)
-    assert machine.succeed("cat /tmp/status") == "0\n", machine.succeed("cat /tmp/out")
+    # Saving the edit now applies it only after the update.
+    installed = machine.succeed(f"readlink -f {PROFILE}")
+    save(["{ } # waits"])
+    machine.wait_until_succeeds("grep 'this waits for it' /tmp/edit-out", timeout=60)
+    time.sleep(5)  # building it takes less than 2 seconds
+    assert machine.succeed(f"readlink -f {PROFILE}") == installed, "two rebuilds at once"
+    machine.succeed(f"kill -INT -- -{group}; kill -HUP -- -{group}; test ! -e /tmp/status; test ! -e /tmp/edit-status; touch /run/go-on")
+    machine.wait_until_succeeds("test -s /tmp/status && test -s /tmp/edit-status", timeout=60)
+    assert machine.succeed("cat /tmp/status /tmp/edit-status") == "0\n0\n", machine.succeed("cat /tmp/out /tmp/edit-out")
     updated_to("slowswitch")
+    assert settings() == "{ } # waits", settings()
+    write(f"{HOST}/personal.nix", "{ }")
     publish("newkernel")
     assert update()[0] == 0
 
@@ -215,6 +245,24 @@ with subtest("Switching to a system that builds fails, and the next update takes
     status, out = update()
     assert status == 0 and "listed above: 0." in out[0], out
     updated_to("newkernel")
+
+with subtest("Editing the settings: nothing changed, a change, a mistake undone, corrected or left"):
+    before = running()
+    with nothing_changes():
+        status, out = edit(["{ }"])
+        assert status == 0 and "Nothing changed." in out and running() == before, out
+        status, out = edit(["{ typo"], "u")
+        assert status == 0 and "error: syntax error" in out and "nothing changed in the running system" in out, out
+        assert machine.succeed(f"cat {HOST}/personal.nix") == "{ }\n" and running() == before
+        status, out = edit(["{ typo", "{ typo again", "{ } # corrected"], "e e")
+        assert status == 0 and "Done." in out and settings() == settings(PROFILE) == "{ } # corrected", out
+        status, out = edit(["{ typo"])
+        assert status == 1 and "The edit stays" in out and machine.succeed(f"cat {HOST}/personal.nix") == "{ typo\n", out
+        assert edit(["{ }"])[0] == 0 and running() == before
+    # It builds, but switching to it fails, so undoing it has to switch back.
+    status, out = edit(["{ } # badswitch"], "u")
+    assert status == 0 and "Not fully applied." in out and "The edit is undone." in out and "Done." in out, out
+    assert running() == before == machine.succeed(f"readlink -f {PROFILE}").strip()
 
 with subtest("/etc/nixos as root's repository, then as a link into the user's"):
     machine.succeed(f"cd {HOST} && git init -q && git add . && git commit -qm host")
@@ -230,6 +278,9 @@ with subtest("/etc/nixos as root's repository, then as a link into the user's"):
     assert update()[0] == 0
     updated_to("next")
     assert machine.succeed(f"su - tester -c 'git -C {dotfiles} status --porcelain'") == " M nixos/flake.lock\n"
+    assert edit(["{ } # mine"])[0] == 0 and settings() == "{ } # mine"
+    assert edit(["{ }"])[0] == 0
+    updated_to("next")
     assert machine.succeed(f"find {dotfiles} ! -user tester") == ""
 
 LEFT = "System: not updated, because the newest NuxOS is the version that you went back from."
@@ -248,6 +299,8 @@ with subtest("Going back from a change of the user's own"):
     with nothing_changes():
         assert "already rolled back" in nuxos("rollback")[1][0]
         assert "isn't the installed one, which starts after a restart" in update()[1][0]
+        status, out = machine.execute("su - tester -c 'nuxos edit 2>&1'")
+        assert status == 1 and "a change can't be applied now" in out, out
     restart()
     assert running() == first and state() == before
     write(f"{HOST}/personal.nix", "{ }")
@@ -321,7 +374,7 @@ with subtest("After an update that failed on a full /boot, the next one repairs 
     restart()
     updated_to("next")
 
-with subtest("Anything but `update` and `rollback` prints the usage"), nothing_changes():
-    for args in ("", "upgrade", "update now", "rollback now", "--help"):
+with subtest("Anything else prints the usage"), nothing_changes():
+    for args in ("", "upgrade", "update now", "rollback now", "edit one two", "--help"):
         status, out = machine.execute(f"su - tester -c 'nuxos {args} 2>&1'")
         assert status == 2 and out.startswith("usage: nuxos update"), (args, status, out)

@@ -1,21 +1,75 @@
-# nuxos: update NuxOS, or undo that. update.nix checks it with shellcheck and puts
-# `set -euo pipefail` in front. It starts itself again as root, so sudo asks for the password
-# once, and leaves root only for the caller's own Flatpak apps.
-if [[ $* != update && $* != rollback ]]; then
-    echo "usage: nuxos update      update the system and Flatpak apps
-       nuxos rollback    go back to the version before, or stay on one started from the boot menu" >&2
+# nuxos: change this machine's settings, update NuxOS, or undo an update. update.nix checks it
+# with shellcheck and puts `set -euo pipefail` in front.
+profile=/nix/var/nix/profiles/system
+update_lock=/run/nuxos-update.lock
+
+# As the user, whose editor it is. The steps that need root ask sudo, which remembers the password
+# for a few minutes.
+edit() {
+    local file flake installed answer
+    # Applying a change would switch to the installed version, which may be the one that somebody
+    # just left through the boot menu.
+    if [[ ! $profile -ef /run/current-system ]]; then
+        echo "The running version isn't the installed one, so a change can't be applied now. If an update is running, wait for it. Otherwise restart first." \
+            "If you started an older version from the boot menu and want to stay on it, run: nuxos rollback" >&2
+        return 1
+    fi
+    file=$(realpath -e "/etc/nixos/$1")
+    flake=$(dirname "$(realpath /etc/nixos/flake.nix)")
+    before=$(mktemp) # not local: the trap runs outside
+    trap 'rm "$before"' EXIT
+    cp "$file" "$before"
+    open_editor "$file"
+    if cmp -s "$file" "$before"; then
+        echo "Nothing changed. To apply an earlier edit, run: sudo nixos-rebuild switch"
+        return
+    fi
+    installed=$(realpath "$profile")
+    echo "Applying the settings. If an update is running, this waits for it."
+    # Without --no-reexec, a mistake would show its long error twice.
+    until sudo flock --close "$update_lock" nixos-rebuild switch --no-reexec --flake "$flake#nuxos"; do
+        if [[ $profile -ef $installed ]]; then
+            echo "Not applied, and nothing changed in the running system. The last lines of the error say why."
+        else
+            echo "Not fully applied. The error is above, and the system may already use some of the new settings."
+        fi
+        read -rp "Edit again (e), undo the edit (u), or leave it for later (Enter)? " answer
+        case $answer in
+        e) open_editor "$file" ;;
+        u)
+            sudo cp "$before" "$file" || { trap - EXIT; echo "$file could not be written. Its old text is in $before"; return 1; }
+            echo "The edit is undone."
+            if [[ $profile -ef $installed ]]; then return; fi
+            installed='' # the system has to go back too
+            ;;
+        *) echo "The edit stays in $file. Until it works, nuxos update may fail too."; return 1 ;;
+        esac
+    done
+    echo "Done. The settings in $flake are applied."
+}
+# sudoedit refuses a file in a folder that the user can write to, such as their dotfiles.
+open_editor() { if [[ -w $1 ]]; then ${VISUAL:-${EDITOR:-nano}} "$1"; else sudoedit "$1"; fi; }
+
+# An update starts this again as root, so sudo asks for the password once, and leaves root only for
+# the caller's own Flatpak apps.
+case $#:${1-} in
+1:update | 1:rollback) ((EUID == 0)) || exec sudo "$0" "$1" ;;
+1:edit | 2:edit) edit "${2-personal.nix}"; exit ;;
+*)
+    echo "usage: nuxos update         update the system and Flatpak apps
+       nuxos rollback       go back to the version before, or stay on one started from the boot menu
+       nuxos edit [FILE]    change personal.nix, or another file in /etc/nixos, and apply it" >&2
     exit 2
-fi
-((EUID == 0)) || exec sudo "$0" "$1"
+    ;;
+esac
 
 # Dux's update button and a terminal can start two at once.
-exec {running}>/run/nuxos-update.lock
+exec {running}>"$update_lock"
 if ! flock --nonblock "$running"; then
-    echo "Another nuxos update or rollback is running." >&2
+    echo "Another nuxos command is changing the system." >&2
     exit 1
 fi
 
-profile=/nix/var/nix/profiles/system
 left=/var/lib/nuxos/left # what the user went back from: NuxOS revisions and systems, one on each line
 rolled_back=/run/nuxos-rolled-back # the system that `nuxos rollback` chose for the next start
 tmp=$(mktemp -d)

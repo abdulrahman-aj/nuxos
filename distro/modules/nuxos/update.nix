@@ -1,4 +1,4 @@
-# `nuxos update` and `nuxos rollback`, and Dux's update button running it.
+# `nuxos update`, `nuxos rollback` and `nuxos edit`, and Dux's update button running it.
 { lib, pkgs, ... }:
 {
   environment.systemPackages = [

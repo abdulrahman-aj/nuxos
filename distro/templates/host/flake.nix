@@ -3,7 +3,7 @@
   # and hardware-configuration.nix next to this file, and pinned NuxOS in flake.lock.
   #   Update NuxOS:            nuxos update
   #   Undo a bad update:       nuxos rollback
-  #   Apply your own changes:  sudo nixos-rebuild switch
+  #   Change your settings:    nuxos edit
   inputs.nuxos.url = "@nuxosUrl@";
   inputs.nixpkgs.follows = "nuxos/nixpkgs";
 

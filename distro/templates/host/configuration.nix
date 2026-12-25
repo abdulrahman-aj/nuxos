@@ -44,7 +44,7 @@ in
     # default (true), rebuilds keep it. Change it with `passwd`.
   };
 
-  # Your apps. Add or delete a line, then run: sudo nixos-rebuild switch
+  # Your apps. To add or delete one, run: nuxos edit configuration.nix
   environment.systemPackages = with pkgs; [
     firefox
     bazaar # installs apps from Flathub
