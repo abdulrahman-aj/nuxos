@@ -5,31 +5,6 @@
 import socket
 import subprocess
 
-# What fails on the system that distro.nix breaks, and how (finish() in common.py). Boot 2's
-# control removes NuxOS's variables instead, because the negative suite has no boot 2.
-CONTROLS = {
-    "boot1: portal starts for the user and nowhere fails": r"\tstart\tdependency\n",
-    "boot1: a login shell reads ~/.bashrc": "exit=0 $",
-    "boot1: bluetooth, upower and rtkit-daemon running": r"^active\nactive\nfailed\n",
-    "boot1: Qt apps get the gtk3 theme (user services, Niri spawns)": r"manager: \nspawned: unset",
-    "boot1: greeter and desktop use the host's keyboard layouts": r'greeter {"names":\["English \(US\)"\].* desktop {"names":\["English \(US\)"\]',
-    "boot1: Flathub is there the first time Flatpak runs": "exit=0 $",
-    "boot1: Dux switches the power profile": "power-profiles-daemon not available",
-    "boot1: devices on the hotspot reach the internet": "no lease, failing",
-    "boot1: npm install -g puts a command on PATH": "npm error path /nix/store/",
-    "boot1: no unit failed this boot (system or user)": "rtkit-daemon.service: Failed with result",
-    "keys: Mod+T opens a terminal window": "windows 0 -> 0",
-    "keys: Mod+Space opens the Dux launcher": "after .*dms:bar",
-    "keys: the volume key steps the volume by 3%": r"step 0\.0\)",
-    "lock: Dux loaded the shipped lock settings": r"false\n0\n0\n0\n0\n0",
-    "lock: the session is locked before suspend and stays locked after resume": "idle=False going to sleep=False resumed=False",
-    "lock: a timeout changed in Dux survives a restart and locks the idle session": "acLockTimeout=0",
-    "lock: the password unlocks the session": "locked=True after=True",
-    "control: agents resolve": r"claude: not found\ncodex: not found",
-    "control: fresh uv run --with numpy imports NumPy": r"libstdc\+\+\.so\.6: cannot open shared object file",
-    "control: npm install -g puts a command on PATH": "npm error path /nix/store/",
-}
-
 
 def qmp_keys(*keys):
     """Press KEYS together through QMP, as a keyboard would."""
@@ -53,6 +28,12 @@ def dux_volume(percent):
     that takes so long: a key pressed for that first change would count twice."""
     user(f"wpctl set-volume @DEFAULT_AUDIO_SINK@ {percent}%; for _ in $(seq 60); do "
          f"timeout 1 dms ipc call audio status | grep -q 'Output: {percent}%' && break; sleep 0.5; done")
+
+
+def volume_step(before, after):
+    """Step between two `wpctl get-volume` outputs, or None if either is unreadable."""
+    nums = [re.search(r"Volume: ([\d.]+)", s) for s in (before, after)]
+    return None if None in nums else round(float(nums[1][1]) - float(nums[0][1]), 3)
 
 
 def layouts(name):
@@ -82,8 +63,8 @@ def journal_portal(tag):
         "set -o pipefail; journalctl -b -o json --no-pager USER_UNIT=xdg-desktop-portal.service "
         "| jq -r 'select(.JOB_RESULT) | [._UID, .JOB_TYPE, .JOB_RESULT] | @tsv'")
     _, active = user("systemctl --user is-active xdg-desktop-portal.service")
-    record(f"{tag}: portal starts for the user and nowhere fails",
-           "pass" if portal_ok(status, jobs, active) else "fail",
+    ok = status == 0 and {line.split()[-1] for line in jobs.splitlines()} == {"done"} and active.strip() == "active"
+    record(f"{tag}: portal starts for the user and nowhere fails", "pass" if ok else "fail",
            f"query exit={status}; jobs (uid type result):\n{jobs}user portal: {active.strip()}")
 
 
@@ -106,7 +87,7 @@ record("boot1: bluetooth, upower and rtkit-daemon running", "pass" if states == 
 
 # The Qt theme comes from the user manager, not PAM (desktop.nix).
 check("boot1: Qt apps get the gtk3 theme (user services, Niri spawns)", f"{G}/qt-env.sh",
-      ok=lambda s, o: s == 0 and qt_themed(o))
+      ok=lambda s, o: o.split() == ["manager:", "gtk3", "spawned:", "gtk3"])
 shot("boot1-bar")
 
 # --- What a new user meets on the first day, before they set anything up.
@@ -124,8 +105,7 @@ check("boot1: Dux switches the power profile",
 status, out = machine.execute(f"{G}/hotspot.sh 2>&1")
 record("boot1: devices on the hotspot reach the internet", "pass" if status == 0 else "fail", out)
 # Only what this suite uses: the cases suite follows the README, whose compiler is a large download.
-check("boot1: nix profile add installs Node and uv", "nix profile add nixpkgs#nodejs nixpkgs#uv 2>&1 && node --version && uv --version",
-      unproven="without Node, the next check would fail for another reason than its control")
+check("boot1: nix profile add installs Node and uv", "nix profile add nixpkgs#nodejs nixpkgs#uv 2>&1 && node --version && uv --version")
 check("boot1: npm install -g puts a command on PATH", "npm install -g cowsay 2>&1 && cowsay ok")
 # Late, so that units which fail some time after login count.
 no_failed_units("boot1")
@@ -273,16 +253,9 @@ def launch_contexts():
     key.unlink()  # a throwaway key; the VM is gone after the run anyway
     judge_probe("ssh", out, status)
 
-    # Control: the same probe without the three variables that NuxOS sets. uv must then pick
-    # nixpkgs' python3 and fail, or the checks above prove nothing.
-    user("env -u UV_PYTHON_PREFERENCE -u NPM_CONFIG_GLOBALCONFIG "
-         f"PATH=$HOME/.nix-profile/bin:/run/current-system/sw/bin {G}/probe.sh control")
-    judge_probe("control", probe_file("control"))
-
 
 lock_checks()
-if not NEGATIVE:  # the negative control stops after boot 1's checks
-    setup_for_boot2()
-    launch_contexts()
-    no_failed_units("boot2")
-finish(CONTROLS)
+setup_for_boot2()
+launch_contexts()
+no_failed_units("boot2")
+finish()

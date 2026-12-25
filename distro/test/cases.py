@@ -1,6 +1,18 @@
 # Cases suite (test/cases.nix): the third-party tools developers use, in a session with the
 # README's tools and two agents installed. The cases run from the Dux launcher and probes run in
 # two other contexts, then a reboot shows what the installers left on PATH.
+
+
+def parse_cases(tsv):
+    """cases.sh TSV rows (name, exit status, seconds, last line) as {name: (status, seconds, last)}."""
+    rows = {}
+    for line in tsv.splitlines():
+        parts = line.split("\t")
+        if len(parts) == 4 and parts[1].isdigit():
+            rows[parts[0]] = (int(parts[1]), parts[2], parts[3])
+    return rows
+
+
 home_setup()
 agents_setup()
 # The launcher entry that runs the cases. It must exist before login, so the launcher indexes it.
@@ -38,7 +50,7 @@ machine.copy_from_machine("/tmp/nuxos/launcher.tsv", "cases")
 machine.copy_from_machine("/tmp/nuxos/launcher", "cases")
 status, tsv = machine.execute("cat /tmp/nuxos/launcher.tsv")
 rows = parse_cases(tsv)
-record("context launcher: case table complete", "pass" if case_table_ok(status, rows, CASES) else "fail",
+record("context launcher: case table complete", "pass" if status == 0 and set(CASES) <= set(rows) else "fail",
        f"read exit={status}; missing {sorted(set(CASES) - set(rows))}")
 for name, (status, seconds, last) in rows.items():
     if name == "venv-pip-numpy":

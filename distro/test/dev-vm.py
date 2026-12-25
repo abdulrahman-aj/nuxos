@@ -39,7 +39,7 @@ CHECKS = {
 def load():
     """The suites' functions and constants, and their other top-level statements in order."""
     names, statements = {**globals(), "results": []}, []
-    for file in ("predicates", "common", "setup", "distro", "desktop", "desktop-rest", "apps"):
+    for file in ("common", "setup", "distro", "desktop", "desktop-rest", "apps"):
         source = (TEST / f"{file}.py").read_text()
         for node in ast.parse(source).body:
             constant = isinstance(node, ast.Assign) and ast.unparse(node.targets[0]).isupper()
