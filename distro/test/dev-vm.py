@@ -23,6 +23,7 @@ CHECKS = {
     "portal-starts": ('journal_portal("boot1")', None),
     "portal": ("portal: Ctrl+O in GTK", "# A real client"),
     "theme": ("theme: Dux's light/dark", "# Light/dark"),
+    "colours": ("theme: the terminal and GTK", "# Dux's colours"),
     "qt": ("boot1: Qt apps get the gtk3 theme", None),
     "fonts": ("fonts: fc-match table", None),
     "flathub": ("boot1: Flathub is there", None),
