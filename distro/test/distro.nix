@@ -33,7 +33,9 @@
           batteryLockTimeout = 0;
           acPostLockMonitorTimeout = 0;
           batteryPostLockMonitorTimeout = 0;
+          batterySuspendTimeout = 0;
         });
+        networking.networkmanager.settings.main.firewall-backend = "nftables"; # its default
         # Starter files as links into /etc, where Dux can't store a changed setting.
         systemd.user.services.nuxos-skel.serviceConfig.ExecStart = lib.mkForce "${pkgs.coreutils}/bin/cp -rsT /etc/nuxos/skel %h";
         # A lock screen that doesn't take the password, and a service that can't start.
@@ -56,6 +58,7 @@
         };
       }) ];
       boot.kernelModules = [ "hci_vhci" ];
+      environment.etc."nuxos-test/udhcpc".source = lib.getExe' pkgs.busybox "udhcpc"; # guest/hotspot.sh
       systemd.services.btvirt = {
         description = "Virtual Bluetooth controller (test only)";
         wantedBy = [ "multi-user.target" ];

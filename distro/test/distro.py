@@ -15,12 +15,13 @@ CONTROLS = {
     "boot1: greeter and desktop use the host's keyboard layouts": r'greeter {"names":\["English \(US\)"\].* desktop {"names":\["English \(US\)"\]',
     "boot1: Flathub is there the first time Flatpak runs": "exit=0 $",
     "boot1: Dux switches the power profile": "power-profiles-daemon not available",
+    "boot1: devices on the hotspot reach the internet": "no lease, failing",
     "boot1: npm install -g puts a command on PATH": "npm error path /nix/store/",
     "boot1: no unit failed this boot (system or user)": "rtkit-daemon.service: Failed with result",
     "keys: Mod+T opens a terminal window": "windows 0 -> 0",
     "keys: Mod+Space opens the Dux launcher": "after .*dms:bar",
     "keys: the volume key steps the volume by 3%": r"step 0\.0\)",
-    "lock: Dux loaded the shipped lock settings": r"false\n0\n0\n0\n0",
+    "lock: Dux loaded the shipped lock settings": r"false\n0\n0\n0\n0\n0",
     "lock: the session is locked before suspend and stays locked after resume": "idle=False going to sleep=False resumed=False",
     "lock: a timeout changed in Dux survives a restart and locks the idle session": "acLockTimeout=0",
     "lock: the password unlocks the session": "locked=True after=True",
@@ -120,6 +121,8 @@ check("boot1: Dux switches the power profile",
       "dms ipc call powerprofile set power-saver; for _ in $(seq 20); do [ \"$(powerprofilesctl get)\" = power-saver ] && break; sleep 0.5; done; "
       "dms ipc call powerprofile status; powerprofilesctl get; "
       "dms ipc call powerprofile set balanced", ok=lambda s, o: o.split().count("power-saver") == 2)
+status, out = machine.execute(f"{G}/hotspot.sh 2>&1")
+record("boot1: devices on the hotspot reach the internet", "pass" if status == 0 else "fail", out)
 # Only what this suite uses: the cases suite follows the README, whose compiler is a large download.
 check("boot1: nix profile add installs Node and uv", "nix profile add nixpkgs#nodejs nixpkgs#uv 2>&1 && node --version && uv --version",
       unproven="without Node, the next check would fail for another reason than its control")
@@ -184,10 +187,10 @@ def unlock():
 
 def lock_checks():
     """Runs last in boot 1, because it suspends the machine."""
-    keys = "lockBeforeSuspend acLockTimeout batteryLockTimeout acPostLockMonitorTimeout batteryPostLockMonitorTimeout"
+    keys = "lockBeforeSuspend acLockTimeout batteryLockTimeout acPostLockMonitorTimeout batteryPostLockMonitorTimeout batterySuspendTimeout"
     get = f"for k in {keys}; do dms ipc call settings get $k; done"
     check("lock: Dux loaded the shipped lock settings", get,
-          ok=lambda s, o: o.split() == ["true", "600", "600", "60", "60"])
+          ok=lambda s, o: o.split() == ["true", "600", "600", "60", "60", "1800"])
 
     user("dms ipc call inhibit disable")
     idle = locked()
