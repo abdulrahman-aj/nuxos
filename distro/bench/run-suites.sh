@@ -27,7 +27,7 @@ run() {
     local dir=$out/$1 status start=$SECONDS driver
     driver=$(readlink -f "$out"/driver* | grep -- "-nuxos-$1$")
     mkdir -p "$dir"
-    "$here/vm-gate.sh" 4 8 "$driver/bin/nixos-test-driver" -o "$dir" >"$dir/log" 2>&1
+    "$here/vm-gate.sh" 4 3 "$driver/bin/nixos-test-driver" -o "$dir" >"$dir/log" 2>&1
     status=$?
     # A run that recorded nothing proves nothing, whatever its status.
     [[ -s $dir/results.json ]] || status=1
