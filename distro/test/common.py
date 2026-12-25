@@ -3,6 +3,7 @@
 # full table of what works and what breaks.
 import datetime as dt
 import json
+import re
 import shlex
 import time
 from pathlib import Path
@@ -14,13 +15,10 @@ PASSWORD = "nuxos-test"
 G = "/etc/nuxos-test/guest"
 OUT = Path(machine.out_dir)
 results = []
-# The suite's negative control (test/*.nix `negative = true`) marks itself in /etc.
-NEGATIVE = machine.execute("test -e /etc/nuxos-test/negative")[0] == 0
 
 
-def record(check, status, detail="", unproven=""):
-    """UNPROVEN says why no control shows that this check can fail; without it, one must (finish)."""
-    results.append({"check": check, "status": status, "detail": str(detail)[:4000], "unproven": unproven})
+def record(check, status, detail=""):
+    results.append({"check": check, "status": status, "detail": str(detail)[:4000]})
     print(f"RESULT {check}: {status} {detail}")
     (OUT / "results.json").write_text(json.dumps(results, indent=1))
 
@@ -47,42 +45,15 @@ def user(cmd, timeout=900):
     return machine.execute(f"su - {USER} -c {shlex.quote(full)}", timeout=timeout)
 
 
-def finish(controls=None):
-    """End the suite. CONTROLS maps checks to a pattern that their output matches when the product
-    is broken: on the negative suite's system, or for a name that starts with "control: " later in
-    the same run. The suite fails unless exactly the broken ones failed, that way (predicates.py)."""
-    print(f"FINISH failed={[r['check'] for r in results if r['status'] == 'fail']}")
-    if controls and not NEGATIVE:
-        checks = [r for r in results if not r["check"].startswith("control: ")]
-        unproven = [r for r in checks if r["unproven"]]
-        print(f"CONTROLS cover {len(checks) - len(unproven)} of {len(checks)} checks")
-        for r in unproven:
-            print(f"UNPROVEN {r['check']}: {r['unproven']}")
-    if error := verdict(results, controls, NEGATIVE):
-        raise Exception(error)
+def finish():
+    if failed := [r["check"] for r in results if r["status"] == "fail"]:
+        raise Exception(f"failed: {failed}")
 
 
-def check(name, cmd, ok=lambda status, out: status == 0, timeout=900, unproven=""):
+def check(name, cmd, ok=lambda status, out: status == 0, timeout=900):
     status, out = user(cmd, timeout)
-    record(name, "pass" if ok(status, out) else "fail", f"exit={status} {out.strip()}", unproven)
+    record(name, "pass" if ok(status, out) else "fail", f"exit={status} {out.strip()}")
     return status, out
-
-
-def probe_file(ctx, timeout=900):
-    try:
-        machine.wait_until_succeeds(f"test -e /tmp/nuxos/probe-{ctx}.txt", timeout=60)  # its first act
-        machine.wait_until_succeeds(f"test -e /tmp/nuxos/probe-{ctx}.done", timeout=timeout)
-    except Exception as e:
-        return f"probe {ctx} never started or never finished: {e}"
-    return machine.succeed(f"cat /tmp/nuxos/probe-{ctx}.txt")
-
-
-def judge_probe(tag, out, status=0):
-    """STATUS: how the context itself ended (the SSH session); nonzero fails every check."""
-    out = f"exit={status}\n{out}"
-    record(f"{tag}: agents resolve", "pass" if status == 0 and agents_ok(out) else "fail", out)
-    record(f"{tag}: fresh uv run --with numpy imports NumPy", "pass" if status == 0 and uv_ok(out) else "fail", out)
-    record(f"{tag}: npm install -g puts a command on PATH", "pass" if status == 0 and npm_global_ok(out) else "fail", out)
 
 
 def shot(name):
@@ -102,6 +73,16 @@ def luminance(path):
     return ImageStat.Stat(img.crop((w // 4, h // 4, 3 * w // 4, 3 * h // 4))).mean[0]
 
 
+def background(path):
+    """The most common colour in the middle of a screenshot, as #rrggbb."""
+    if path is None:
+        return "no screenshot"
+    img = Image.open(path).convert("RGB")
+    w, h = img.size
+    middle = img.crop((w // 4, h // 4, 3 * w // 4, 3 * h // 4))
+    return "#%02x%02x%02x" % max(middle.getcolors(w * h))[1]
+
+
 def click(x, y, w=1920, h=1080):
     # Absolute tablet coordinates (0..32767) through QMP.
     # HMP mouse_move landed on the wrong picker row.
@@ -112,6 +93,11 @@ def click(x, y, w=1920, h=1080):
     for down in (True, False):
         send("input-send-event", {"events": [{"type": "btn", "data": {"down": down, "button": "left"}}]})
         settle(0.1, "a real button stays down for a moment")
+
+
+def lock_answer(status, out):
+    """Dux's reply to `lock isLocked`: True, False, or None for a failed or unreadable query."""
+    return {"true": True, "false": False}.get(out.strip()) if status == 0 else None
 
 
 def dux_answers():
@@ -143,19 +129,17 @@ def graphical_login(tag):
         # clean up the same directory.
         machine.wait_until_succeeds(f"systemctl --user -M {USER}@ is-active dms.service", timeout=300)
         dux_answers()
-        # The session has settled once its units have started, except the distro suite's probe,
-        # which downloads, and default.target, which waits for it. On the first login, Dux's Welcome
+        # The session has settled once its units have started. On the first login, Dux's Welcome
         # window comes last and takes the focus.
         welcome = "&& niri msg -j windows | jq -e 'any(.title == \"Welcome\")'" if tag == "boot1" else ""
-        user("for _ in $(seq 60); do [ -z \"$(systemctl --user list-jobs --no-legend | grep -Ev 'nuxos-probe|default.target')\" ] "
+        user("for _ in $(seq 60); do [ -z \"$(systemctl --user list-jobs --no-legend)\" ] "
              f"{welcome} && break; sleep 0.5; done")
-        # Long cases run unattended; the launcher context needs an unlocked screen.
+        # A slow host could reach the lock timeout before the last check.
         user("dms ipc call inhibit enable")
     except Exception as e:
         error = e
     shot(f"{tag}-login-failed" if error else f"{tag}-desktop")
-    record(f"{tag}: greeter login", "fail" if error else "pass", error or "",
-           unproven="without a session the suite can only stop, which it does")
+    record(f"{tag}: greeter login", "fail" if error else "pass", error or "")
     if error:
         raise error
 
@@ -178,20 +162,8 @@ def open_launcher(press=lambda: user("dms ipc call spotlight open"), timeout=90)
     def opened():
         nonlocal after
         after = user(layers)[1].strip()
-        return launcher_opened(before, after)
+        return '"dms:spotlight"' in after and '"dms:spotlight"' not in before
     return until(opened, timeout), f"layers before {before}\nafter {after}"
-
-
-def launch(app, started):
-    """Start APP from the Dux launcher by typing its name, as people do. Returns whether STARTED,
-    the first file APP writes, appeared within a minute, so that nobody waits for an app that
-    never started as long as for its downloads."""
-    open_launcher()
-    machine.send_chars(app)
-    settle(3, "the launcher searches")
-    shot("launcher-query")
-    machine.send_key("ret")
-    return machine.execute(f"timeout 60 sh -c 'until test -e {started}; do sleep 0.5; done'")[0] == 0
 
 
 def keyring(tag):
@@ -216,6 +188,15 @@ def no_failed_units(tag):
     record(f"{tag}: no unit failed this boot (system or user)", "fail" if failed else "pass", failed or "none")
 
 
+def fills_output(out, gap):
+    """A window's width and its output's, in pixels: all of it but a gap on each side."""
+    try:
+        window, output = map(float, out.split())
+    except ValueError:
+        return False
+    return window == output - 2 * gap
+
+
 def niri_layers(tag):
     """Niri loads what Dux writes, here its gaps, and after it the user's own overrides.kdl, here a
     full-width column."""
@@ -236,4 +217,3 @@ def niri_layers(tag):
 
 start_all()
 machine.wait_for_unit("multi-user.target")
-machine.wait_until_succeeds("ping -c1 -W2 1.1.1.1 || curl -sfI https://cache.nixos.org", timeout=120)

@@ -20,7 +20,7 @@ sudo() { printf '%s\n' "$P" | command sudo -S -p '' "$@"; }
 lock() { nix eval --raw --impure --expr "(builtins.fromJSON (builtins.readFile /etc/nixos/flake.lock)).nodes.nuxos.locked.$1"; }
 # github ATTRIBUTE rev|ref VALUE: that attribute of a fresh fetch from the repository this host follows.
 github() {
-  nix eval --raw --impure --expr "(builtins.fetchTree { inherit ((builtins.fromJSON (builtins.readFile /etc/nixos/flake.lock)).nodes.nuxos.original) type owner repo; $2 = \"$3\"; }).$1"
+  nix eval --raw --impure --expr "(builtins.fetchTree (removeAttrs (builtins.fromJSON (builtins.readFile /etc/nixos/flake.lock)).nodes.nuxos.original [ \"ref\" \"dir\" ] // { $2 = \"$3\"; })).$1"
 }
 verdict() { if [[ -z $2 ]]; then echo "VERDICT $1 PASS"; else echo "VERDICT $1 FAIL:$2"; fi; echo "at $SECONDS s"; }
 

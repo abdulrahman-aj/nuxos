@@ -34,6 +34,8 @@ c = (12 * 1024, MSDATA, "Basic data partition", "ntfs", {})
 recovery = (600, RECOVERY, "Recovery", "ntfs", {})
 oem = (300, RECOVERY, "OEM", "ntfs", {})
 SIZE = 48 * GIB
+# Of the kinds that have another: on each side of what the installer asks for.
+SIZES = {"too-small": 30 * GIB - MIB, "just-enough": 30 * GIB}
 KINDS = {
     "blank": None,
     # Its recovery partition comes before the ESP, and a shrunk C: leaves free space in the
@@ -55,13 +57,16 @@ KINDS = {
     "fallback-only": [(100, ESP, "ESP", "vfat", {"EFI/BOOT/BOOTX64.EFI": 400000, "limine.conf": 300}), (8 * 1024, LINUX, "other", "ext4", {})],
     # An ext4 that a crash left unfinished, with an ESP's type by mistake.
     "not-an-esp": [(1024, ESP, "data", "dirty ext4", {"file": 1000})],
-    # What an install into 31 GiB leaves if it stops before it makes filesystems...
+    # What an older installer, whose nuxos-boot had 1 GiB instead of 2, left in 31 GiB when it stopped
+    # before it made filesystems...
     "unfinished": [esp, (1024, XBOOTLDR, "nuxos-boot", None, {}), (30 * 1024, LINUX, "nuxos-root", None, {}), oem],
     # ...and an old NuxOS whose boot partition now holds someone's data, with a Linux type. Its root is
     # large enough for Calamares to offer to shrink it...
     "repurposed": [esp, (1024, LINUX, "nuxos-boot", "ext4", {"file": 1000}), (36 * 1024, LINUX, "nuxos-root", "ext4", {}), oem],
     # ...or with the type it had.
     "reformatted": [esp, (1024, XBOOTLDR, "nuxos-boot", "ext4", {"file": 1000}), (32 * 1024, LINUX, "nuxos-root", "ext4", {}), oem],
+    "too-small": [esp, c],
+    "just-enough": None,
     "mbr": [(100, "ef", "", "vfat", WINDOWS), (12 * 1024, "07", "", "ntfs", {})],
 }
 
@@ -111,7 +116,7 @@ def table(img):
 def make(kind, img):
     parts, at = KINDS[kind], 1
     with open(img, "wb") as f:
-        f.truncate(SIZE)
+        f.truncate(SIZES.get(kind, SIZE))
     if parts is None:
         return
     mbr = len(parts[0][1]) == 2

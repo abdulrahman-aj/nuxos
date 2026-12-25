@@ -1,7 +1,7 @@
 # This machine's values, which the installer fills in, and its apps. Your own settings go in
 # personal.nix; everything else comes from NuxOS (nuxos.nixosModules.default) and
 # hardware-configuration.nix.
-{ pkgs, ... }:
+{ lib, pkgs, ... }:
 let
   hostName = "nuxos";
   userName = "nuxos";
@@ -18,9 +18,10 @@ in
   imports = [ ./personal.nix ];
 
   networking.hostName = hostName;
-  time.timeZone = timeZone;
-  i18n.defaultLocale = locale;
-  i18n.extraLocaleSettings = {
+  # mkDefault: a value in personal.nix wins over these.
+  time.timeZone = lib.mkDefault timeZone;
+  i18n.defaultLocale = lib.mkDefault locale;
+  i18n.extraLocaleSettings = builtins.mapAttrs (_: lib.mkDefault) {
     LC_ADDRESS = formatsLocale;
     LC_IDENTIFICATION = formatsLocale;
     LC_MEASUREMENT = formatsLocale;
@@ -31,7 +32,7 @@ in
     LC_TELEPHONE = formatsLocale;
     LC_TIME = formatsLocale;
   };
-  services.xserver.xkb = { layout = keyboardLayout; variant = keyboardVariant; options = keyboardOptions; };
+  services.xserver.xkb = builtins.mapAttrs (_: lib.mkDefault) { layout = keyboardLayout; variant = keyboardVariant; options = keyboardOptions; };
 
   users.users.${userName} = {
     isNormalUser = true;
@@ -53,9 +54,6 @@ in
     gnome-calculator
     neovim
   ];
-
-  boot.loader.systemd-boot.enable = true;
-  boot.loader.efi.canTouchEfiVariables = true;
 
   # Allows packages with proprietary licenses, such as vscode. Delete it to allow only free ones.
   nixpkgs.config.allowUnfree = true;
