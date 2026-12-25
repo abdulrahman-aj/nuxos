@@ -128,7 +128,7 @@ rollback_system() {
         fi
     done
     if [[ ! $target ]]; then
-        fail "System: not rolled back, because there is no earlier version, or the running one isn't in the boot menu."
+        fail "System: not rolled back, because there is no earlier version that you haven't left before, or the running one isn't in the boot menu. To choose one yourself, start it from the boot menu and run this there."
         return
     fi
     # The new list has the installed version, if it's newer than the target, but not the target.
