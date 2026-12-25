@@ -63,6 +63,8 @@ in
     batteryLockTimeout = 600;
     acPostLockMonitorTimeout = 60;
     batteryPostLockMonitorTimeout = 60;
+    # Counts again from the lock, so an idle laptop suspends after 40 minutes in all.
+    batterySuspendTimeout = 1800;
   };
   systemd.user.services.nuxos-skel = {
     description = "Copy NuxOS starter files into the home directory";
@@ -92,6 +94,10 @@ in
 
   services.gvfs.enable = lib.mkDefault true;
   networking.networkmanager.enable = true;
+  # For Dux's hotspot. By default NetworkManager lets a hotspot's guests in through an nftables table
+  # of its own, but NixOS's firewall still drops their DHCP and DNS requests. This puts
+  # NetworkManager's rules in the same chain, before NixOS's.
+  networking.networkmanager.settings.main.firewall-backend = lib.mkDefault "iptables";
 
   environment.systemPackages = with pkgs; [
     alacritty adw-gtk3 wl-clipboard xwayland-satellite
@@ -99,6 +105,7 @@ in
     # Qt looks icons up in the GTK theme, Adwaita by default. Without that theme it doesn't
     # fall back to hicolor, where apps put their icons, and the launcher shows letters.
     adwaita-icon-theme
+    glycin-thumbnailer # Dux Files' thumbnails of HEIC, AVIF and JPEG XL images
     xdg-user-dirs # creates Downloads, Documents and the rest at login
   ];
 }

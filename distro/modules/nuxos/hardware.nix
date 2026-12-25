@@ -18,6 +18,11 @@
   security.rtkit.enable = lib.mkDefault true;
   services.upower.enable = lib.mkDefault true;
   services.power-profiles-daemon.enable = lib.mkDefault true;
+  # For Dux's lock screen, which has a PAM file of its own. By default NixOS would also accept a
+  # fingerprint for sudo and at login, where the keyring then stays locked without the password.
+  services.fprintd = { enable = lib.mkDefault true; enablePam = lib.mkDefault false; };
+  # iPhones and iPads over USB, in Dux Files.
+  services.usbmuxd.enable = lib.mkDefault true;
 
   # USB Wi-Fi and mobile adapters that first show up as a storage device holding their
   # Windows driver, such as the Realtek RTL8852CU (0bda:1a2b).

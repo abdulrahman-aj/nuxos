@@ -27,6 +27,7 @@ CHECKS = {
     "fonts": ("fonts: fc-match table", None),
     "flathub": ("boot1: Flathub is there", None),
     "power-profile": ("boot1: Dux switches the power profile", None),
+    "hotspot": ("boot1: devices on the hotspot", ""),
     "key-terminal": ("keys: Mod+T", ""),
     "key-launcher": ("keys: Mod+Space", ""),
     "key-volume": ("keys: the volume key", ""),
