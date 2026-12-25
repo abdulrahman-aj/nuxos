@@ -7,8 +7,7 @@ A graphical Calamares ISO that installs NuxOS from a flake. The installed system
 `make try-installer`, in the repository's root, builds the ISO and opens it in a window ([README](../README.md#trying-it-in-a-window)). For the rest, run these in `installer/`:
 
 ```sh
-nix build .#iso            # the ISO; fails until the update URL is set (below)
-nix build .#iso-test       # the ISO for the VM tests
+nix build .#iso            # the ISO
 nix build .#host-flake     # the /etc/nixos the installer writes, before the wizard's values
 nix flake check            # the patched jobs, nuxoscheck, nuxosconfig, the VM tests' disk checks and which machines install offline
 nix run .#vm-test          # lists the VM scenarios; name one or more to run them (see VM tests)
@@ -18,11 +17,6 @@ nix run .#vm-test          # lists the VM scenarios; name one or more to run the
 
 - **Don't take a changed `flake.lock` from someone else's pull request.** Its `nuxos` entry could name a commit from their fork, and every machine installed from your ISO would run it. Update it yourself.
 - **To build an ISO with your own changes to `distro/`**, commit them and add `--no-write-lock-file --override-input nuxos "git+file://$(realpath ..)?dir=distro"`. The installed system still follows `release`, so its first `nuxos update` drops your changes. To keep them, push to a fork and change `inputs.nuxos.url`.
-
-The repository is still private, which has two consequences:
-
-- **`.#iso` refuses to build**, because no installed host could update. Once the repository is public, set `nuxosIsPublic` in `flake.nix`. `.#iso-test` is the same ISO without that refusal.
-- **Nix needs your GitHub login to download the pinned source.** Run `export NIX_CONFIG="access-tokens = github.com=$(gh auth token)"` first, in the same terminal.
 
 ## What the installer does
 
@@ -128,14 +122,13 @@ The VM tests can't settle these:
 
 - **Windows boots after the install.** The fixture's Windows is fake. The real test is an install beside Windows with BitLocker on, then Windows started from the firmware's own entry and from systemd-boot's menu, and again after a NuxOS update. Microsoft lists boot manager changes as a reason for BitLocker to ask for the recovery key.
 - **4Kn disks and other ESP sizes.** The runs used 512-byte-sector disks and 100 MiB and 1 GiB ESPs.
-- **An update from GitHub itself.** The VM tests answer for GitHub on the build host. No installed system has updated without that stand-in.
 
 ## VM tests
 
 `nix run .#vm-test -- SCENARIO...` installs NuxOS in QEMU guests under OVMF, on file-backed disk images, and judges the result. It prints one PASS or FAIL line per scenario and exits nonzero if any failed. The scenarios are in `test/vm/run.py`, and the command prints them when you name none. On a new clone, in `installer/`:
 
 ```sh
-nix build .#iso-test -o ../result-iso
+nix build .#iso -o ../result-iso
 git init --bare ../srv/nuxos.git
 git push "$(realpath ../srv/nuxos.git)" REV:refs/heads/pinned     # REV: the nuxos commit in flake.lock
 test/serve-nuxos.sh ../srv                          # stays up in the background
