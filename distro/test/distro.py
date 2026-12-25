@@ -34,13 +34,15 @@ def volume_step(before, after):
 
 def layouts(name):
     """The keyboard layouts NAME's Niri uses. Niri starts with "us" and applies the host's when
-    systemd-localed answers, so give it 20 seconds."""
-    out = ""
+    systemd-localed answers, so give it 20 seconds from its first answer: on a busy host, Niri
+    itself can take longer than that to start."""
+    ask = (f"rt=/run/user/$(id -u {name}); runuser -u {name} -- "
+           "env NIRI_SOCKET=$(ls $rt/niri.*.sock | head -1) niri msg -j keyboard-layouts")
+    out = machine.wait_until_succeeds(ask, timeout=180)
 
     def applied():
         nonlocal out
-        _, out = machine.execute(f"rt=/run/user/$(id -u {name}); runuser -u {name} -- "
-                                 "env NIRI_SOCKET=$(ls $rt/niri.*.sock | head -1) niri msg -j keyboard-layouts")
+        _, out = machine.execute(ask)
         return "German" in out
     until(applied, 20, every=1)
     return out.strip()

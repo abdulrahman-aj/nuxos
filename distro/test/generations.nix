@@ -3,7 +3,7 @@
 {
   name = "nuxos-generations";
   nodes.machine = { config, pkgs, ... }: {
-    imports = [ ../modules/nuxos/generations.nix ];
+    imports = [ ../modules/nuxos/generations.nix ./disk-image.nix ];
     nix.settings.experimental-features = [ "nix-command" ]; # friction.nix, in NuxOS
     nix.enable = true; # off in test VMs, as is the next one
     system.switch.enable = true;
