@@ -1,24 +1,26 @@
-# nuxos: update NuxOS, or go back to the version before, with one command. update.nix checks it
-# with shellcheck and puts `set -euo pipefail` in front. It starts itself again as root, so sudo
-# asks for the password once, and leaves root only for the caller's own Flatpak apps.
+# nuxos: update NuxOS, or undo that. update.nix checks it with shellcheck and puts
+# `set -euo pipefail` in front. It starts itself again as root, so sudo asks for the password
+# once, and leaves root only for the caller's own Flatpak apps.
 if [[ $* != update && $* != rollback ]]; then
     echo "usage: nuxos update      update the system and Flatpak apps
-       nuxos rollback    go back to the previous version of the system, or keep
-                         the older one that you started from the boot menu" >&2
+       nuxos rollback    go back to the version before, or stay on one started from the boot menu" >&2
     exit 2
 fi
 ((EUID == 0)) || exec sudo "$0" "$1"
 
 # Dux's update button and a terminal can start two at once.
-exec {busy}>/run/nuxos-update.lock
-if ! flock --nonblock "$busy"; then
+exec {running}>/run/nuxos-update.lock
+if ! flock --nonblock "$running"; then
     echo "Another nuxos update or rollback is running." >&2
     exit 1
 fi
 
+profile=/nix/var/nix/profiles/system
+left=/var/lib/nuxos/left # the NuxOS revisions that the user went back from, one on each line
+rolled_back=/run/nuxos-rolled-back # the system that `nuxos rollback` chose for the next start
 tmp=$(mktemp -d)
 staged=
-trap 'rm -rf "$tmp" ${staged:+"$staged"}' EXIT
+trap 'rm -rf "$tmp" "$left.new" ${staged:+"$staged"}' EXIT
 trap 'exit 130' INT # or Ctrl+C would stop one step and start the next
 trap 'exit 129' HUP # or a closed terminal could leave the files above behind
 status=0
@@ -27,65 +29,17 @@ fail() { status=1 results+=("$1"); }
 
 # /etc/nixos may be a link into someone's dotfiles.
 flake=$(dirname "$(realpath /etc/nixos/flake.nix)")
-
-# Every system installed gets a number, as in the boot menu. Going back installs the older one
-# again under a new number: 1 is A, 2 is B, 3 is A. So whatever comes after the oldest number of
-# the system in use, and is another one, was left.
-profile=/nix/var/nix/profiles/system
-numbers() { printf '%s\n' "$profile"-*-link | sed 's/.*-\([0-9]*\)-link$/\1/' | sort -rn; }
-installed=$(readlink "$profile" | sed 's/.*-\([0-9]*\)-link$/\1/')
-running= # stays empty after `nixos-rebuild test`, or when its number was deleted
-for n in "$installed" $(numbers); do
-    for system in "$profile-$n-link"{,/specialisation/*}; do
-        if [[ ! $running && $system -ef /run/current-system ]]; then running=$n; fi
-    done
-done
-
-# oldest NUMBER: the first number of the same system.
-oldest() {
-    local n found=$1
-    for n in $(numbers); do
-        if [[ $profile-$n-link -ef $profile-$1-link ]]; then found=$n; fi
-    done
-    echo "$found"
-}
-
-# Whether a system was installed since the computer started. If not, and another one is running,
-# the user started that one from the boot menu. btime follows later corrections of the clock,
-# which the times of files made during the start don't.
-installed_now() { (($(stat -c %Y "$profile") >= $(awk '/^btime/ {print $2}' /proc/stat))); }
-
-# The date of the NuxOS that a system was built from. 0 if the system has no lock, which the
-# host's flake.nix puts there.
-release() {
-    jq '.nodes[.nodes[.root].inputs.nuxos].locked.lastModified // 0' "$1/etc/nuxos/flake.lock" 2>/dev/null || echo 0
-}
-
-# has_left NEW USING: whether the user had the system NEW, or its NuxOS, and went back from it to
-# number USING.
-has_left() {
-    local n new using first
-    [[ ! $1 -ef $profile-$2-link ]] || return 1
-    new=$(release "$1") using=$(release "$profile-$2-link") first=$(oldest "$2")
-    for n in $(numbers); do
-        if ((new > using)); then
-            # By date, because it isn't the same system if /etc/nixos changed since.
-            (($(release "$profile-$n-link") != new)) || return 0
-        elif ((n > first)) && [[ $1 -ef $profile-$n-link ]]; then
-            return 0
-        fi
-    done
-    return 1
-}
+lock=$(realpath "$flake/flake.lock")
 
 # Beside the old lock, with its owner, to be renamed later: a full disk stops everything here.
-stage_lock() {
-    lock=$(realpath "$flake/flake.lock")
-    staged=$(mktemp "$lock.XXXXXX") && cp -p --attributes-only "$lock" "$staged" && cat "$1" >"$staged"
-}
+stage_lock() { staged=$(mktemp "$lock.XXXXXX") && cp -p --attributes-only "$lock" "$staged" && cat "$1" >"$staged"; }
+
+# The NuxOS revision that a lock names. Empty for a source without revisions.
+revision() { jq -r '.nodes[.nodes[.root].inputs.nuxos].locked.rev // empty' "$1"; }
+was_left() { grep -qsxF "$1" "$left"; }
 
 update_system() {
-    local old new before using source dir changed switched=true
+    local old new before installed changed latest locked source dir switched=true
     # Up to the switch, everything works on a copy of the lock. The empty cache is for being
     # offline: Nix would take a cached version for the latest, with only a warning.
     if ! { cp "$flake/flake.lock" "$tmp/old.lock" &&
@@ -93,9 +47,17 @@ update_system() {
         fail "System: not updated, because the new version could not be downloaded. Nothing changed."
         return
     fi
-    # Built from a copy with the new lock, because each system keeps the lock it finds there, for
-    # `nuxos rollback`. Nix makes the copy, as it leaves out what a Git repository doesn't track.
-    # Without the empty registry it would download one, which a path doesn't need.
+    latest=$(revision "$tmp/new.lock") locked=$(revision "$tmp/old.lock")
+    if [[ $latest != "$locked" ]] && was_left "$latest"; then
+        results+=("System: not updated, because the newest NuxOS is the version that you went back from. The next one installs as usual.")
+        return
+    elif [[ ! $profile -ef /run/current-system && $latest == "$locked" ]]; then
+        results+=("System: not updated. There is no newer NuxOS, and the running version isn't the installed one, which starts after a restart."
+            "If you started an older version from the boot menu and want to stay on it, run: nuxos rollback")
+        return
+    fi
+    # Built from a copy with the new lock, because each system keeps the lock it finds there. Nix
+    # makes the copy, without files that Git doesn't track, and would download a registry for it.
     # `nuxos` is the name that every host keeps, whatever its hostname (templates/host).
     if ! { nix flake prefetch --flake-registry "" --json "$flake" >"$tmp/flake.json" &&
         source=$(jq -r .storePath "$tmp/flake.json") && dir=$(jq -r '.locked.dir // ""' "$tmp/flake.json") &&
@@ -109,20 +71,12 @@ update_system() {
         fail "System: not updated, because $flake/flake.lock was edited meanwhile. Run this again."
         return
     fi
-    new=$(realpath "$tmp/system")
-    using=$installed
-    installed_now || using=${running:-$installed}
-    if has_left "$new" "$using"; then
-        results+=("System: not updated, because that would bring back the version that you left. The next NuxOS update installs as usual.")
-        [[ $using == "$installed" ]] ||
-            results+=("After a restart, the version that you left starts again. To stay on this one, run: nuxos rollback")
-        return
-    fi
     if ! stage_lock "$tmp/new.lock"; then
         fail "System: not updated, because $lock could not be written. Nothing changed."
         return
     fi
     old=$(realpath /run/current-system)
+    new=$(realpath "$tmp/system")
     before=$(realpath /run/current-system /nix/var/nix/profiles/system | uniq)
     # The lock goes with the installed system, also when switching fails: with the old lock and the
     # new system, the next nixos-rebuild would quietly go back. So Ctrl+C or a closed terminal
@@ -131,7 +85,8 @@ update_system() {
     if [[ $before != "$new" ]]; then
         nixos-rebuild switch --store-path "$new" --diff || switched=false
     fi
-    if [[ $profile -ef $new ]]; then mv "$staged" "$lock"; fi
+    installed=$(realpath /nix/var/nix/profiles/system)
+    if [[ $installed == "$new" ]]; then mv "$staged" "$lock"; fi
     trap 'exit 130' INT
     trap 'exit 129' HUP
 
@@ -140,58 +95,54 @@ update_system() {
     elif $switched; then
         changed=$(nix store diff-closures "$old" "$new" | grep -c →) || true # grep fails on 0
         results+=("System: updated. Packages changed, listed above: $changed.")
-    elif [[ ! $profile -ef $new ]]; then
+    elif [[ $installed != "$new" ]]; then
         fail "System: not updated, because the new version could not be installed. The error is above. Nothing changed."
     else
         fail "System: the new version is installed, but switching to it failed. The error is above. The boot menu still has the previous version."
     fi
 }
 
-# Only for the next start: going back while everything runs could break the session, and most
-# versions have a kernel of their own, which needs a restart anyway.
+# Only for the next start, because going back while everything runs could break the session.
 rollback_system() {
-    local n first date target='' own_lock
-    if [[ ! $running ]]; then
-        fail "System: not rolled back, because the running version isn't in the boot menu. Start one from the menu and run this again."
-        return
-    elif [[ $running != "$installed" ]]; then
-        if installed_now && (($(oldest "$installed") < running)); then
-            results+=("System: already rolled back. Restart to use the previous version.")
-            return
-        fi
-        target=$running
-    else
-        first=$(oldest "$running")
-        for n in $(numbers); do
-            if ((n < first)); then target=$n && break; fi
-        done
-        if [[ ! $target ]]; then
-            fail "System: not rolled back, because there is no earlier version."
-            return
-        fi
-    fi
-    own_lock=$profile-$target-link/etc/nuxos/flake.lock
-    if [[ -e $own_lock ]] && ! stage_lock "$own_lock"; then
-        fail "System: not rolled back, because $lock could not be written. Nothing changed."
+    local link number target='' older=false
+    if [[ $rolled_back -ef $profile && ! $profile -ef /run/current-system ]]; then
+        results+=("System: already rolled back. Restart to use the previous version.")
         return
     fi
-    # The new number goes last: if this is cut off before, running it again finds the same version.
+    # From the newest: the running version, if it was started from the boot menu. Otherwise the
+    # first one older than the installed version that wasn't left before.
+    for link in $(printf '%s\n' "$profile"-*-link | sort -rV); do
+        if [[ $link -ef $profile ]]; then
+            older=true
+        elif [[ $link -ef /run/current-system ]] || { $older && [[ $profile -ef /run/current-system ]] &&
+            ! was_left "$(revision "$link/etc/nuxos/flake.lock")"; }; then
+            target=$link number=${link##*system-}
+            break
+        fi
+    done
+    if [[ ! $target ]]; then
+        fail "System: not rolled back, because there is no earlier version, or the running one isn't in the boot menu."
+        return
+    fi
+    # The new list has the installed version, if it's newer than the target, and not the target's.
+    if ! { stage_lock "$target/etc/nuxos/flake.lock" && install -d "${left%/*}" && touch "$left" &&
+        { cat "$left" && { ! $older || revision "$profile/etc/nuxos/flake.lock"; }; } |
+        awk -v target="$(revision "$staged")" '$0 != target' >"$left.new" && chmod a+r "$left.new"; }; then
+        fail "System: not rolled back. The error is above. Nothing changed."
+        return
+    fi
+    # The profile goes last: if this is cut off before, running it again does the same.
     trap '' INT HUP
-    if ! "$profile-$target-link/bin/switch-to-configuration" boot; then
-        fail "System: not rolled back, because the boot menu could not be changed. The error is above."
+    if ! { "$target/bin/switch-to-configuration" boot && mv "$left.new" "$left" && mv "$staged" "$lock" &&
+        ln -sfn "$(realpath "$target")" "$rolled_back" && nix-env -p "$profile" --switch-generation "${number%-link}"; }; then
+        fail "System: not rolled back, or only partly. The error is above. Run this again."
         return
-    elif ! { { [[ ! $staged ]] || mv "$staged" "$lock"; } && nix-env -p "$profile" --set "$(realpath "$profile-$target-link")"; }; then
-        fail "System: not rolled back completely. The error is above. Run this again."
-        return
-    fi
-    if [[ $target == "$running" ]]; then
+    elif [[ $target -ef /run/current-system ]]; then
         results+=("System: the running version stays, also after a restart.")
     else
-        date=$(date -d "@$(stat -c %Y "$profile-$target-link")" +%F)
-        results+=("System: rolled back to the version installed on $date. Restart to use it.")
+        results+=("System: rolled back to the version installed on $(date -d "@$(stat -c %Y "$target")" +%F). Restart to use it.")
     fi
     results+=("Your own settings in /etc/nixos, Flatpak apps and firmware stay as they are.")
-    [[ $staged ]] || fail "This version has no copy of its flake.lock, so nixos-rebuild would bring back the one that you left."
 }
 
 update_flatpaks() {
@@ -210,12 +161,11 @@ try_flatpaks() {
 
 if [[ $1 == rollback ]]; then
     rollback_system
-    printf '\n'
-    printf '%s\n' "${results[@]}"
+    printf '%s\n' '' "${results[@]}"
     exit "$status"
 fi
 update_system
-exec {busy}>&- # or a helper that Flatpak leaves behind would keep the lock
+exec {running}>&- # or a helper that Flatpak leaves behind would keep the lock
 update_flatpaks
 printf '\n'
 printf '%s\n' "${results[@]}"

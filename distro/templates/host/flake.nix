@@ -22,8 +22,7 @@
             boot.loader.efi.efiSysMountPoint = nixpkgs.lib.mkDefault "/efi";
             boot.loader.systemd-boot.xbootldrMountPoint = nixpkgs.lib.mkDefault "/boot";
           }
-          # Each system keeps the lock it was built from. `nuxos rollback` puts it back, and
-          # `nuxos update` learns from it which versions you had.
+          # Each system keeps the lock it was built from, so that `nuxos rollback` can put it back.
           (nixpkgs.lib.optionalAttrs (builtins.pathExists ./flake.lock) {
             environment.etc."nuxos/flake.lock".text = builtins.readFile ./flake.lock;
           })

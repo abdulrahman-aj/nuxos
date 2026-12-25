@@ -232,7 +232,7 @@ with subtest("/etc/nixos as root's repository, then as a link into the user's"):
     assert machine.succeed(f"su - tester -c 'git -C {dotfiles} status --porcelain'") == " M nixos/flake.lock\n"
     assert machine.succeed(f"find {dotfiles} ! -user tester") == ""
 
-LEFT = "System: not updated, because that would bring back the version that you left."
+LEFT = "System: not updated, because the newest NuxOS is the version that you went back from."
 
 with subtest("Going back from a change of the user's own"):
     publish("base")
@@ -246,7 +246,7 @@ with subtest("Going back from a change of the user's own"):
     assert machine.succeed(f"readlink -f {PROFILE}").strip() == first
     with nothing_changes():
         assert "already rolled back" in nuxos("rollback")[1][0]
-        assert LEFT in update()[1][0]  # the change is still in /etc/nixos
+        assert "isn't the installed one, which starts after a restart" in update()[1][0]
     restart()
     assert running() == first and state() == before
     write(f"{HOST}/personal.nix", "{ }")
@@ -257,17 +257,17 @@ with subtest("A bad update: start the old version, and only something newer repl
     publish("next")
     assert update()[0] == 0
     updated_to("next")
-    bad = running()
+    bad, left_rev = running(), released()
     restart(first)
     assert running() == first
     with nothing_changes():
         status, out = update()
-        assert status == 0 and LEFT in out[0] and "run: nuxos rollback" in out[1], out
+        assert status == 0 and "There is no newer NuxOS" in out[0] and "run: nuxos rollback" in out[1], out
     # Cut off at the last step, then run again.
     machine.succeed("chattr +i /nix/var/nix/profiles")
     status, out = nuxos("rollback")
     machine.succeed("chattr -i /nix/var/nix/profiles")
-    assert status == 1 and "Run this again." in out[0], out
+    assert status == 1 and "not rolled back, or only partly." in out[0] and "Run this again." in out[0], out
     status, out = nuxos("rollback")
     assert status == 0 and "the running version stays" in out[0], out
     restart()
@@ -291,11 +291,20 @@ with subtest("Going back again and again never ends at a version that was left")
         machine.succeed(f"chattr +i $(realpath {HOST})")
         status, out = nuxos("rollback")
         machine.succeed(f"chattr -i $(realpath {HOST})")
-        assert status == 1 and "could not be written. Nothing changed." in out[0], out
+        assert status == 1 and "not rolled back. The error is above. Nothing changed." in out[0], out
+    newest = running()
     for system in (mine, first):
         assert nuxos("rollback")[0] == 0
         restart()
         assert running() == system and machine.succeed(f"cat {HOST}/flake.lock") == lock
+
+with subtest("Changing one's mind: a version that was left, started from the boot menu, stays"):
+    restart(newest)
+    status, out = nuxos("rollback")
+    assert status == 0 and "the running version stays" in out[0], out
+    updated_to("newkernel")
+    assert update()[1][0] == "System: already up to date."
+    assert machine.succeed("su - tester -c 'cat /var/lib/nuxos/left'").split() == [left_rev]
 
 with subtest("Anything but `update` and `rollback` prints the usage"), nothing_changes():
     for args in ("", "upgrade", "update now", "rollback now", "--help"):
