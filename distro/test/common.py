@@ -217,4 +217,3 @@ def niri_layers(tag):
 
 start_all()
 machine.wait_for_unit("multi-user.target")
-machine.wait_until_succeeds("ping -c1 -W2 1.1.1.1 || curl -sfI https://cache.nixos.org", timeout=120)

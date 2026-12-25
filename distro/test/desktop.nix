@@ -1,5 +1,4 @@
 # Test harness only; the system under test is ./node.nix.
-# Run the driver outside the Nix sandbox so the guest reaches the internet.
 {
   name = "nuxos-desktop";
   nodes.machine = { pkgs, ... }: {

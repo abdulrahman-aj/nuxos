@@ -10,7 +10,6 @@ for case, name in {
     "home-folders": "Downloads, Documents and Pictures exist",
     "terminal-font": "the terminal draws text and Nerd Font icons with the shipped font",
     "own-font": "the user's own monospace font wins",
-    "web-fonts": "Firefox draws Japanese, Arabic and code in the right fonts",
 }.items():
     check(f"apps: {name}", f"/etc/nuxos-test/guest/apps.sh {case}", timeout=150)
 machine.execute("mkdir -p /tmp/apps && mv /tmp/apps-*.png /tmp/apps/")

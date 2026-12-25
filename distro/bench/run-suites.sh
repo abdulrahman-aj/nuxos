@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # run-suites.sh [SUITE...]: build the VM suites (all in flake.nix by default) and run them side by
 # side, each once vm-gate.sh finds room for it. They run outside the Nix sandbox, because
-# they need a GPU and the internet. Each suite's log, results.json and screenshots go
-# to out/TIME/SUITE. Fails if any suite does.
+# they need a GPU. Each suite's log, results.json and screenshots go to out/TIME/SUITE. Fails if
+# any suite does.
 set -u
 here=$(cd "$(dirname "$0")" && pwd)
 P=$(cd "$here/../.." && pwd) # the repository, which ignores out/

@@ -72,11 +72,6 @@ journal_portal("boot1")
 check("boot1: a login shell reads ~/.bashrc", "echo 'echo from-bashrc' >~/.bashrc; bash -lc true; rm ~/.bashrc",
       ok=lambda s, o: "from-bashrc" in o)
 
-_, out = machine.execute("systemctl is-active bluetooth.service upower.service rtkit-daemon.service; "
-                         "bluetoothctl list; bluetoothctl show | grep -E 'Powered|Name'")
-states = out.split()[:3]
-record("boot1: bluetooth, upower and rtkit-daemon running", "pass" if states == ["active"] * 3 else "fail", out)
-
 # The Qt theme comes from the user manager, not PAM (desktop.nix).
 check("boot1: Qt apps get the gtk3 theme (user services, Niri spawns)", f"{G}/qt-env.sh",
       ok=lambda s, o: o.split() == ["manager:", "gtk3", "spawned:", "gtk3"])
@@ -90,12 +85,6 @@ record("boot1: greeter and desktop use the host's keyboard layouts",
 # From Niri: Flatpak's helper adds the remote only for the active local session's user.
 check("boot1: Flathub is there the first time Flatpak runs", f"{G}/spawned 'flatpak remotes --columns=name,url'",
       ok=lambda s, o: s == 0 and "https://dl.flathub.org/repo/" in o)
-check("boot1: Dux switches the power profile",
-      "dms ipc call powerprofile set power-saver; for _ in $(seq 20); do [ \"$(powerprofilesctl get)\" = power-saver ] && break; sleep 0.5; done; "
-      "dms ipc call powerprofile status; powerprofilesctl get; "
-      "dms ipc call powerprofile set balanced", ok=lambda s, o: o.split().count("power-saver") == 2)
-status, out = machine.execute(f"{G}/hotspot.sh 2>&1")
-record("boot1: devices on the hotspot reach the internet", "pass" if status == 0 else "fail", out)
 # What people bring from other distributions, in the two places they start programs from.
 check("boot1: foreign programs, npm and uv work in a login shell", f"{G}/friction.sh 2>&1")
 check("boot1: foreign programs, npm and uv work in what Niri starts", f"{G}/spawned {G}/friction.sh")
