@@ -18,17 +18,13 @@ CHECKS = {
     "bashrc": ("a login shell reads", None),
     "keyring": ('keyring("boot1")', None),
     "units": ("session: dms, dsearch", None),
-    "services": ("bluetooth, upower and rtkit-daemon running", ""),
     "failed-units": ('no_failed_units("boot1")', None),
     "portal-starts": ('journal_portal("boot1")', None),
     "portal": ("portal: Ctrl+O in GTK", "# A real client"),
     "theme": ("theme: Dux's light/dark", "# Light/dark"),
     "colours": ("theme: the terminal and GTK", "# Dux's colours"),
     "qt": ("boot1: Qt apps get the gtk3 theme", None),
-    "fonts": ("fonts: fc-match table", None),
     "flathub": ("boot1: Flathub is there", None),
-    "power-profile": ("boot1: Dux switches the power profile", None),
-    "hotspot": ("boot1: devices on the hotspot", ""),
     "key-terminal": ("keys: Mod+T", ""),
     "key-launcher": ("keys: Mod+Space", ""),
     "key-volume": ("keys: the volume key", ""),
@@ -39,7 +35,7 @@ CHECKS = {
 def load():
     """The suites' functions and constants, and their other top-level statements in order."""
     names, statements = {**globals(), "results": []}, []
-    for file in ("common", "setup", "distro", "desktop", "desktop-rest", "apps"):
+    for file in ("common", "distro", "desktop", "desktop-rest", "apps"):
         source = (TEST / f"{file}.py").read_text()
         for node in ast.parse(source).body:
             constant = isinstance(node, ast.Assign) and ast.unparse(node.targets[0]).isupper()

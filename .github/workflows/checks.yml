@@ -53,7 +53,7 @@ jobs:
   suite:
     needs: suites
     runs-on: ubuntu-latest
-    timeout-minutes: 105
+    timeout-minutes: 60
     strategy:
       fail-fast: false # a verdict for every suite
       matrix:
@@ -63,15 +63,9 @@ jobs:
         with: { persist-credentials: false }
       - uses: cachix/install-nix-action@f0447bf06aa65bf41cbcb8dc59be1676534b620c # v32.1.1
       - run: .github/prepare-runner.sh
-      # The suites download from PyPI, npm, Flathub and others, so a failed one gets a second
-      # try. It must still pass whole in one of them. The limit is on the step, for both tries,
-      # so that the evidence of a stuck suite is still uploaded. Most of cases is downloads, 13
-      # minutes on a fast connection, and Flathub has given these runners under 1 MB/s.
-      - timeout-minutes: ${{ matrix.suite == 'cases' && 90 || 45 }}
-        run: |
-          # Nix in the guest opens every file of nixpkgs in the host's store, over 65536 of them.
-          sudo prlimit --pid $$ --nofile=1000000
-          distro/bench/run-suites.sh "$SUITE" || { sleep 120; distro/bench/run-suites.sh "$SUITE"; }
+      # The limit is on the step, so that the evidence of a stuck suite is still uploaded.
+      - timeout-minutes: 45
+        run: distro/bench/run-suites.sh "$SUITE"
         env:
           SUITE: ${{ matrix.suite }}
           KEEP_MEM_GIB: 0

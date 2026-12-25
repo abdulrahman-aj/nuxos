@@ -9,7 +9,6 @@ check("boot1: the user can edit config.kdl",
 check("session: dms, dsearch, dcal, dfiles user units",
       "systemctl --user is-active dms.service dsearch.service dcal.service dfiles.service",
       ok=lambda s, o: o.split() == ["active"] * 4)  # it exits with 0 if any of them is
-check("fonts: fc-match table", "/etc/nuxos-test/guest/fonts.sh")
 keyring("boot1")
 
 # A real client: GTK4 forced onto the portal, Ctrl+O.

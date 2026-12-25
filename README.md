@@ -117,7 +117,7 @@ On a laptop where the installer set up two GPUs, `nvidia-offload PROGRAM` runs a
 These need an x86-64 Linux with KVM, a graphics card (`/dev/dri/renderD128`) and Nix with flakes enabled.
 
 - **`nix flake check ./distro`** runs the quick checks.
-- **`make suites SUITE=desktop`** runs one VM suite, and `make suites` all of them. They need the internet. Logs and screenshots go to `out/`.
+- **`make suites SUITE=desktop`** runs one VM suite, and `make suites` all of them. Logs and screenshots go to `out/`.
 - **`make dev-vm ARGS=start`** keeps a machine running to try one change after another. `distro/bench/dev-vm.sh` explains the rest.
 - **The installer** has its own tests, described in [its README](installer/README.md).
 

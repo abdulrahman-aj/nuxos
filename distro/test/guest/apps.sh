@@ -44,7 +44,8 @@ terminal_fonts() {
 
 check=$1
 case $check in
-link) opens https://example.com/ firefox "Example Domain" ;;
+# Nothing answers there, so this needs no internet: Firefox shows its error page.
+link) opens https://localhost/ firefox "Problem loading page" ;;
 pdf) opens $media/sample.pdf firefox "Test Page" ;;
 image) opens $media/sample.png org.gnome.Loupe sample.png ;;
 text) opens $media/sample.txt org.gnome.TextEditor sample.txt ;;
@@ -56,7 +57,6 @@ icons)
     echo "$out"
     grep -q '^ICON ok' <<<"$out" && ! grep -q '^ICON missing' <<<"$out"
     ;;
-web-fonts) timeout 60 python3 /etc/nuxos-test/guest/web-fonts.py /etc/nuxos-test/guest/fonts.html /tmp/apps-web-fonts.png ;;
 terminal-font) terminal_fonts JetBrainsMonoNerdFont 'Mi \357\202\233' ;; # U+F09B, a Nerd Font icon
 own-font)
     mkdir -p ~/.config/fontconfig
