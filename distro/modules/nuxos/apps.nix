@@ -1,6 +1,6 @@
 # What opens each kind of file and link, and printing. The apps themselves are a list in the
 # host's configuration.nix (templates/host), so a user removes one by deleting its line.
-{ lib, ... }:
+{ config, lib, pkgs, ... }:
 let
   # Tried in order. Apps that aren't installed are skipped, and Dux's "Open with" picker
   # comes last, so nothing breaks when a user removes one of ours. mkDefault lets a host
@@ -31,6 +31,11 @@ in
   # Without the viewer, the picker offers Firefox for what it can open. Firefox isn't a default,
   # because it would then win over a viewer the user installed instead of ours.
   xdg.mime.addedAssociations = lib.genAttrs (firefoxImages ++ firefoxMedia) (_: "firefox.desktop");
+
+  # Lets the Quick Capture plugin in Dux record the screen. The plugin needs ffmpeg to tell you that
+  # a recording is saved, to record your microphone together with the sound, and to make GIFs.
+  programs.gpu-screen-recorder.enable = lib.mkDefault true;
+  environment.systemPackages = lib.optional config.programs.gpu-screen-recorder.enable pkgs.ffmpeg;
 
   # CUPS starts when something prints. Avahi finds network printers; it publishes nothing
   # by default, but its firewall opening (UDP 5353) must stay, because printers answer by
