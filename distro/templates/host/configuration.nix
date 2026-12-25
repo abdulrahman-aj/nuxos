@@ -53,6 +53,7 @@ in
     gnome-calculator
     neovim
   ];
+  programs.gpu-screen-recorder.gtk.enable = true; # records the screen
 
   boot.loader.systemd-boot.enable = true;
   boot.loader.efi.canTouchEfiVariables = true;
