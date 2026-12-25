@@ -142,7 +142,7 @@ def evaluate(path):
            options = c.services.xserver.xkb.options;
            swap = c.swapDevices or [ ];
            nvidia = {{ ${{if c.services.xserver ? videoDrivers then "drivers" else null}} = c.services.xserver.videoDrivers; }}
-             // {{ ${{if c.boot ? kernelPackages then "kernel" else null}} = c.boot.kernelPackages; }}
+             // {{ ${{if c ? boot.kernelPackages then "kernel" else null}} = c.boot.kernelPackages; }}
              // c.hardware.nvidia or {{ }}; }}"""
     out = subprocess.run(["nix-instantiate", "--eval", "--strict", "--json", "--expr", expr],
                          check=True, capture_output=True, text=True).stdout
