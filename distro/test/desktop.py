@@ -99,9 +99,9 @@ seen, ok = "", True
 for app, command, colour in (
         ("Alacritty", "xdg-terminal-exec", "sed -n \"s/^background = '\\(#.*\\)'/\\1/p\" ~/.config/alacritty/dank-theme.toml | head -1"),
         ("org.gnome.Loupe", "loupe", "sed -n 's/.* window_bg_color \\(#.*\\);/\\1/p' ~/.config/gtk-4.0/dank-colors.css")):
-    user(f"niri msg action spawn -- {command}; /etc/nuxos-test/guest/wait-window '^{app}$' 30; niri msg action maximize-column")
+    missing, _ = user(f"niri msg action spawn -- {command}; /etc/nuxos-test/guest/wait-window '^{app}$' 30 && niri msg action maximize-column")
     settle(2, "the window draws")
-    want, got = user(colour)[1].strip(), background(shot(f"colours-{app}"))
+    want, got = user(colour)[1].strip(), "no window" if missing else background(shot(f"colours-{app}"))
     seen += f"{app}: Dux's {want}, on screen {got}\n"
     ok = ok and want == got
     close_windows()

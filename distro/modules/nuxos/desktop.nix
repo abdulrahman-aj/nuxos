@@ -70,7 +70,8 @@ in
   environment.etc."nuxos/skel/.config/gtk-4.0/gtk.css".text = ''
     @import url("dank-colors.css");
   '';
-  environment.etc."xdg/alacritty/alacritty.toml".text = ''
+  # Not in /etc/xdg, which Alacritty reads before ~/.config/alacritty.toml and ~/.alacritty.toml.
+  environment.etc."alacritty/alacritty.toml".text = ''
     [general]
     import = ["~/.config/alacritty/dank-theme.toml"]
   '';
