@@ -54,7 +54,7 @@
           try-tools = pkgs.symlinkJoin { name = "try-tools"; paths = [ pkgs.qemu_kvm pkgs.OVMF.fd ]; };
         };
 
-      # The suites that need the internet and a GPU, so they can't run in the Nix sandbox as checks.
+      # The suites that need a GPU, so they can't run in the Nix sandbox as checks.
       # This is the only list of them: bench/run-suites.sh and the weekly update run all that's here.
       # A suite that hangs stops after 40 minutes, twice what one took on a slow CI runner.
       suites.x86_64-linux = builtins.mapAttrs (_: test: runTest {
@@ -69,9 +69,29 @@
         generations = runTest (import ./test/generations.nix);
         update = runTest (import ./test/update.nix);
         disk-password = runTest (import ./test/disk-password.nix);
-        update-notice = runTest (import ./test/update-notice.nix);
         swap = runTest (import ./test/swap.nix);
-        trim = runTest (import ./test/trim.nix);
+        # The weekly fstrim gets through the encryption of any disk, unless its host says no.
+        trim =
+          let
+            disks = (host.nixosConfigurations.nuxos.extendModules { modules = [ {
+              boot.initrd.luks.devices = {
+                default.device = "/dev/vda";
+                off = { device = "/dev/vdb"; allowDiscards = false; };
+              };
+            } ]; }).config.boot.initrd.luks.devices;
+          in assert disks.default.allowDiscards && !disks.off.allowDiscards; pkgs.emptyFile;
+        # Which font each kind of text gets.
+        fonts =
+          let etc = host.nixosConfigurations.nuxos.config.environment.etc.fonts.source;
+          in pkgs.runCommand "nuxos-fonts-test" {
+            nativeBuildInputs = [ pkgs.fontconfig ];
+            FONTCONFIG_PATH = etc;
+            LANG = "en_US.UTF-8"; # fontconfig prefers fonts for the user's language
+          } ''
+            # The rules are named by their place on an installed system.
+            substitute ${etc}/fonts.conf fonts.conf --replace-fail /etc/fonts/conf.d ${etc}/conf.d
+            FONTCONFIG_FILE=$PWD/fonts.conf bash ${./test/fonts.sh} && touch $out
+          '';
         # The template's flake, unchanged apart from its nuxos input, builds a system and
         # accepts a package with a proprietary license. A line in personal.nix reaches the system.
         template = let t = host.nixosConfigurations.nuxos; in

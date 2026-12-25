@@ -63,11 +63,9 @@ jobs:
         with: { persist-credentials: false }
       - uses: cachix/install-nix-action@f0447bf06aa65bf41cbcb8dc59be1676534b620c # v32.1.1
       - run: .github/prepare-runner.sh
-      # The distro suite needs the internet, so a failed one gets a second try. It must still pass
-      # whole in one of them. The limit is on the step, for both tries, so that the evidence of a
-      # stuck suite is still uploaded.
+      # The limit is on the step, so that the evidence of a stuck suite is still uploaded.
       - timeout-minutes: 45
-        run: distro/bench/run-suites.sh "$SUITE" || { sleep 120; distro/bench/run-suites.sh "$SUITE"; }
+        run: distro/bench/run-suites.sh "$SUITE"
         env:
           SUITE: ${{ matrix.suite }}
           KEEP_MEM_GIB: 0

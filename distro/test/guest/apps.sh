@@ -57,7 +57,6 @@ icons)
     echo "$out"
     grep -q '^ICON ok' <<<"$out" && ! grep -q '^ICON missing' <<<"$out"
     ;;
-web-fonts) timeout 60 python3 /etc/nuxos-test/guest/web-fonts.py /etc/nuxos-test/guest/fonts.html /tmp/apps-web-fonts.png ;;
 terminal-font) terminal_fonts JetBrainsMonoNerdFont 'Mi \357\202\233' ;; # U+F09B, a Nerd Font icon
 own-font)
     mkdir -p ~/.config/fontconfig
