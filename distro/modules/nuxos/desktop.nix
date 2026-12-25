@@ -110,6 +110,10 @@ in
   # NetworkManager's rules in the same chain, before NixOS's.
   networking.networkmanager.settings.main.firewall-backend = lib.mkDefault "iptables";
 
+  # pkexec, for apps that ask for a password to run something as root. NixOS leaves it out unless a
+  # desktop module, such as GNOME's, turns it on, and NuxOS uses none of them.
+  security.polkit.enablePkexecWrapper = lib.mkDefault true;
+
   environment.systemPackages = with pkgs; [
     alacritty adw-gtk3 wl-clipboard xwayland-satellite
     libsecret glib # secret-tool and gsettings for the session
@@ -117,6 +121,7 @@ in
     # fall back to hicolor, where apps put their icons, and the launcher shows letters.
     adwaita-icon-theme
     glycin-thumbnailer # Dux Files' thumbnails of HEIC, AVIF and JPEG XL images
+    smartmontools # the full SMART report on Dux's disk page, which runs it with pkexec
     xdg-user-dirs # creates Downloads, Documents and the rest at login
   ];
 }
