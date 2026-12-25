@@ -13,7 +13,7 @@ source=$(jq -r '.nodes[.nodes[.root].inputs.nuxos | strings] | .locked.rev as $r
     | select(has("rev") | not)
     | (if .type == "github" then "https://\(.host // "github.com")/\(.owner)/\(.repo)"
        elif .type == "git" then .url | select(startswith("https://")) else empty end)
-      + " \(if .ref then "refs/heads/\(.ref)" else "HEAD" end) \($rev)"' "$lock")
+      + " \(.ref // "HEAD" | if . == "HEAD" or startswith("refs/") then . else "refs/heads/\(.)" end) \($rev)"' "$lock")
 [[ $source ]] || exit 0
 read -r url ref locked <<<"$source"
 

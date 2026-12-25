@@ -36,5 +36,6 @@
   # (desktop.nix): without it the login shell that starts the session never reads
   # ~/.bashrc, so PATH edits there (installers' lines) never reach the desktop.
 
+  # Nix also needs git to fetch NuxOS's updates.
   environment.systemPackages = with pkgs; [ python3 git curl unzip ];
 }
