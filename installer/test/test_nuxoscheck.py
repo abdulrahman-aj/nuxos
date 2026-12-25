@@ -58,7 +58,12 @@ def moved_esp(*disk):
     return [*disk, *NEW, part("/dev/sda1", ESP, "/efi", "/dev/sda"), DATA_DISK[1]]
 
 
-GOOD = {"firmwareType": "efi", "luksPassphrase": "obscured", "partitionChoices": {"install": "replace"}, "nuxosPlan": PLAN}
+GOOD = {"firmwareType": "efi", "luksPassphrase": "obscured", "partitionChoices": {"install": "replace"}, "nuxosPlan": PLAN, "requiredStorageGiB": 30.0}
+SIZES = {"/dev/too-small": 30 * 2**30 - 512, "/dev/just-enough": 30 * 2**30}
+
+
+def erase(disk):
+    return {**GOOD, "partitionChoices": {"install": "erase"}, "nuxosPlan": [{**p, "disk": disk} for p in (part("/dev/fixture-esp", ESP, "/efi"), *NEW)]}
 
 
 def result(module_dir, config, gs, gpu=("1002", "7590", "0300"), free=5000, **settings):
@@ -75,7 +80,7 @@ def result(module_dir, config, gs, gpu=("1002", "7590", "0300"), free=5000, **se
         setattr(mod, name, value)
     # The one device an install may reuse. Mounting needs root, so esp_problems is tested apart.
     mod.check_esp = lambda dev: [f"checked {dev}"] if dev != "/dev/fixture-esp" else []
-    mod.blk = lambda dev, column: "isw_raid_member" if (dev, column) == ("/dev/raid-half", "FSTYPE") else ""
+    mod.blk = lambda dev, column: {"FSTYPE": "isw_raid_member" if dev == "/dev/raid-half" else "", "SIZE": str(SIZES.get(dev, 500 * 10**9))}[column]
     return mod.run()
 
 
@@ -100,6 +105,9 @@ def main(module_dir, cases_file):
         ("pre, a reused home", {"phase": "pre"}, {**GOOD, "nuxosPlan": [*PLAN, part("/dev/nvme0n1p7", LINUX, "/home")]}, "/dev/nvme0n1p7 as /home"),
         ("pre, half of a RAID", {"phase": "pre"}, {**GOOD, "nuxosPlan": [{**p, "disk": "/dev/raid-half"} for p in WINDOWS_DISK + NEW]}, "/dev/raid-half"),
         ("pre, half of a RAID as the other disk", {"phase": "pre"}, {**GOOD, "nuxosPlan": [*PLAN, part("/dev/raid-half", LINUX, disk="/dev/raid-half")]}, None),
+        ("pre, a disk just too small", {"phase": "pre"}, erase("/dev/too-small"), "/dev/too-small is too small: it has 29.9 GiB, and NuxOS needs a disk of at least 30 GiB"),
+        ("pre, a disk just large enough", {"phase": "pre"}, erase("/dev/just-enough"), None),
+        ("pre, a small disk that isn't chosen", {"phase": "pre"}, {**GOOD, "nuxosPlan": [*PLAN, part("/dev/too-small1", LINUX, disk="/dev/too-small")]}, None),
         ("pre, no plan", {"phase": "pre"}, {**GOOD, "nuxosPlan": None}, "Partitions page"),
         ("pre, two ESPs at /efi", {"phase": "pre"}, {**GOOD, "nuxosPlan": moved_esp(*WINDOWS_DISK)}, "Partitions page"),
         ("pre, the other disk's ESP", {"phase": "pre"}, {**GOOD, "nuxosPlan": moved_esp(part("/dev/nvme0n1p1", ESP))}, "Choose /dev/nvme0n1p1"),

@@ -63,6 +63,8 @@ in
     batteryLockTimeout = 600;
     acPostLockMonitorTimeout = 60;
     batteryPostLockMonitorTimeout = 60;
+    # Counts again from the lock, so an idle laptop suspends after 40 minutes in all.
+    batterySuspendTimeout = 1800;
   };
   # Dux writes its colours for GTK 4 apps and Alacritty, but they only read them through these two
   # files. The GTK line is the one that "Apply GTK colors" in Dux's Settings adds; GTK 3 apps still
@@ -103,6 +105,15 @@ in
 
   services.gvfs.enable = lib.mkDefault true;
   networking.networkmanager.enable = true;
+  # For Dux's hotspot. By default NetworkManager lets a hotspot's guests in through an nftables table
+  # of its own, but NixOS's firewall still drops their DHCP and DNS requests. This puts
+  # NetworkManager's rules in the same chain, before NixOS's. It doesn't help a host that sets
+  # networking.nftables.enable, whose firewall drops them either way.
+  networking.networkmanager.settings.main.firewall-backend = lib.mkDefault "iptables";
+
+  # pkexec, for Dux and other apps that ask for a password to run something as root. NixOS leaves it
+  # out unless a desktop module, such as GNOME's, turns it on, and NuxOS uses none of them.
+  security.polkit.enablePkexecWrapper = lib.mkDefault true;
 
   environment.systemPackages = with pkgs; [
     alacritty adw-gtk3 wl-clipboard xwayland-satellite
@@ -110,6 +121,8 @@ in
     # Qt looks icons up in the GTK theme, Adwaita by default. Without that theme it doesn't
     # fall back to hicolor, where apps put their icons, and the launcher shows letters.
     adwaita-icon-theme
+    glycin-thumbnailer # Dux Files' thumbnails of HEIC, AVIF and JPEG XL images
+    smartmontools # the full SMART report on Dux's disk page, which runs it with pkexec
     xdg-user-dirs # creates Downloads, Documents and the rest at login
   ];
 }

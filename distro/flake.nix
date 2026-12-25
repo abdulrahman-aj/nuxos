@@ -71,6 +71,10 @@
       checks.x86_64-linux = {
         generations = runTest (import ./test/generations.nix);
         update = runTest (import ./test/update.nix);
+        disk-password = runTest (import ./test/disk-password.nix);
+        update-notice = runTest (import ./test/update-notice.nix);
+        swap = runTest (import ./test/swap.nix);
+        trim = runTest (import ./test/trim.nix);
         # The template's flake, unchanged apart from its nuxos input, builds a system and
         # accepts a package with a proprietary license. A line in personal.nix reaches the system.
         template = let t = host.nixosConfigurations.nuxos; in

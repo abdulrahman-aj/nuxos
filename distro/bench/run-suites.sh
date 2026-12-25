@@ -17,8 +17,8 @@ mkdir -p "$out"
 installables=("${@/#/path:$P/distro#suites.x86_64-linux.}")
 nix build --out-link "$out/driver" "${installables[@]/%/.driver}" || exit 1
 . "$here/vm-env.sh" "$out" || exit 1
-# No more virtual CPUs than the host has threads. GitHub's runners have 2, and with node.nix's 8
-# the first login there took 200 seconds instead of 69.
+# No more virtual CPUs than the host has threads. On a runner with 2, the first login took 200
+# seconds with node.nix's 8, instead of 69.
 cpus=$(nproc)
 export QEMU_OPTS+=" -smp $((cpus < 8 ? cpus : 8))"
 echo "built in $SECONDS s; evidence in $out"

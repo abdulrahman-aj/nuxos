@@ -4,7 +4,7 @@
 {
   imports = [
     ./desktop.nix ./fonts.nix ./apps.nix ./hardware.nix ./nvidia.nix ./friction.nix ./generations.nix
-    ./update.nix ./swap.nix
+    ./plymouth.nix ./update.nix ./update-notice.nix ./swap.nix ./trim.nix
   ];
 
   # The name in the boot menu, on the console and in PRETTY_NAME of /etc/os-release. Its ID and NAME

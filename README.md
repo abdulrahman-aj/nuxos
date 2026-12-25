@@ -14,9 +14,15 @@ On an x86-64 Linux desktop with KVM and Nix with flakes enabled, `make try` buil
 machine, as a new user finds it. The terminal shows the password and the keys that give the window Super.
 
 - **Your changes stay** in `~/.local/share/nuxos/try/disk.qcow2`. `make try-fresh` deletes that disk and starts over.
-- **`make try ISO=path`** boots an installer ISO with an empty disk of its own, and boots that disk once something is installed on it. `make try-fresh ISO=path` empties it again.
-- **Memory:** the machine gets 2 to 4 GiB, and doesn't start with less than 3 GiB free. An installer ISO needs 4, so 5 free.
+- **Memory:** the machine gets 2 to 4 GiB, and doesn't start with less than 3 GiB free. The installer needs 4, so 5 free.
 - **The clipboard** is shared, for text only. Suspend is off, because the screen would stay black.
+
+`make try-installer` does the same with the installer, on a disk of its own. It's built from this checkout, but installs
+the NuxOS that `installer/flake.nix` pins, without your changes to `distro/`.
+
+- **The first build** takes several minutes, a download of about 4 GB and 16 GB of disk.
+- **Once NuxOS is installed**, `make try-installer` starts it from that disk. `make try-installer-fresh` empties the disk and opens the installer again, for example after you changed it.
+- **`make try-installer ISO=path`** opens an ISO you already have.
 
 ## Apps
 
@@ -41,7 +47,18 @@ Developers can start with `nix profile add nixpkgs#nodejs nixpkgs#gcc nixpkgs#gn
 password once. If the new version can't be downloaded or built, your system stays as it was. If a
 new version misbehaves, restart and pick the previous one in the boot menu.
 
+If a start fails without saying why, press `e` in the boot menu and add `plymouth.enable=0` at the end
+of the line. The messages then show what fails.
+
+When it says that firmware updates are available, install them with `fwupdmgr update` (Enter means
+yes), and have your recovery key at hand if Windows on the same computer uses BitLocker. A BIOS update
+installs when the computer restarts, so restart before you update or rebuild NixOS again, because both
+may delete the waiting files.
+
 Dux itself checks only for Flatpak updates, so it can say "Up to date" when NuxOS isn't.
+
+When NuxOS has an update, one notification tells you, and nothing installs by itself. To turn it off, add
+`systemd.user.timers.nuxos-update-notice.enable = false;` to `/etc/nixos/personal.nix` and rebuild.
 
 Updates come from the branch `release`. Every Monday GitHub takes `main` with the newest packages
 from nixos-unstable, and moves `release` to it only if every check passes
@@ -64,7 +81,7 @@ your dotfiles replace before you link them, or Stow stops on a conflict:
 - `~/.bash_profile`, also when your dotfiles use `~/.profile` or `~/.bash_login`: Bash reads only one of them
 - `~/.config/niri/config.kdl`
 - `~/.config/gtk-4.0/gtk.css` (Dux's colours in GTK 4 apps). To go without them, empty the file instead: a deleted one comes back at the next login
-- `~/.config/dms/config.d/00-nuxos-lock.json` (locking on suspend and after 10 idle minutes), also when your dotfiles set these in Dux's `settings.json` or in a `config.d` file that sorts before it: this file wins over both
+- `~/.config/dms/config.d/00-nuxos-lock.json` (locking on suspend and after 10 idle minutes, and suspending after 40 on battery), also when your dotfiles set these in Dux's `settings.json` or in a `config.d` file that sorts before it: this file wins over both
 - `~/.config/dms/config.d/00-nuxos-update.json` (Dux's updater runs `nuxos update`), with the same exception
 
 ## NVIDIA cards
