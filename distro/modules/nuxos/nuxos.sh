@@ -95,8 +95,9 @@ update_system() {
     fi
     # Built from a copy with the new lock, because each system keeps the lock it finds there, for
     # `nuxos rollback`. Nix makes the copy, as it leaves out what a Git repository doesn't track.
+    # Without the empty registry it would download one, which a path doesn't need.
     # `nuxos` is the name that every host keeps, whatever its hostname (templates/host).
-    if ! { nix flake prefetch --json "$flake" >"$tmp/flake.json" &&
+    if ! { nix flake prefetch --flake-registry "" --json "$flake" >"$tmp/flake.json" &&
         source=$(jq -r .storePath "$tmp/flake.json") && dir=$(jq -r '.locked.dir // ""' "$tmp/flake.json") &&
         cp -r "$source" "$tmp/source" && cp --remove-destination "$tmp/new.lock" "$tmp/source/$dir/flake.lock" &&
         nix build "path:$tmp/source?dir=$dir#nixosConfigurations.nuxos.config.system.build.toplevel" \
