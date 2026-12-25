@@ -49,7 +49,6 @@ new version misbehaves, restart and pick the previous one in the boot menu.
 
 If a start fails without saying why, press `e` in the boot menu and add `plymouth.enable=0` at the end
 of the line. The messages then show what fails.
-||||||| f4f9c67
 
 When it says that firmware updates are available, install them with `fwupdmgr update` (Enter means
 yes), and have your recovery key at hand if Windows on the same computer uses BitLocker. A BIOS update
