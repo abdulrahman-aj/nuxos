@@ -2,6 +2,7 @@
   # Written by the NuxOS installer. The installer also wrote configuration.nix, personal.nix
   # and hardware-configuration.nix next to this file, and pinned NuxOS in flake.lock.
   #   Update NuxOS:            nuxos update
+  #   Undo a bad update:       nuxos rollback
   #   Apply your own changes:  sudo nixos-rebuild switch
   inputs.nuxos.url = "@nuxosUrl@";
   inputs.nixpkgs.follows = "nuxos/nixpkgs";
@@ -21,6 +22,10 @@
             boot.loader.efi.efiSysMountPoint = nixpkgs.lib.mkDefault "/efi";
             boot.loader.systemd-boot.xbootldrMountPoint = nixpkgs.lib.mkDefault "/boot";
           }
+          # Each system keeps the lock it was built from, so that `nuxos rollback` can put it back.
+          (nixpkgs.lib.optionalAttrs (builtins.pathExists ./flake.lock) {
+            environment.etc."nuxos/flake.lock".text = builtins.readFile ./flake.lock;
+          })
         ];
       };
     in

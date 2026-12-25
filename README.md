@@ -44,8 +44,14 @@ Developers can start with `nix profile add nixpkgs#nodejs nixpkgs#gcc nixpkgs#gn
 ## Updating
 
 `nuxos update` updates the system and your Flatpak apps, from any directory. It asks for your
-password once. If the new version can't be downloaded or built, your system stays as it was. If a
-new version misbehaves, restart and pick the previous one in the boot menu.
+password once. If the new version can't be downloaded or built, your system stays as it was.
+
+If a new version misbehaves, run `nuxos rollback` and restart. If it doesn't even start, pick the previous
+one in the boot menu, and run `nuxos rollback` there so that it stays. `nuxos update` then waits for
+something newer than the version you left.
+
+Only the system goes back. Flatpak apps, firmware and your own files stay as they are, also your settings
+in `/etc/nixos`. If a change there was the problem, undo it, or the next update or rebuild brings it back.
 
 If a start fails without saying why, press `e` in the boot menu and add `plymouth.enable=0` at the end
 of the line. The messages then show what fails.

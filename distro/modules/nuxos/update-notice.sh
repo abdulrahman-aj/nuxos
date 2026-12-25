@@ -24,6 +24,7 @@ read -r url ref locked <<<"$source"
 latest=$(HOME=/var/empty XDG_CONFIG_HOME=/var/empty GIT_ASKPASS='' git -C / ls-remote "$url" "$ref")
 latest=${latest%%[[:space:]]*}
 [[ $latest && $latest != "$locked" ]] || exit 0
+! grep -qsxF "$latest" /var/lib/nuxos/left || exit 0 # `nuxos update` wouldn't install it either
 
 announced=$STATE_DIRECTORY/announced-release
 [[ $latest != "$(cat "$announced" 2>/dev/null)" ]] || exit 0

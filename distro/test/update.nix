@@ -1,5 +1,5 @@
-# `nuxos update` as an ordinary user, against a NuxOS repository served inside the VM. It needs
-# no network, so `nix flake check` runs it.
+# `nuxos update` and `nuxos rollback` as an ordinary user, against a NuxOS repository served inside
+# the VM. It needs no network, so `nix flake check` runs it.
 {
   name = "nuxos-update";
   nodes.machine = { config, lib, pkgs, ... }:
@@ -13,13 +13,30 @@
         grep -rlIZ --exclude-dir=specialisation ${base} $out | xargs -0 sed -i "s|${base}|$out|g"
         ${change}
       '';
+      # What the host template adds to a system: its lock, here with personal.nix too.
+      withLock = pkgs.writeShellScript "with-lock" ''
+        PATH=${lib.makeBinPath (with pkgs; [ coreutils gnugrep gnused findutils ])}
+        cp -a $1 $out
+        [ -d $1 ] || exit 0
+        chmod -R u+w $out
+        grep -rlIZ --exclude-dir=specialisation $1 $out | xargs -0 sed -i "s|$1|$out|g"
+        etc=$(realpath $out/etc)
+        rm $out/etc && mkdir $out/etc && ln -s $etc/* $out/etc
+        rm $out/etc/nuxos && mkdir $out/etc/nuxos && ln -s $etc/nuxos/* $out/etc/nuxos
+        printf %s "$lock" >$out/etc/nuxos/flake.lock
+        printf %s "$personal" >$out/personal.nix
+        echo $1 >$out/from
+      '';
     in
     {
       imports = [ ../modules/nuxos/update.nix ];
       nix.settings = { experimental-features = [ "nix-command" "flakes" ]; substituters = lib.mkForce [ ]; };
       nix.enable = true; # off in test VMs, as is the next one
       system.switch.enable = true;
-      boot.loader.grub.enable = false; # nothing to install it to
+      # Only remembers the default, which update.py then starts, unless "/boot is full". A real boot loader would need a disk
+      # image with the whole system. test/generations.nix has one.
+      boot.loader.external = { enable = true; installHook = pkgs.writeShellScript "boot-loader" "[ ! -e /var/boot-full ] && echo $1 >/var/boot-default"; };
+      virtualisation.writableStoreUseTmpfs = false; # systems built here must survive a restart
       services.flatpak.enable = true;
       services.fwupd.daemonSettings.TestDevices = true; # a webcam with firmware 1.2.2, and 1.2.4 for it
       xdg.portal = { enable = true; extraPortals = [ pkgs.xdg-desktop-portal-gtk ]; config.common.default = "*"; };
@@ -35,9 +52,22 @@
         # With one package more, which the update must count.
         next = system "ln -s ${pkgs.writeText "nuxos-extra-2.0" ""} $out/extra";
         newkernel = system "cp --remove-destination $(readlink $out/kernel) $out/kernel";
-        slowswitch = system "sed -i '2i PATH=${pkgs.coreutils}/bin; touch /run/switching; sleep 10' $out/activate";
+        slowswitch = system "sed -i '2i PATH=${pkgs.coreutils}/bin; touch /run/switching; until [ -e /run/go-on ]; do sleep 0.1; done' $out/activate";
         badswitch = system "sed -i '2i echo activation broke >\\&2; exit 1' $out/activate";
       };
+      environment.etc."nuxos-test/flake.nix".text = ''
+        {
+          inputs.nuxos.url = "git://localhost/nuxos.git?ref=release";
+          outputs = { nuxos, ... }: { nixosConfigurations.nuxos.config.system.build.toplevel = derivation {
+            name = "${base.name}";
+            system = "x86_64-linux";
+            builder = builtins.appendContext "${withLock}" { "${withLock}".path = true; };
+            args = [ nuxos.system ];
+            lock = builtins.readFile ./flake.lock;
+            personal = builtins.readFile ./personal.nix;
+          }; };
+        }
+      '';
       virtualisation.additionalPaths = [ config.system.build.testSystems ];
     };
   testScript = { nodes, ... }: ''
