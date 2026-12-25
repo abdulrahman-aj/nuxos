@@ -18,7 +18,6 @@ let
 in
 {
   imports = [ "${nuxos}/modules/nuxos/desktop.nix" ];
-  isoImage.edition = "nuxos";
 
   # The installed system's kernel, whose modules and firmware are on the stick anyway. ZFS often
   # doesn't build for the newest one.

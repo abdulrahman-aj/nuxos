@@ -121,7 +121,6 @@ The other files in `live/` hand Niri the layout chosen in the wizard and open th
 - **A failed install leaves partitions behind.** A failure after the `partition` job leaves what that job made. In Replace, that is a `nuxos-boot` and a `nuxos-root` that is either unformatted or an encrypted, partly installed system, and partitions other than the one selected keep their bytes. In Erase, the disk has already been wiped. "Retry and reinstall" above says how to go on.
 - **Erase has no minimum size.** The 30 GiB apply to Replace, and to the Welcome page, which needs only one disk that large. Erasing a smaller disk is not refused.
 - **The summary's warning is plain text.** It lists "Deleting partition /dev/…" for an occupied Replace, and "Erase disk /dev/…" for Erase, without naming the operating systems on them.
-- **Branding still says NixOS** in the boot menu, the wizard title and the finish page.
 
 ## Not tested yet
 

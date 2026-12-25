@@ -6,4 +6,8 @@
     ./desktop.nix ./fonts.nix ./apps.nix ./hardware.nix ./nvidia.nix ./friction.nix ./generations.nix
     ./update.nix ./swap.nix
   ];
+
+  # The name in the boot menu, on the console and in PRETTY_NAME of /etc/os-release. Its ID and NAME
+  # stay NixOS's, because programs go by them. VS Code, for one, refuses to connect over SSH otherwise.
+  system.nixos = { distroName = "NuxOS"; extraOSReleaseArgs.NAME = "NixOS"; };
 }

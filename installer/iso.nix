@@ -92,6 +92,22 @@ in
   # tests' release runs compare it with their own.
   system.configurationRevision = revision;
 
+  # This isn't NixOS's own installer, so the stick says NuxOS.
+  system.nixos.distroName = "NuxOS";
+  networking.hostName = "nuxos";
+  image.baseName = lib.mkForce "nuxos-${config.system.nixos.label}-${pkgs.stdenv.hostPlatform.system}";
+  isoImage.volumeID = "nuxos-${config.system.nixos.release}-${pkgs.stdenv.hostPlatform.uname.processor}";
+  # The logos of the GRUB theme and the BIOS menu spell "NixOS". GRUB keeps its theme, with only the
+  # snowflake; without a theme, it draws a frame of missing characters. The BIOS menu gets GRUB's
+  # plain background, in 800x600: with another size, it shows its black text on black.
+  isoImage.grubTheme = pkgs.runCommand "grub-theme" { } ''
+    cp -r ${pkgs.nixos-grub2-theme} $out && chmod -R u+w $out
+    ${lib.getExe pkgs.imagemagick} $out/logo.png -crop 105x100+0+0 +repage -background none -gravity center -extent 319x100 png32:$out/logo.png
+  '';
+  isoImage.splashImage = pkgs.runCommand "splash.png" { } ''
+    ${lib.getExe pkgs.imagemagick} ${config.isoImage.efiSplashImage} -resize 800x600^ -gravity center -extent 800x600 png32:$out
+  '';
+
   # On an NVIDIA desktop the live session stays on the picture the firmware set up. nouveau
   # removes that picture before it knows whether it can start a newer card, and if it can't, the
   # screen stays black. The installed system has NVIDIA's driver, or nouveau for an old card.
@@ -192,7 +208,15 @@ in
           # No "paste the install log to the web" on failure: the log holds both accounts'
           # password hashes (the users job logs its usermod -p arguments).
           substituteInPlace $out/share/calamares/branding/nixos/branding.desc \
-            --replace-fail 'type :    "fiche"' 'type :    "none"'
+            --replace-fail 'type :    "fiche"' 'type :    "none"' \
+            --replace-fail '"''${NAME}"' NuxOS --replace-fail " NixOS" " NuxOS"
+          substituteInPlace $out/share/calamares/branding/nixos/show.qml \
+            --replace-fail 'text: "Nix builds' 'text: "NuxOS is based on NixOS.<br/>Nix builds'
+          substituteInPlace $out/lib/calamares/modules/nixos/main.py --replace-fail '"Installing NixOS' '"Installing NuxOS' \
+            --replace-fail '"Configuring NixOS' '"Configuring NuxOS' --replace-fail '"Generating NixOS' '"Generating NuxOS'
+          # The release notes are NixOS's.
+          substituteInPlace $out/etc/calamares/modules/welcome.conf \
+            --replace-fail "showReleaseNotesUrl: true" "showReleaseNotesUrl: false"
 
           # GiB. An install and its first rebuilds wrote 9 in the VM tests, and an update that
           # replaces most packages needs about as much again while the old generation is still

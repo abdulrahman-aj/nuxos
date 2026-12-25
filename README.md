@@ -95,3 +95,9 @@ GitHub runs the quick checks and the `desktop` suite on every pull request, but 
 [MIT](LICENSE). The `.patch` files change other projects, and keep the license of the code they
 change, whose texts are in `LICENSES/`: GPL-3.0-or-later for Calamares and KPMcore, LGPL-2.1-or-later
 for GNOME Keyring.
+
+The ISO shows the “NixOS Logo” by [Simon Frankau](https://github.com/simon-frankau),
+[Tim Cuthbertson](https://github.com/timbertson) and [Daniel Baker](https://github.com/djacu)
+(maintained by the [NixOS Marketing Team](https://nixos.org/community/teams/marketing/)), from
+[NixOS/branding](https://github.com/NixOS/branding), licensed under
+[CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). The boot menus show it cropped or without its text.
