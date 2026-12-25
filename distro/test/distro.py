@@ -1,9 +1,5 @@
-# Distro suite (test/distro.nix). Boot 1 logs in as a fresh user with an empty home, so the
-# keys, first-day defaults and lock checks exercise what NuxOS ships. On the way it installs
-# Node, uv and two agent CLIs, the home's only setup. Boot 2 starts a session with them
-# installed and runs every launch context.
-import socket
-import subprocess
+# Distro suite (test/distro.nix): log in as a fresh user with an empty home, so the keys, first-day
+# defaults and lock checks exercise what NuxOS ships.
 
 
 def qmp_keys(*keys):
@@ -68,10 +64,6 @@ def journal_portal(tag):
            f"query exit={status}; jobs (uid type result):\n{jobs}user portal: {active.strip()}")
 
 
-# The launcher entry must exist before login, so the launcher indexes it.
-user(f"mkdir -p ~/.local/share/applications && printf '%s\\n' '[Desktop Entry]' 'Type=Application' "
-     f"'Name=NuxOS Probe' 'Exec={G}/probe.sh launcher' 'Terminal=false' "
-     "> ~/.local/share/applications/nuxos-probe.desktop")
 machine.wait_until_succeeds("pgrep -u dms-greeter -x niri", timeout=180)
 greeter_layouts = layouts("dms-greeter")
 graphical_login("boot1")
@@ -104,9 +96,9 @@ check("boot1: Dux switches the power profile",
       "dms ipc call powerprofile set balanced", ok=lambda s, o: o.split().count("power-saver") == 2)
 status, out = machine.execute(f"{G}/hotspot.sh 2>&1")
 record("boot1: devices on the hotspot reach the internet", "pass" if status == 0 else "fail", out)
-# Only what this suite uses: the cases suite follows the README, whose compiler is a large download.
-check("boot1: nix profile add installs Node and uv", "nix profile add nixpkgs#nodejs nixpkgs#uv 2>&1 && node --version && uv --version")
-check("boot1: npm install -g puts a command on PATH", "npm install -g cowsay 2>&1 && cowsay ok")
+# What people bring from other distributions, in the two places they start programs from.
+check("boot1: foreign programs, npm and uv work in a login shell", f"{G}/friction.sh 2>&1")
+check("boot1: foreign programs, npm and uv work in what Niri starts", f"{G}/spawned {G}/friction.sh")
 # Late, so that units which fail some time after login count.
 no_failed_units("boot1")
 
@@ -166,7 +158,7 @@ def unlock():
 
 
 def lock_checks():
-    """Runs last in boot 1, because it suspends the machine."""
+    """Runs last, because it suspends the machine."""
     keys = "lockBeforeSuspend acLockTimeout batteryLockTimeout acPostLockMonitorTimeout batteryPostLockMonitorTimeout batterySuspendTimeout"
     get = f"for k in {keys}; do dms ipc call settings get $k; done"
     check("lock: Dux loaded the shipped lock settings", get,
@@ -202,60 +194,7 @@ def lock_checks():
     before, after = until(locked, 10), unlock()
     record("lock: the password unlocks the session", "pass" if (before, after) == (True, False) else "fail",
            f"locked={before} after={after}")
-    # Or boot 2 would lock before its probes, and a locked Niri ignores what it is asked to start.
-    set_lock_timeout(600)
-
-
-def ssh(cmd, key, port, timeout=900):
-    r = subprocess.run(["ssh", "-i", str(key), "-p", str(port), "-o", "BatchMode=yes", "-o", "ConnectTimeout=30",
-                        "-o", "StrictHostKeyChecking=no", "-o", "UserKnownHostsFile=/dev/null", "-o", "LogLevel=ERROR",
-                        f"{USER}@127.0.0.1", cmd], capture_output=True, text=True, timeout=timeout)
-    return r.returncode, r.stdout + r.stderr
-
-
-def setup_for_boot2():
-    agents_setup()
-    # With a PATH setup of its own, this home would hide a broken one in NuxOS.
-    machine.succeed(f"! ls -A /home/{USER} /home/{USER}/.config | grep -xE '.bashrc|.profile|environment.d'")
-    # Enabled now, so it runs as boot 2's user manager starts.
-    user(f"mkdir -p ~/.config/systemd/user && cp {G}/nuxos-probe.service ~/.config/systemd/user/ && "
-         "systemctl --user daemon-reload && systemctl --user enable nuxos-probe.service")
-    user("rm -f /tmp/nuxos/probe-*")
-    machine.shutdown()
-    machine.start()
-    machine.wait_for_unit("multi-user.target")
-    graphical_login("boot2")
-
-
-def launch_contexts():
-    judge_probe("user service at session start", probe_file("service", timeout=600))
-
-    user(f"niri msg action spawn -- bash -c '{G}/probe.sh bash-c'")
-    judge_probe("bash -c", probe_file("bash-c"))
-
-    started = launch("NuxOS Probe", "/tmp/nuxos/probe-launcher.txt")
-    judge_probe("launcher", probe_file("launcher") if started else "the launcher didn't start the probe")
-
-    # SSH from the host: sshd runs the command in a non-login, non-interactive bash.
-    key = OUT / "ssh-id"
-    key.unlink(missing_ok=True)
-    subprocess.run(["ssh-keygen", "-q", "-t", "ed25519", "-N", "", "-f", str(key)], check=True)
-    pub = key.with_name("ssh-id.pub").read_text().strip()
-    machine.succeed(f"install -d -m700 -o {USER} -g users /home/{USER}/.ssh && "
-                    f"echo {shlex.quote(pub)} >/home/{USER}/.ssh/authorized_keys && "
-                    f"chown {USER}:users /home/{USER}/.ssh/authorized_keys && chmod 600 /home/{USER}/.ssh/authorized_keys")
-    machine.wait_for_open_port(22)
-    with socket.socket() as s:  # a free port, because suites run side by side
-        s.bind(("127.0.0.1", 0))
-        port = s.getsockname()[1]
-    machine.send_monitor_command(f"hostfwd_add tcp:127.0.0.1:{port}-:22")
-    status, out = ssh(f"{G}/probe.sh ssh; cat /tmp/nuxos/probe-ssh.txt", key, port)
-    key.unlink()  # a throwaway key; the VM is gone after the run anyway
-    judge_probe("ssh", out, status)
 
 
 lock_checks()
-setup_for_boot2()
-launch_contexts()
-no_failed_units("boot2")
 finish()

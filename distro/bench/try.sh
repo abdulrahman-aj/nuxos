@@ -22,6 +22,9 @@ TMPDIR=$(mktemp -d)
 trap 'rm -rf "$TMPDIR"' EXIT
 display=${DISPLAY-} opts=${QEMU_OPTS-}
 . "$here/vm-env.sh" "$dir"
+# QEMU offers the guest IPv6 even when the host has no route for it. pip, for one, then waits minutes
+# for each IPv6 address before it tries an IPv4 one.
+export QEMU_NET_OPTS=ipv6=off
 export DISPLAY=$display NIX_DISK_IMAGE=$disk TMPDIR USE_TMPDIR=1 RUST_LOG=off
 QEMU_OPTS="-vga none -device virtio-vga-gl,xres=1600,yres=900 -display gtk,gl=on,clipboard=on
     -device virtio-serial -chardev qemu-vdagent,id=vdagent,name=vdagent,clipboard=on

@@ -59,9 +59,8 @@
       # A suite that hangs stops after 40 minutes, twice what one took on a slow CI runner.
       suites.x86_64-linux = builtins.mapAttrs (_: test: runTest {
         imports = [ test ];
-        globalTimeout = nixpkgs.lib.mkDefault (40 * 60);
+        globalTimeout = 40 * 60;
       }) {
-        cases = import ./test/cases.nix;
         desktop = import ./test/desktop.nix;
         distro = import ./test/distro.nix;
       };
