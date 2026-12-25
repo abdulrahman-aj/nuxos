@@ -56,39 +56,6 @@ def check(name, cmd, ok=lambda status, out: status == 0, timeout=900):
     return status, out
 
 
-def probe_file(ctx, timeout=900):
-    try:
-        machine.wait_until_succeeds(f"test -e /tmp/nuxos/probe-{ctx}.txt", timeout=60)  # its first act
-        machine.wait_until_succeeds(f"test -e /tmp/nuxos/probe-{ctx}.done", timeout=timeout)
-    except Exception as e:
-        return f"probe {ctx} never started or never finished: {e}"
-    return machine.succeed(f"cat /tmp/nuxos/probe-{ctx}.txt")
-
-
-def agents_ok(out):
-    """Each agent reported its own exit status: a summary line isn't enough."""
-    return all(re.search(rf"^{agent}: exit=0 ", out, re.M) for agent in ("claude", "codex"))
-
-
-def uv_ok(out):
-    """probe.sh's fresh `uv run --with numpy`: exit 0, and NumPy imported in uv's own Python."""
-    return (re.search(r"^uv-numpy: exit=0$", out, re.M) is not None
-            and re.search(r"^uv-numpy: /\S+ \d+\.\d+", out, re.M) is not None)
-
-
-def npm_global_ok(out):
-    """probe.sh: `npm install -g cowsay` worked and `cowsay` then ran by name."""
-    return re.search(r"^npm-global: exit=0$", out, re.M) is not None
-
-
-def judge_probe(tag, out, status=0):
-    """STATUS: how the context itself ended (the SSH session); nonzero fails every check."""
-    out = f"exit={status}\n{out}"
-    record(f"{tag}: agents resolve", "pass" if status == 0 and agents_ok(out) else "fail", out)
-    record(f"{tag}: fresh uv run --with numpy imports NumPy", "pass" if status == 0 and uv_ok(out) else "fail", out)
-    record(f"{tag}: npm install -g puts a command on PATH", "pass" if status == 0 and npm_global_ok(out) else "fail", out)
-
-
 def shot(name):
     status, _ = machine.execute(f"/etc/nuxos-test/guest/shot /tmp/{name}.png")
     if status != 0:
@@ -162,13 +129,12 @@ def graphical_login(tag):
         # clean up the same directory.
         machine.wait_until_succeeds(f"systemctl --user -M {USER}@ is-active dms.service", timeout=300)
         dux_answers()
-        # The session has settled once its units have started, except the distro suite's probe,
-        # which downloads, and default.target, which waits for it. On the first login, Dux's Welcome
+        # The session has settled once its units have started. On the first login, Dux's Welcome
         # window comes last and takes the focus.
         welcome = "&& niri msg -j windows | jq -e 'any(.title == \"Welcome\")'" if tag == "boot1" else ""
-        user("for _ in $(seq 60); do [ -z \"$(systemctl --user list-jobs --no-legend | grep -Ev 'nuxos-probe|default.target')\" ] "
+        user("for _ in $(seq 60); do [ -z \"$(systemctl --user list-jobs --no-legend)\" ] "
              f"{welcome} && break; sleep 0.5; done")
-        # Long cases run unattended; the launcher context needs an unlocked screen.
+        # A slow host could reach the lock timeout before the last check.
         user("dms ipc call inhibit enable")
     except Exception as e:
         error = e
@@ -198,18 +164,6 @@ def open_launcher(press=lambda: user("dms ipc call spotlight open"), timeout=90)
         after = user(layers)[1].strip()
         return '"dms:spotlight"' in after and '"dms:spotlight"' not in before
     return until(opened, timeout), f"layers before {before}\nafter {after}"
-
-
-def launch(app, started):
-    """Start APP from the Dux launcher by typing its name, as people do. Returns whether STARTED,
-    the first file APP writes, appeared within a minute, so that nobody waits for an app that
-    never started as long as for its downloads."""
-    open_launcher()
-    machine.send_chars(app)
-    settle(3, "the launcher searches")
-    shot("launcher-query")
-    machine.send_key("ret")
-    return machine.execute(f"timeout 60 sh -c 'until test -e {started}; do sleep 0.5; done'")[0] == 0
 
 
 def keyring(tag):
