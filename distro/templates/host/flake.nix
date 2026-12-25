@@ -19,8 +19,8 @@
           {
             # The installer mounts the existing ESP at /efi for the boot loader alone and puts
             # kernels on a separate XBOOTLDR partition at /boot, so a small Windows ESP suffices.
-            boot.loader.efi.efiSysMountPoint = "/efi";
-            boot.loader.systemd-boot.xbootldrMountPoint = "/boot";
+            boot.loader.efi.efiSysMountPoint = nixpkgs.lib.mkDefault "/efi";
+            boot.loader.systemd-boot.xbootldrMountPoint = nixpkgs.lib.mkDefault "/boot";
           }
           # Each system keeps the lock it was built from. `nuxos rollback` puts it back, and
           # `nuxos update` learns from it which versions you had.
