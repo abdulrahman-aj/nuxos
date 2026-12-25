@@ -198,7 +198,7 @@ with subtest("Ctrl+C, a closed terminal and a second update can't stop a switch 
     assert status == 1, out
     # What the kernel sends to everything in the terminal's foreground.
     group = machine.succeed("ps -o pgid= -p $(pgrep -o nixos-rebuild)").strip()
-    machine.succeed(f"kill -INT -- -{group}; kill -HUP -- -{group}; test ! -e /tmp/status")
+    machine.succeed(f"kill -INT -- -{group}; kill -HUP -- -{group}; test ! -e /tmp/status; touch /run/go-on")
     machine.wait_until_succeeds("test -s /tmp/status", timeout=60)
     assert machine.succeed("cat /tmp/status") == "0\n", machine.succeed("cat /tmp/out")
     updated_to("slowswitch")
