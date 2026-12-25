@@ -1,19 +1,20 @@
 #!/usr/bin/env bash
-# try.sh [--fresh] [ISO]: open this checkout, or an installer ISO, in a window. See the README.
+# try.sh [--fresh] [installer [ISO]]: open this checkout, or its installer, in a window. See the README.
 set -eu
 here=$(cd "$(dirname "$0")" && pwd)
 dir=~/.local/share/nuxos/try
 fresh=
 [[ ${1-} == --fresh ]] && fresh=1 && shift
-iso=${1:+$(realpath -e "$1")}
-disk=$dir/${iso:+iso-}disk.qcow2
+installer=${1:+-installer}
+iso=${2:+$(realpath -e "$2")}
+disk=$dir/${installer:+iso-}disk.qcow2
 mkdir -p "$dir"
 exec 9>"$dir/lock"
 flock -n 9 || { echo "A try VM is already open."; exit 1; }
 # The gate's figure already leaves the host 3 GiB. With a person at the screen, 1 will do.
 free=$(($("$here/vm-gate.sh") + 3)) mem=4
 ((mem < free)) || mem=$((free - 1))
-need=${iso:+4} need=${need:-2} # the installer refuses a machine with less memory free
+need=${installer:+4} need=${need:-2} # the installer refuses a machine with less memory free
 ((mem >= need)) || { echo "Not enough memory: this needs $((need + 1)) GiB and $free are free. Close something and try again."; exit 1; }
 [[ $fresh ]] && rm -f "$disk" "$disk.vars"
 
@@ -26,13 +27,13 @@ QEMU_OPTS="-vga none -device virtio-vga-gl,xres=1600,yres=900 -display gtk,gl=on
     -device virtio-serial -chardev qemu-vdagent,id=vdagent,name=vdagent,clipboard=on
     -device virtserialport,chardev=vdagent,name=com.redhat.spice.0 -machine dump-guest-core=off $opts"
 cat <<END
-Disk: $disk (kept; make try-fresh${iso:+ ISO=...} starts over)
+Disk: $disk (kept; make try$installer-fresh starts over)
 Memory: $mem GiB, from the $free GiB this host has free
 Ctrl+Alt+G gives the window every key, Super too, and takes them back. Ctrl+Alt+F turns full screen
 on and off; Ctrl+Alt+G can't take the keys back until it's off.
 Shut down from the desktop: closing the window cuts the power.
 END
-if [[ ! $iso ]]; then
+if [[ ! $installer ]]; then
     nix build --out-link "$dir/vm" "path:$here/..#try"
     echo "User: nuxos   Password: nuxos"
     # The memory is fixed in the script Nix writes.
@@ -41,6 +42,15 @@ if [[ ! $iso ]]; then
     exit
 fi
 nix build --out-link "$dir/tools" "path:$here/..#try-tools"
+if [[ ! $iso ]]; then
+    echo "Building the installer. The first time takes several minutes, a 4 GB download and 16 GB of disk."
+    nix build --out-link "$dir/installer" "path:$here/../../installer#iso-test"
+    iso=$(realpath -e "$dir"/installer/iso/*.iso)
+fi
+cat <<END
+"Erase disk" in the installer is safe here: the only disk it sees is the file above. Once NuxOS is
+installed, that disk starts instead of the installer.
+END
 [[ -e $disk ]] || "$dir/tools/bin/qemu-img" create -q -f qcow2 "$disk" 40G
 [[ -e $disk.vars ]] || install -m 644 "$dir/tools/FV/OVMF_VARS.fd" "$disk.vars"
 # The disk goes first: while it's empty, the firmware moves on to the ISO.

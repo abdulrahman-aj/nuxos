@@ -4,7 +4,7 @@ A graphical Calamares ISO that installs NuxOS from a flake. The installed system
 
 ## Build and check
 
-Run these in `installer/`:
+`make try-installer`, in the repository's root, builds the ISO and opens it in a window ([README](../README.md#trying-it-in-a-window)). For the rest, run these in `installer/`:
 
 ```sh
 nix build .#iso            # the ISO; fails until the update URL is set (below)
