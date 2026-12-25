@@ -1,12 +1,19 @@
-# expect -f update.exp PASSWORD [ANSWER]: run `nuxos update` in a terminal, answer every password
-# question, and end with its exit status. With ANSWER, type a y too early, and ANSWER once it asks
-# about firmware.
+# expect -f update.exp PASSWORD [ANSWER...]: run `nuxos update` in a terminal, answer every password
+# question, and end with its exit status. The questions about firmware, ours and fwupdmgr's, get the
+# ANSWERs in turn, then n; the ANSWER "close" closes the terminal. With an ANSWER, also type a y too early.
 set timeout 300
+set answers [lrange $argv 1 end]
 spawn nuxos update
 expect {
     "password for" { send "[lindex $argv 0]\r"; exp_continue }
     "System: " { if {$argc > 1} { send "y\r" }; exp_continue }
-    "1.2.4? " { send "[lindex $argv 1]\r"; exp_continue }
+    -re {\[y/N\]|\[Y\|n\]:|\[y\|N\]:|or N:} {
+        if {![llength $answers]} { set answers n }
+        if {[lindex $answers 0] eq "close"} { close; exit }
+        send "[subst -nocommands -novariables [lindex $answers 0]]\r"
+        set answers [lrange $answers 1 end]
+        exp_continue
+    }
     timeout { exit 124 }
     eof
 }

@@ -2,7 +2,12 @@
 { lib, pkgs, ... }:
 {
   environment.systemPackages = [
-    (pkgs.writeShellApplication { name = "nuxos"; runtimeInputs = [ pkgs.jq ]; text = builtins.readFile ./nuxos.sh; })
+    (pkgs.writeShellApplication {
+      name = "nuxos";
+      text = builtins.readFile ./nuxos.sh;
+      runtimeEnv.FIRMWARE_QUESTIONS = pkgs.runCommandCC "firmware-questions.so" { }
+        "cc -Wall -Werror -shared -fPIC -o $out ${./firmware-questions.c}";
+    })
   ];
   services.fwupd.enable = lib.mkDefault true; # `nuxos update` offers the firmware it finds
   # Dux's own updater only knows Flatpak here. A starter file (desktop.nix), so users can

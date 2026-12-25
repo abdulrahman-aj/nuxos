@@ -88,22 +88,38 @@ machine.succeed(install.format("--system"), f"su - tester -c '{install.format('-
 
 
 def firmware():
-    return machine.succeed("fwupdmgr get-devices --json | jq -r '.Devices[] | select(.Plugin == \"test\").Version'").strip()
+    return machine.succeed("fwupdmgr get-devices --json </dev/null | jq -r '.Devices[] | select(.Plugin == \"test\").Version'").strip()
+
+
+def answer(*answers):
+    """The exit status, the firmware then, and how often fwupdmgr asked."""
+    status, out = machine.execute(f"su - tester -c '{UPDATE} {' '.join(f'\"{a}\"' for a in answers)}' 2>&1")
+    machine.wait_until_fails("pgrep fwupdmgr", timeout=30)
+    print(f"FIRMWARE answers={answers} exit={status} firmware={firmware()}\n{out}")
+    assert out.count("Look at it now?") == 1, "asked more than once, or never"
+    return status, firmware(), out.count("Perform operation?") + out.count("or N:")
 
 
 # First, because the webcam then has the newest firmware, and no later update may mention any.
 with subtest("Firmware is installed only after a typed y"), nothing_changes():
-    status, out = machine.execute("nuxos update </dev/null 2>&1")
-    assert status == 0 and "firmware" not in out and firmware() == "1.2.2", out
+    for command in "nuxos update </dev/null", "script -qec 'nuxos update | cat' /dev/null </dev/null":
+        status, out = machine.execute(f"timeout 60 {command} 2>&1")
+        assert status == 0 and "Flatpak apps:" in out and "firmware" not in out and firmware() == "1.2.2", out
     machine.succeed("systemctl stop git-daemon")
     status, out = update()
     assert status == 1 and "firmware" not in out[-1] and firmware() == "1.2.2", out
     machine.succeed("systemctl start git-daemon")
     machine.wait_for_open_port(9418)
-    for answer, version in (("", "1.2.2"), ("n", "1.2.2"), ("y", "1.2.4")):
-        status, out = machine.execute(f"su - tester -c '{UPDATE} \"{answer}\"' 2>&1")
-        print(f"FIRMWARE answer={answer!r} exit={status}\n{out}")
-        assert status == 0 and out.count("from 1.2.2 to 1.2.4?") == 1 and firmware() == version, firmware()
+    # To fwupdmgr itself, Enter, Ctrl+D, a closed terminal and an earlier y would mean yes to its question.
+    assert answer("") == answer("n") == (0, "1.2.2", 0)
+    for answers in ("y", "n"), ("y", r"\x04"), ("y", "close"), (r"y\ry", "n"):
+        assert answer(*answers) == (0, "1.2.2", 1), answers
+    assert answer("y", "", "n") == (0, "1.2.2", 2)
+    assert answer("y", r"\x03") == (130, "1.2.2", 1)
+    machine.succeed("fwupdmgr modify-config test WriteSupported false </dev/null")
+    assert answer("y", "y") == (1, "1.2.2", 1)
+    machine.succeed("fwupdmgr modify-config test WriteSupported true </dev/null")
+    assert answer("y", "y") == (0, "1.2.4", 1)
 
 with subtest("Nothing to update"), nothing_changes():
     assert update() == (0, ["System: already up to date.", "Flatpak apps: up to date."])
