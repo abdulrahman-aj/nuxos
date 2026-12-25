@@ -21,7 +21,8 @@ ip link add shared0 type veth peer name eth0 netns guest
 ip -n guest link set eth0 up
 nmcli device set shared0 managed yes
 nmcli connection add type ethernet ifname shared0 con-name shared autoconnect no ipv4.method shared
-nmcli connection up shared
-ip netns exec guest /etc/nuxos-test/udhcpc -i eth0 -nqf -s "$0" 2>&1
+# On a busy machine, NetworkManager takes a while to see the new device.
+timeout 60 bash -c 'until nmcli connection up shared; do sleep 1; done'
+ip netns exec guest /etc/nuxos-test/udhcpc -i eth0 -nqf -t 10 -s "$0" 2>&1
 # Without NixOS's name service daemon, which would ask for the guest from outside its namespace.
 ip netns exec guest bash -c 'mount -t tmpfs none /run/nscd; curl -sSfI -m 30 https://cache.nixos.org'
