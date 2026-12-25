@@ -102,6 +102,16 @@ def luminance(path):
     return ImageStat.Stat(img.crop((w // 4, h // 4, 3 * w // 4, 3 * h // 4))).mean[0]
 
 
+def background(path):
+    """The most common colour in the middle of a screenshot, as #rrggbb."""
+    if path is None:
+        return "no screenshot"
+    img = Image.open(path).convert("RGB")
+    w, h = img.size
+    middle = img.crop((w // 4, h // 4, 3 * w // 4, 3 * h // 4))
+    return "#%02x%02x%02x" % max(middle.getcolors(w * h))[1]
+
+
 def click(x, y, w=1920, h=1080):
     # Absolute tablet coordinates (0..32767) through QMP.
     # HMP mouse_move landed on the wrong picker row.

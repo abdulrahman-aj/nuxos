@@ -16,6 +16,9 @@
       systemd.user.services.nuxos-skel.serviceConfig.ExecStart = lib.mkForce "${pkgs.coreutils}/bin/cp -rsT /etc/nuxos/skel %h";
       environment.etc."nuxos/skel/.config/niri/config.kdl".source = lib.mkForce
         (pkgs.writeText "config.kdl" ''include "/etc/nuxos/niri/defaults.kdl"'');
+      # Nothing that makes the terminal and GTK apps read Dux's colours.
+      environment.etc."alacritty/alacritty.toml".enable = false;
+      environment.etc."nuxos/skel/.config/gtk-4.0/gtk.css".enable = false;
       # A service that can't start.
       systemd.user.services.dsearch.serviceConfig.ExecStart = [ "" "${pkgs.coreutils}/bin/false" ];
       # The keyring without our patch: its daemon dies, and the next one is locked.
