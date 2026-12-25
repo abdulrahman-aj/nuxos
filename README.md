@@ -88,8 +88,8 @@ your dotfiles replace before you link them, or Stow stops on a conflict:
 
 The installer sets up NVIDIA's driver for RTX and GTX 16xx cards, with the line
 `services.xserver.videoDrivers = [ "nvidia" ];` in `/etc/nixos/configuration.nix`. Before you put in
-such a card, add that line. Before you replace one with any other card, delete it. Then run
-`sudo nixos-rebuild boot` and shut down.
+such a card, add that line. Before you replace one with any other card, delete it. If you added the
+lines below for an older card, delete those too. Then run `sudo nixos-rebuild boot` and shut down.
 
 Every other NVIDIA card runs on nouveau, the basic driver that comes with Linux. For a GTX 750, 9xx or
 10xx, NVIDIA has a faster one. To use it, add these lines to `/etc/nixos/personal.nix`, run
