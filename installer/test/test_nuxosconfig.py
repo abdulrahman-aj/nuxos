@@ -131,7 +131,7 @@ def run_job(module_dir, host_flake, gs, machine=MACHINES["no NVIDIA"], free=900,
 
 def evaluate(path):
     expr = f"""
-      let c = import {path}/configuration.nix {{ pkgs.linuxPackages = "long-term"; }}; user = builtins.head (builtins.attrNames c.users.users);
+      let c = import {path}/configuration.nix {{ pkgs.linuxPackages = "long-term"; lib.mkDefault = x: x; }}; user = builtins.head (builtins.attrNames c.users.users);
           u = c.users.users.${{user}};
       in {{ inherit user; full = u.description; host = c.networking.hostName;
            # Password attributes the file sets, other than the "!" lock marker.

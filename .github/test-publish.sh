@@ -68,6 +68,12 @@ publish
 ok "the next run publishes the rest"
 
 newest d
+merge_pr feature 3
+KEEP_PACKAGES=true start workflow_dispatch
+publish
+[[ $(content feature) == 3 && $(content distro/flake.lock) == "$(lock c)" ]]
+ok "a run told to keep the packages publishes only main"
+
 start workflow_dispatch
 merge_pr distro/flake.lock "$(lock e)"
 before=$(at release)

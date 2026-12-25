@@ -6,6 +6,10 @@ on:
   schedule:
     - cron: "17 3 * * 1,3" # Wednesday only runs the checks if Monday published nothing
   workflow_dispatch:
+    inputs:
+      keep_packages:
+        description: Publish main without newer packages, for an urgent fix while nixos-unstable is broken
+        type: boolean
 permissions:
   contents: read
 concurrency:
@@ -23,6 +27,8 @@ jobs:
       - uses: cachix/install-nix-action@f0447bf06aa65bf41cbcb8dc59be1676534b620c # v32.1.1
       - id: update
         run: .github/update-lock.sh
+        env:
+          KEEP_PACKAGES: ${{ inputs.keep_packages }}
   checks:
     needs: lock
     if: needs.lock.outputs.lock
