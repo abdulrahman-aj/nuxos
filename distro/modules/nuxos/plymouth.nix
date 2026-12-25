@@ -1,5 +1,6 @@
 # The disk password in a box on an otherwise quiet screen, instead of among boot messages. Escape
-# shows the text behind it. Adding plymouth.enable=0 in the boot menu (e) brings the text prompt back.
+# shows the text behind it. Adding plymouth.enable=0 in the boot menu (e) brings the text prompt back,
+# and shows why a start fails, which Plymouth hides.
 { config, lib, pkgs, ... }:
 let
   inherit (config.services.xserver) xkb;
@@ -10,8 +11,8 @@ in
   boot.plymouth = {
     enable = lib.mkDefault true;
     # Draws on the picture the firmware set up. Otherwise Plymouth waits 8 seconds for a graphics
-    # driver, which the initrd doesn't have. It's better off without one: this way every card shows
-    # the prompt, and NVIDIA's driver, once loaded, refuses to resume a hibernated system
+    # driver, which the initrd doesn't have. It's better off without one: this way the prompt doesn't
+    # depend on the card, and NVIDIA's driver, once loaded, refuses to resume a hibernated system
     # (NVIDIA/open-gpu-kernel-modules#1343).
     extraConfig = "UseSimpledrm=1";
   };
