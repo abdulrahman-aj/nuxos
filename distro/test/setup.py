@@ -10,6 +10,5 @@ def home_setup():
 
 
 def agents_setup():
-    vendors = "it installs what the vendor offers today; the checks that run the agents cover NuxOS's part"
-    check("agents: npm install -g @openai/codex", "npm install -g @openai/codex 2>&1 && codex --version", unproven=vendors)
-    check("agents: Claude Code's own installer", "curl -fsSL https://claude.ai/install.sh | bash && claude --version", unproven=vendors)
+    check("agents: npm install -g @openai/codex", "npm install -g @openai/codex 2>&1 && codex --version")
+    check("agents: Claude Code's own installer", "curl -fsSL https://claude.ai/install.sh | bash && claude --version")

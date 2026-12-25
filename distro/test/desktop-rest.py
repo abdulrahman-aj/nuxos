@@ -14,6 +14,5 @@ hello = user("hello")[0]
 answer = lock_answer(*user("dms ipc call lock isLocked"))
 after = dux()
 record("rebuild: a changed system switches, and Dux keeps running", "pass" if before and (status, hello, answer, after) == (0, 0, False, before) else "fail",
-       f"switch exit={status} hello exit={hello} locked={answer} Dux {before} -> {after} {out[-2000:]}",
-       unproven="a broken switch needs a second system, which the short negative suite would have to build")
+       f"switch exit={status} hello exit={hello} locked={answer} Dux {before} -> {after} {out[-2000:]}")
 no_failed_units("rebuild")

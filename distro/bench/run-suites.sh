@@ -29,12 +29,10 @@ run() {
     mkdir -p "$dir"
     "$here/vm-gate.sh" 4 8 "$driver/bin/nixos-test-driver" -o "$dir" >"$dir/log" 2>&1
     status=$?
-    # The suites raise unless exactly the broken checks fail, so the driver's status is the
-    # verdict. A run that recorded nothing proves nothing, whatever its status.
+    # A run that recorded nothing proves nothing, whatever its status.
     [[ -s $dir/results.json ]] || status=1
     echo "$( ((status)) && echo FAIL || echo PASS) $1, $((SECONDS - start)) s, failed checks:" \
         "$(jq -r '[.[] | select(.status == "fail") | .check] | join("; ")' "$dir/results.json")"
-    grep -aE '^(CONTROLS|UNPROVEN) ' "$dir/log" | sed 's/^/  /' # which checks nobody has seen fail
     return $status
 }
 

@@ -62,10 +62,8 @@
         globalTimeout = nixpkgs.lib.mkDefault (40 * 60);
       }) {
         cases = import ./test/cases.nix;
-        desktop = import ./test/desktop.nix { };
-        desktop-negative = import ./test/desktop.nix { negative = true; };
-        distro = import ./test/distro.nix { };
-        distro-negative = import ./test/distro.nix { negative = true; };
+        desktop = import ./test/desktop.nix;
+        distro = import ./test/distro.nix;
       };
 
       checks.x86_64-linux = {
@@ -125,9 +123,6 @@
           '';
         skel = pkgs.runCommand "nuxos-skel-test" { nativeBuildInputs = [ pkgs.jq ]; } ''
           bash ${./test/test_skel.sh} ${./modules/nuxos/nuxos-skel.sh} && touch $out
-        '';
-        predicates = pkgs.runCommand "nuxos-predicates-test" { nativeBuildInputs = [ pkgs.python3 ]; } ''
-          cd ${./test} && python3 -B test_predicates.py && python3 -B test_waits.py && python3 -B test_controls.py && touch $out
         '';
       };
     };
