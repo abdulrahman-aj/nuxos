@@ -58,7 +58,7 @@ in
 
   # Every user's config.kdl includes this path. If it ever goes away, Niri rejects their whole config.
   environment.etc."nuxos/niri/defaults.kdl".source = niriDefaults;
-  # Starter files, copied at login if the user has none (nuxos-skel.sh). Only for what can't be
+  # Starter files, copied once at login if the user has none (nuxos-skel.sh). Only for what can't be
   # in /etc: Dux finds Niri's config.kdl, its binds and its own settings only in the home directory.
   # A user unit, not tmpfiles: per-user tmpfiles can't be derived from users.users
   # (NixOS implements them as users.users.<name>.packages), and plain user tmpfiles rules
@@ -81,8 +81,12 @@ in
     wantedBy = [ "default.target" ];
     before = [ "niri.service" ];
     unitConfig.ConditionUser = "!@system";
-    path = [ pkgs.coreutils pkgs.findutils ];
-    serviceConfig = { Type = "oneshot"; ExecStart = "${pkgs.bash}/bin/bash ${./nuxos-skel.sh} /etc/nuxos/skel"; };
+    path = with pkgs; [ coreutils findutils gnugrep diffutils ];
+    serviceConfig = {
+      Type = "oneshot";
+      ExecStart = "${pkgs.bash}/bin/bash ${./nuxos-skel.sh} /etc/nuxos/skel";
+      StateDirectory = "nuxos"; # ~/.local/state/nuxos
+    };
   };
 
   # Qt settings for Qt apps: user services and, through niri.service, everything Niri
