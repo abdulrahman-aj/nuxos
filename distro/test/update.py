@@ -240,7 +240,8 @@ with subtest("Going back from a change of the user's own"):
     first, before = running(), state()
     write(f"{HOST}/personal.nix", "{ } # broken")
     machine.succeed(f"{AS_SUDO} nixos-rebuild switch --no-reexec --flake $(realpath {HOST})#nuxos >&2")
-    assert running() != first
+    changed = running()
+    assert changed != first
     status, out = nuxos("rollback")
     assert status == 0 and "System: rolled back to the version installed on 20" in out[0] and "stay as they are" in out[1], out
     assert machine.succeed(f"readlink -f {PROFILE}").strip() == first
@@ -286,14 +287,15 @@ with subtest("A bad update: start the old version, and only something newer repl
     assert update()[0] == 0
     updated_to("newkernel")
 
-with subtest("Going back again and again never ends at a version that was left"):
+# `next` is on the list. The user's own change isn't, because it has the same NuxOS as `first`.
+with subtest("Going back again and again skips a release that was left"):
     with nothing_changes():
         machine.succeed(f"chattr +i $(realpath {HOST})")
         status, out = nuxos("rollback")
         machine.succeed(f"chattr -i $(realpath {HOST})")
         assert status == 1 and "not rolled back. The error is above. Nothing changed." in out[0], out
     newest = running()
-    for system in (mine, first):
+    for system in (mine, changed, first):
         assert nuxos("rollback")[0] == 0
         restart()
         assert running() == system and machine.succeed(f"cat {HOST}/flake.lock") == lock
