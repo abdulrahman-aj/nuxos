@@ -293,6 +293,20 @@ def mbr(t):
 
 
 @short
+def too_small(t):
+    """Refuse to erase a disk just under the minimum size, beside one that satisfies the Welcome page."""
+    t.make("blank", "too-small")
+    t.install(erase=True, refused="it has 29.9 GiB, and NuxOS needs a disk of at least 30 GiB")
+
+
+@short
+def just_enough(t):
+    """Erase a disk of exactly the minimum size."""
+    t.make("just-enough")
+    t.install(erase=True, until_layout=True)
+
+
+@short
 def keyboard_change(t):
     """Go back after typing every password, choose Arabic and click Next at once. The passwords
     must be typed again, and the installed system must get the layouts they are typed with."""
