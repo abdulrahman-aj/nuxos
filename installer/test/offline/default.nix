@@ -20,7 +20,6 @@ let
     boot.initrd.availableKernelModules = [ "nvme" "xhci_pci" "ahci" "usbhid" "usb_storage" "sd_mod" ];
     hardware.cpu.${cpu}.updateMicrocode = config.hardware.enableRedistributableFirmware;
   };
-  nvidia.services.xserver.videoDrivers = [ "nvidia" ];
 
   # Settings that add packages independently of each other share a machine, because each machine
   # takes 5 seconds to evaluate.
@@ -35,14 +34,7 @@ let
       }) ];
 
     nvidia = {
-      modules = [ (metal "amd") nvidia ];
-      needsNetwork = "NVIDIA's license allows distributing only unmodified files, and nixpkgs patches them";
-    };
-    nvidia-legacy = {
-      modules = [ (metal "intel") nvidia ({ pkgs, ... }: {
-        hardware.nvidia.branch = "legacy_580";
-        boot.kernelPackages = pkgs.linuxPackages;
-      }) ];
+      modules = [ (metal "amd") { services.xserver.videoDrivers = [ "nvidia" ]; } ];
       needsNetwork = "NVIDIA's license allows distributing only unmodified files, and nixpkgs patches them";
     };
     virtualbox = {

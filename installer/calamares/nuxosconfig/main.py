@@ -83,6 +83,9 @@ def read(*path):
 def nvidia_settings(driver):
     """The configuration.nix lines for this machine's NVIDIA card and the driver that
     nuxoscheck@pre chose for it. NuxOS's nvidia.nix adds the rest."""
+    if driver == "nouveau":
+        return ["# This computer's NVIDIA card runs on nouveau, the basic driver that comes with Linux. NuxOS's README",
+                '# has the lines for NVIDIA\'s own, under "NVIDIA cards".']
     if not driver:
         return []
     pci = "bus/pci/devices"
@@ -90,10 +93,6 @@ def nvidia_settings(driver):
             if read(pci, a, "class").startswith("0x03")}
     cards = [a for a in gpus if gpus[a] == "0x10de"]
     lines = ['services.xserver.videoDrivers = [ "nvidia" ]; # Wayland too, despite the name']
-    if driver == "legacy_580":
-        lines += ['hardware.nvidia.branch = "legacy_580"; # the last driver for cards such as GTX 9xx and 10xx',
-                  "# NixOS's long-term kernel, because this old driver often doesn't work with the newest one.",
-                  "boot.kernelPackages = pkgs.linuxPackages;"]
     # A laptop's own two GPUs. Not a desktop's: powering its card down when idle would leave a
     # monitor plugged in later undetected.
     laptop = read("class/dmi/id/chassis_type") in ("8", "9", "10", "14", "31", "32")
