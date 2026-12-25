@@ -34,6 +34,8 @@ c = (12 * 1024, MSDATA, "Basic data partition", "ntfs", {})
 recovery = (600, RECOVERY, "Recovery", "ntfs", {})
 oem = (300, RECOVERY, "OEM", "ntfs", {})
 SIZE = 48 * GIB
+# Of the kinds that have another: on each side of what the installer asks for.
+SIZES = {"too-small": 30 * GIB - MIB, "just-enough": 30 * GIB}
 KINDS = {
     "blank": None,
     # Its recovery partition comes before the ESP, and a shrunk C: leaves free space in the
@@ -62,6 +64,8 @@ KINDS = {
     "repurposed": [esp, (1024, LINUX, "nuxos-boot", "ext4", {"file": 1000}), (36 * 1024, LINUX, "nuxos-root", "ext4", {}), oem],
     # ...or with the type it had.
     "reformatted": [esp, (1024, XBOOTLDR, "nuxos-boot", "ext4", {"file": 1000}), (32 * 1024, LINUX, "nuxos-root", "ext4", {}), oem],
+    "too-small": [esp, c],
+    "just-enough": None,
     "mbr": [(100, "ef", "", "vfat", WINDOWS), (12 * 1024, "07", "", "ntfs", {})],
 }
 
@@ -111,7 +115,7 @@ def table(img):
 def make(kind, img):
     parts, at = KINDS[kind], 1
     with open(img, "wb") as f:
-        f.truncate(SIZE)
+        f.truncate(SIZES.get(kind, SIZE))
     if parts is None:
         return
     mbr = len(parts[0][1]) == 2
