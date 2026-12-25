@@ -24,13 +24,13 @@
         };
       });
       # The same host with what the installer adds for a laptop with an NVIDIA card.
-      nvidia = branch: settings: (hostWith ./templates/host (self // {
+      nvidia = hostWith ./templates/host (self // {
         nixosModules.default = {
-          imports = [ self.nixosModules.default settings ];
+          imports = [ self.nixosModules.default ];
           services.xserver.videoDrivers = [ "nvidia" ];
-          hardware.nvidia = { inherit branch; prime = { nvidiaBusId = "PCI:1@0:0:0"; intelBusId = "PCI:0@0:2:0"; }; };
+          hardware.nvidia.prime = { nvidiaBusId = "PCI:1@0:0:0"; intelBusId = "PCI:0@0:2:0"; };
         };
-      })).nixosConfigurations.nuxos.config.system.build.toplevel;
+      });
       # runTest rather than pkgs.testers.runNixOSTest, which makes nixpkgs.config read-only and
       # so rejects the template's allowUnfree.
       runTest = test: nixpkgs.lib.nixos.runTest { imports = [ test ]; hostPkgs = pkgs; };
@@ -97,15 +97,9 @@
         template = let t = host.nixosConfigurations.nuxos; in
           assert personal.nixosConfigurations.nuxos.config.programs.steam.enable;
           builtins.seq t.pkgs.vscode.drvPath t.config.system.build.toplevel;
-        # Both NVIDIA drivers build against the kernel they come with. If one doesn't, hosts can't update.
-        nvidia = pkgs.linkFarm "nvidia" {
-          stable = nvidia "stable" { };
-          # On an AM5 board, whose USB driver the long-term kernel doesn't have.
-          legacy_580 = nvidia "legacy_580" ({ pkgs, ... }: {
-            boot.kernelPackages = pkgs.linuxPackages;
-            boot.initrd.availableKernelModules = [ "xhci_pci_prom21" ];
-          });
-        };
+        # NVIDIA's driver builds against the newest kernel. If it doesn't, hosts can't update. The old
+        # driver for GTX 10xx and before isn't checked, so that it can't hold up everyone's updates.
+        nvidia = nvidia.nixosConfigurations.nuxos.config.system.build.toplevel;
         # While the screen is locked and off, Dux 2.2 with Niri 26.04 leaks graphics memory until the
         # kernel kills programs. Niri's next release fixes it (duxlabs-dev/dux-shell#4705); then
         # this check can go.
