@@ -73,7 +73,7 @@ your dotfiles replace before you link them, or Stow stops on a conflict:
 - `~/.bash_profile`, also when your dotfiles use `~/.profile` or `~/.bash_login`: Bash reads only one of them
 - `~/.config/niri/config.kdl`
 - `~/.config/gtk-4.0/gtk.css` (Dux's colours in GTK 4 apps). To go without them, empty the file instead: a deleted one comes back at the next login
-- `~/.config/dms/config.d/00-nuxos-lock.json` (locking on suspend and after 10 idle minutes), also when your dotfiles set these in Dux's `settings.json` or in a `config.d` file that sorts before it: this file wins over both
+- `~/.config/dms/config.d/00-nuxos-lock.json` (locking on suspend and after 10 idle minutes, and suspending after 40 on battery), also when your dotfiles set these in Dux's `settings.json` or in a `config.d` file that sorts before it: this file wins over both
 - `~/.config/dms/config.d/00-nuxos-update.json` (Dux's updater runs `nuxos update`), with the same exception
 
 ## NVIDIA cards
