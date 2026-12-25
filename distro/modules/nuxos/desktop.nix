@@ -6,11 +6,11 @@ let
   # they always match the installed shell (`dms setup` deploys the same embedded files).
   dux = "${pkgs.dux-shell.src}/core/internal/config/embedded";
   # Dux's niri.kdl without its relative includes (those resolve in
-  # the user's config.kdl), then the stock binds. Absolute include path: /etc entries are
+  # the user's config.kdl), then our input settings and the stock binds. Absolute include path: /etc entries are
   # store symlinks, so a relative one could resolve next to the store copy instead.
   niriDefaults = pkgs.runCommand "nuxos-niri-defaults.kdl" { } ''
     sed '/^include /d' ${dux}/niri.kdl > $out
-    printf '\ninclude "/etc/nuxos/niri/binds.kdl"\n' >> $out
+    printf '\ninclude "/etc/nuxos/niri/%s.kdl"\n' input binds >> $out
   '';
   # The full stock set: launcher, overview, windows, workspaces, screenshots, media and
   # brightness keys. The user's dms/binds.kdl, which Dux creates empty and its keybind
@@ -42,6 +42,7 @@ in
   xdg.portal.config.niri."org.freedesktop.impl.portal.FileChooser" = lib.mkForce [ "dfiles" "gtk" ];
 
   environment.etc."nuxos/niri/defaults.kdl".source = niriDefaults;
+  environment.etc."nuxos/niri/input.kdl".source = ./niri/input.kdl;
   environment.etc."nuxos/niri/binds.kdl".source = niriBinds;
   environment.etc."nuxos/niri/session.kdl".source = ./niri/session.kdl;
   # Starter files, like Arch's /etc/skel: copied into each user's home at login where
