@@ -7,6 +7,9 @@ graphical_login("boot2")
 keyring("boot2")
 niri_layers("boot2")
 
+# The greeter's user manager stops 10 seconds after the login. A switch fails if it asks that one to
+# reload while it stops.
+machine.wait_until_fails("systemctl is-active user@$(id -u dms-greeter).service", timeout=60)
 dux = lambda: user("systemctl --user show -P InvocationID dms.service")[1].strip()  # empty when it isn't running
 before = dux()
 status, out = machine.execute("/run/current-system/specialisation/rebuilt/bin/switch-to-configuration test 2>&1", timeout=600)
