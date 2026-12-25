@@ -57,7 +57,8 @@ KINDS = {
     "fallback-only": [(100, ESP, "ESP", "vfat", {"EFI/BOOT/BOOTX64.EFI": 400000, "limine.conf": 300}), (8 * 1024, LINUX, "other", "ext4", {})],
     # An ext4 that a crash left unfinished, with an ESP's type by mistake.
     "not-an-esp": [(1024, ESP, "data", "dirty ext4", {"file": 1000})],
-    # What an install into 31 GiB leaves if it stops before it makes filesystems...
+    # What an older installer, whose nuxos-boot had 1 GiB instead of 2, left in 31 GiB when it stopped
+    # before it made filesystems...
     "unfinished": [esp, (1024, XBOOTLDR, "nuxos-boot", None, {}), (30 * 1024, LINUX, "nuxos-root", None, {}), oem],
     # ...and an old NuxOS whose boot partition now holds someone's data, with a Linux type. Its root is
     # large enough for Calamares to offer to shrink it...

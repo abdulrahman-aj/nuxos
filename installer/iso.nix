@@ -38,7 +38,9 @@ let
   partition = json "partition.conf" {
     # An existing (Windows) ESP is mounted at /efi and keeps only the boot loader.
     # Kernels and initrds go to the XBOOTLDR partition at /boot.
-    efi = { mountPoint = "/efi"; recommendedSize = "1GiB"; minimumSize = "32MiB"; label = "EFI"; };
+    # recommendedSize is for Erase, whose new one also has room for firmware updates (fwupd saves
+    # them there) and for a Windows installed later.
+    efi = { mountPoint = "/efi"; recommendedSize = "512MiB"; minimumSize = "32MiB"; label = "EFI"; };
     initialPartitioningChoice = "replace";
     allowManualPartitioning = false;
     # An MBR partition can't have the XBOOTLDR type. On an MBR disk only Erase is offered.
@@ -52,9 +54,11 @@ let
     availableFileSystemTypes = [ "ext4" ];
     showNotEncryptedBootMessage = false;
     # Calamares drops the whole layout if an entry lacks name or size.
+    # /boot fills up with the kernels of the ten versions that the boot menu offers, about 740 MB
+    # today, and can't grow later, because the encrypted partition comes right after it.
     partitionLayout = [
       { name = "nuxos-boot"; type = "bc13c2ff-59e6-4262-a352-b275fd6f7172";
-        filesystem = "fat32"; noEncrypt = true; mountPoint = "/boot"; size = "1G"; }
+        filesystem = "fat32"; noEncrypt = true; mountPoint = "/boot"; size = "2G"; }
       { name = "nuxos-root"; filesystem = "unknown"; mountPoint = "/"; size = "100%"; }
     ];
   };

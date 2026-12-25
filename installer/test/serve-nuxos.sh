@@ -48,6 +48,7 @@ on "$rev" small '{ pkgs, ... }: {
         console.useXkbConfig = true;
         nix.settings.experimental-features = [ "nix-command" "flakes" ];
         environment.etc.nuxos-small.text = "";
+        environment.systemPackages = [ pkgs.git ]; # Nix fetches NuxOS with it
         documentation.enable = false;
       }'
 
