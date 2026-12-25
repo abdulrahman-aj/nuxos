@@ -152,8 +152,7 @@ def check_plan(plan, install, need):
                 "If you no longer need the RAID, delete it in the firmware's setup. "
                 "If the disk doesn't belong to a RAID any more, its mark can be removed with wipefs."]
 
-    # Before the advice below, which can be to erase this disk. Replace never fails this: the space it
-    # takes has to be larger than this by itself.
+    # Replace never fails this: the space it takes has to be larger than this by itself.
     size = int(blk(root["disk"], "SIZE"))
     if size < need * 2**30:
         # Rounded down, so that a disk just under the limit doesn't seem to reach it.
