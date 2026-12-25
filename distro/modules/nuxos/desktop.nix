@@ -64,6 +64,16 @@ in
     acPostLockMonitorTimeout = 60;
     batteryPostLockMonitorTimeout = 60;
   };
+  # Dux writes its colours for GTK 4 apps and Alacritty, but they only read them through these two
+  # files. The GTK line is the one that "Apply GTK colors" in Dux's Settings adds; GTK 3 apps still
+  # need that button. To opt out, empty gtk.css, because a deleted one comes back at the next login.
+  environment.etc."nuxos/skel/.config/gtk-4.0/gtk.css".text = ''
+    @import url("dank-colors.css");
+  '';
+  environment.etc."xdg/alacritty/alacritty.toml".text = ''
+    [general]
+    import = ["~/.config/alacritty/dank-theme.toml"]
+  '';
   systemd.user.services.nuxos-skel = {
     description = "Copy NuxOS starter files into the home directory";
     wantedBy = [ "default.target" ];

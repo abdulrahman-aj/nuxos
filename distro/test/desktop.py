@@ -10,6 +10,8 @@ CONTROLS = {
     "boot1: keyring store+lookup without prompt": "exit=124",
     "portal: Ctrl+O in GTK opens the Dux Files chooser": "xdg-desktop-portal-gtk",
     "theme: Dux's light/dark toggle reaches the portal, GTK and Qt": "Error.* lum=",
+    "theme: the terminal and GTK apps have Dux's colours":
+        r"Alacritty: Dux's (#\w+), on screen (?!\1)#\w+\n.*Loupe: Dux's (#\w+), on screen (?!\2)#",
     "boot1: Dux's gaps and the user's overrides.kdl reach Niri": ": 936.0 1920$",
     "boot1: no unit failed this boot (system or user)": "dsearch.service: Failed with result",
     "apps: an https link opens in the browser": '"app_id":"org.gnome.TextEditor"',
@@ -90,6 +92,20 @@ for mode in ("light", "dark"):
     if not (ok := theme_ok(mode, out, lum)):
         break
 record("theme: Dux's light/dark toggle reaches the portal, GTK and Qt", "pass" if ok else "fail", seen)
+
+# Dux's colours. The files it generates name the background that each window must have.
+close_windows()
+seen, ok = "", True
+for app, command, colour in (
+        ("Alacritty", "xdg-terminal-exec", "sed -n \"s/^background = '\\(#.*\\)'/\\1/p\" ~/.config/alacritty/dank-theme.toml | head -1"),
+        ("org.gnome.Loupe", "loupe", "sed -n 's/.* window_bg_color \\(#.*\\);/\\1/p' ~/.config/gtk-4.0/dank-colors.css")):
+    user(f"niri msg action spawn -- {command}; /etc/nuxos-test/guest/wait-window '^{app}$' 30; niri msg action maximize-column")
+    settle(2, "the window draws")
+    want, got = user(colour)[1].strip(), background(shot(f"colours-{app}"))
+    seen += f"{app}: Dux's {want}, on screen {got}\n"
+    ok = ok and want == got
+    close_windows()
+record("theme: the terminal and GTK apps have Dux's colours", "pass" if ok else "fail", seen)
 
 user("dms ipc call settings set niriLayoutGapsOverride 12")
 niri_layers("boot1")
