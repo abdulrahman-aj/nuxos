@@ -29,15 +29,17 @@ machine.crash()
 machine.start()
 
 with subtest("The box shows as soon as the system asks for the password"):
-    machine.wait_for_console_text("Forward Password Requests to Plymouth")
+    # The question, and the keyboard, which may start later: what's typed before is lost.
+    machine.wait_for_console_text(r"(?s)^(?=.*Forward Password Requests to Plymouth\.)(?=.*input: AT .*keyboard)")
     asked = time.monotonic()
     while not box():
         assert time.monotonic() - asked < 5, "no password box after 5 seconds"
 
 with subtest("The password typed on the user's keyboard layout unlocks the disk"):
-    time.sleep(3)  # USB keyboards start later than the prompt
     for key in PASSWORD:
         machine.send_key(KEYS.get(key, key))
     machine.send_key("ret")
+    machine.wait_for_console_text("Failed to activate|Finished Cryptography Setup")
+    assert "Failed to activate" not in machine.get_console_log(), "the password was refused"
     machine.wait_for_unit("multi-user.target")
     machine.succeed("findmnt -no SOURCE / | grep -x /dev/mapper/cryptroot")
