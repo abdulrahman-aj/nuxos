@@ -808,16 +808,16 @@ class Test:
         """Whether the fixture's newer NuxOS runs (test/serve-nuxos.sh)."""
         return self.vm.shell("[ -e /etc/nuxos-fixture ]")[0] == 0
 
-    def niri(self, what):
-        """Niri's answer, or None while it isn't listening yet."""
-        rc, out = self.vm.shell(f"runuser -u {LOGIN} -- env NIRI_SOCKET=$(ls /run/user/*/niri.*.sock) niri msg --json {what}")
+    def niri(self, what, user=LOGIN):
+        """The answer of that user's Niri, or None while it isn't listening yet."""
+        rc, out = self.vm.shell(f"runuser -u {user} -- env NIRI_SOCKET=$(ls /run/user/$(id -u {user})/niri.*.sock) niri msg --json {what}")
         return json.loads(out) if rc == 0 else None
 
     def login(self):
         vm = self.vm
         session = f"loginctl list-sessions --no-legend | grep -q ' {LOGIN} .*seat0' && pgrep -u {LOGIN} niri"
-        until("greeter", lambda: vm.shell("pgrep -u dms-greeter quickshell")[0] == 0, 180)
-        time.sleep(4)  # it draws and loads its users
+        until("greeter", lambda: self.niri("layers", "dms-greeter"), 180)  # it is on the screen once it is a layer
+        time.sleep(4)  # it stays black until it has loaded its users, or for 3 seconds
 
         def attempt():
             # The first click opens the list of users, and the second picks the only one.
