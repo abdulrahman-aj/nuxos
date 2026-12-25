@@ -30,6 +30,7 @@
 
     with subtest("Control: with systemd's own rule for zram it doesn't"):
         udev_rules(slow + ', OPTIONS+="watch"')
-        assert not zram_returns(), "this test can't tell whether the fix works"
+        # Several tries, because sometimes the reset is done before udev opens the device.
+        assert not all(zram_returns() for _ in range(20)), "this test can't tell whether the fix works"
   '';
 }
