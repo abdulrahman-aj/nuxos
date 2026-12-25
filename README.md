@@ -49,6 +49,9 @@ new version misbehaves, restart and pick the previous one in the boot menu.
 
 Dux itself checks only for Flatpak updates, so it can say "Up to date" when NuxOS isn't.
 
+When NuxOS has an update, one notification tells you, and nothing installs by itself. To turn it off, add
+`systemd.user.timers.nuxos-update-notice.enable = false;` to `/etc/nixos/personal.nix` and rebuild.
+
 Updates come from the branch `release`. Every Monday GitHub takes `main` with the newest packages
 from nixos-unstable, and moves `release` to it only if every check passes
 (`.github/workflows/weekly.yml`). If one fails, nothing changes, and Wednesday tries again.
