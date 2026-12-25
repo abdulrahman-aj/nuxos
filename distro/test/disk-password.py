@@ -33,15 +33,19 @@ def wait_for_question(agent):
     machine.wait_for_console_text(rf"(?s)^(?=.*Started {agent}\.)(?=.*input: AT .*keyboard)")
 
 
+def said(text):
+    return machine.get_console_log().count(text)
+
+
 def answer(password):
     """Type on the user's keyboard layout. Returns whether the password was accepted."""
-    log = machine.get_console_log
-    refused = log().count("Failed to activate")
+    refused, accepted = said("Failed to activate"), said("Finished Cryptography Setup")
     for key in password:
         machine.send_key(KEYS.get(key, key))
     machine.send_key("ret")
-    machine.wait_for_console_text("Failed to activate|Finished Cryptography Setup")
-    return log().count("Failed to activate") == refused
+    assert until(lambda: said("Failed to activate") > refused or said("Finished Cryptography Setup") > accepted, 60), \
+        "no reaction to a password"
+    return said("Finished Cryptography Setup") > accepted
 
 
 def check_started():
@@ -65,7 +69,7 @@ with subtest("Without Plymouth, three wrong passwords open the emergency screen,
     machine.wait_for_console_text("Started Emergency Shell")  # said even if its screen then fails
 
     def asked_again():
-        return machine.get_console_log().count("Started Dispatch Password Requests to Console.") > 1
+        return said("Started Dispatch Password Requests to Console.") > 1
 
     for _ in range(6):  # the screen comes a little later, and drops what was typed before
         machine.send_key("ret")
