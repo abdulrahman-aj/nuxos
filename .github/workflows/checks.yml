@@ -1,4 +1,4 @@
-# Pull requests run the quick checks, and the desktop suite with its negative control.
+# Pull requests run the quick checks and the desktop suite.
 # The weekly update (weekly.yml) runs every suite, on the lock file it's about to publish.
 # None of them cover the installer, whose tests are run by hand (installer/README.md).
 # Started by hand, this runs the chosen suites on any branch or tag.
@@ -40,7 +40,7 @@ jobs:
     outputs:
       names: ${{ steps.names.outputs.names }}
     env:
-      SUITES: ${{ inputs.suites || 'desktop desktop-negative' }}
+      SUITES: ${{ inputs.suites || 'desktop' }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with: { persist-credentials: false }

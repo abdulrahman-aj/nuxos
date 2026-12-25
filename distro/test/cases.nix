@@ -10,6 +10,5 @@
   globalTimeout = 2 * 3600;
   # QMPSession.send is annotated dict[str, str]; input-send-event needs nested lists.
   skipTypeCheck = true;
-  testScript = builtins.readFile ./common.py + builtins.readFile ./setup.py + builtins.readFile ./predicates.py
-    + builtins.readFile ./cases.py;
+  testScript = builtins.readFile ./common.py + builtins.readFile ./setup.py + builtins.readFile ./cases.py;
 }
