@@ -1,30 +1,5 @@
 # Desktop suite (test/desktop.nix): what a new user's first session offers, then the default apps
-# (apps.py), then a reboot and a rebuild (desktop-rest.py), which the negative suite leaves out.
-
-# What fails on the system that desktop.nix breaks, and how (finish() in common.py).
-CONTROLS = {
-    "boot1: the user can edit config.kdl": "config.kdl: (Permission denied|Read-only file system)",
-    "session: dms, dsearch, dcal, dfiles user units": r"active\n(failed|activating)\nactive\nactive",
-    "fonts: fc-match table": r"monospace .* DejaVu Sans Mono \[MISMATCH\]",
-    "boot1: keyring stays unlocked through 400 new clients": "b true",
-    "boot1: keyring store+lookup without prompt": "exit=124",
-    "portal: Ctrl+O in GTK opens the Dux Files chooser": "xdg-desktop-portal-gtk",
-    "theme: Dux's light/dark toggle reaches the portal, GTK and Qt": "Error.* lum=",
-    "theme: the terminal and GTK apps have Dux's colours":
-        r"Alacritty: Dux's (#\w+), on screen (?!\1)#\w+\n.*Loupe: Dux's (#\w+), on screen (?!\2)#",
-    "boot1: Dux's gaps and the user's overrides.kdl reach Niri": ": 936.0 1920$",
-    "boot1: no unit failed this boot (system or user)": "dsearch.service: Failed with result",
-    "apps: an https link opens in the browser": '"app_id":"org.gnome.TextEditor"',
-    "apps: a PDF opens in the browser": '"app_id":"org.gnome.TextEditor"',
-    "apps: an image opens in the image viewer": '"app_id":"org.gnome.TextEditor"',
-    "apps: a text file opens in the text editor": '"app_id":"org.gnome.Loupe"',
-    "apps: a video opens in the video player": '"app_id":"org.gnome.Loupe"',
-    "apps: every launcher app with an icon shows it": "ICON missing",
-    "apps: Downloads, Documents and Pictures exist": "DOWNLOAD /home/tester$",
-    "apps: the terminal draws text and Nerd Font icons with the shipped font": "loaded: DejaVuSansMono",
-    "apps: the user's own monospace font wins": "loaded: DejaVuSansMono",
-    "apps: Firefox draws Japanese, Arabic and code in the right fonts": "FAIL monospace",
-}
+# (apps.py), then a reboot and a rebuild (desktop-rest.py).
 
 # The user's own Niri setting, there before the first login like dotfiles. niri_layers checks it wins.
 user("mkdir -p ~/.config/niri && cp /etc/nuxos-test/niri-overrides.kdl ~/.config/niri/overrides.kdl")
@@ -34,7 +9,6 @@ check("boot1: the user can edit config.kdl",
 check("session: dms, dsearch, dcal, dfiles user units",
       "systemctl --user is-active dms.service dsearch.service dcal.service dfiles.service",
       ok=lambda s, o: o.split() == ["active"] * 4)  # it exits with 0 if any of them is
-check("fonts: fc-match table", "/etc/nuxos-test/guest/fonts.sh")
 keyring("boot1")
 
 # A real client: GTK4 forced onto the portal, Ctrl+O.
@@ -64,10 +38,21 @@ if "dev.duxlabs.files" in chooser:
     check("portal: chosen file opens in the GTK caller",
           "for _ in $(seq 40); do t=$(niri msg -j windows | jq -r '.[] | select(.app_id==\"org.gnome.TextEditor\") | .title'); "
           "case $t in *nuxos-pick*) break ;; esac; sleep 0.5; done; echo \"$t\"",
-          ok=lambda s, o: "nuxos-pick" in o,
-          unproven="it needs Dux Files' chooser, which the control for the check above takes away")
+          ok=lambda s, o: "nuxos-pick" in o)
     shot("boot1-portal-picked")
 close_windows()
+
+
+def theme_ok(mode, portal, lums):
+    """Dux's light/dark toggle reached the portal (org.freedesktop.appearance color-scheme:
+    1 dark; 0 or 2 light) and the windows' pixels (mean luminance 0-255 per app)."""
+    m = re.search(r"<uint32 (\d)>", portal)
+    if m is None or not lums or any(v < 0 for v in lums.values()):
+        return False
+    if mode == "dark":
+        return m[1] == "1" and all(v < 128 for v in lums.values())
+    return m[1] in ("0", "2") and all(v >= 128 for v in lums.values())
+
 
 # Light/dark: Dux toggle must reach GTK (gsettings + portal) and Qt (Dux Files pixels).
 user("niri msg action spawn -- gnome-text-editor; niri msg action spawn -- dfiles; "

@@ -86,14 +86,23 @@ your dotfiles replace before you link them, or Stow stops on a conflict:
 
 ## NVIDIA cards
 
-The installer sets up the driver for the card it finds. Before you change the card, edit these
-lines in `/etc/nixos/configuration.nix`, run `sudo nixos-rebuild boot` and shut down:
+The installer sets up NVIDIA's driver for RTX and GTX 16xx cards, with the line
+`services.xserver.videoDrivers = [ "nvidia" ];` in `/etc/nixos/configuration.nix`. Before you put in
+such a card, add that line. Before you replace one with any other card, delete it. If you added the
+lines below for an older card, delete those too. Then run `sudo nixos-rebuild boot` and shut down.
 
-- **Turing and newer (RTX, GTX 16xx):** `services.xserver.videoDrivers = [ "nvidia" ];`
-- **Maxwell, Pascal and Volta (GTX 750, 9xx and 10xx):** the same line, and these two:
-  - `hardware.nvidia.branch = "legacy_580";`. With each new kernel, your machine compiles this driver for a few minutes.
-  - `boot.kernelPackages = pkgs.linuxPackages;`, NixOS's long-term kernel. This old driver often doesn't build on the newest one.
-- **Older NVIDIA cards, and other brands:** neither line
+Every other NVIDIA card runs on nouveau, the basic driver that comes with Linux. For a GTX 750, 9xx or
+10xx, NVIDIA has a faster one. To use it, add these lines to `/etc/nixos/personal.nix`, run
+`sudo nixos-rebuild boot` and restart:
+
+```nix
+services.xserver.videoDrivers = [ "nvidia" ];
+hardware.nvidia.branch = "legacy_580"; # the last driver for these cards
+boot.kernelPackages = pkgs.linuxPackages; # an older kernel, because this driver often doesn't build on the newest
+```
+
+With each new kernel, your machine then compiles this driver for a few minutes. NuxOS isn't tested with
+it, so an update may fail to build, and your system then stays as it was.
 
 On a laptop where the installer set up two GPUs, `nvidia-offload PROGRAM` runs a program on the NVIDIA one.
 
@@ -102,7 +111,7 @@ On a laptop where the installer set up two GPUs, `nvidia-offload PROGRAM` runs a
 These need an x86-64 Linux with KVM, a graphics card (`/dev/dri/renderD128`) and Nix with flakes enabled.
 
 - **`nix flake check ./distro`** runs the quick checks.
-- **`make suites SUITE=desktop`** runs one VM suite, and `make suites` all of them. They need the internet. Logs and screenshots go to `out/`.
+- **`make suites SUITE=desktop`** runs one VM suite, and `make suites` all of them. Logs and screenshots go to `out/`.
 - **`make dev-vm ARGS=start`** keeps a machine running to try one change after another. `distro/bench/dev-vm.sh` explains the rest.
 - **The installer** has its own tests, described in [its README](installer/README.md).
 
