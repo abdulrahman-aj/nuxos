@@ -52,7 +52,7 @@ video) opens $media/sample.mp4 io.github.celluloid_player.Celluloid sample.mp4 ;
 icons)
     # The launcher's own lookup (Quickshell.iconPath in Dux's Paths.qml), in the environment
     # the shell gets. Entries without an Icon line show a letter by design.
-    out=$(timeout 30 systemd-run --user --wait --pipe -q qs -p /etc/nuxos-test/guest/icons.qml 2>&1 | grep -o 'ICON .*')
+    out=$(timeout 30 systemd-run --user --wait --pipe -q dms qs -p /etc/nuxos-test/guest/icons.qml 2>&1 | grep -o 'ICON .*')
     echo "$out"
     grep -q '^ICON ok' <<<"$out" && ! grep -q '^ICON missing' <<<"$out"
     ;;

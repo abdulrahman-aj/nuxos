@@ -5,16 +5,25 @@ let
   # Dux's own Niri config and stock binds, from the dux-shell source nixpkgs builds, so
   # they always match the installed shell (`dms setup` deploys the same embedded files).
   dux = "${pkgs.dux-shell.src}/core/internal/config/embedded";
-  # Dux's niri.kdl without its relative includes (those resolve in
-  # the user's config.kdl), then the stock binds. Absolute include path: /etc entries are
-  # store symlinks, so a relative one could resolve next to the store copy instead.
+  # What stays out of the home, so that updates change it: Dux's niri.kdl and NuxOS's own part, in
+  # its own file because a section can't be twice in one. If Niri rejects it, the build fails;
+  # at login, Niri would ignore the user's whole config.
   niriDefaults = pkgs.runCommand "nuxos-niri-defaults.kdl" { } ''
-    sed '/^include /d' ${dux}/niri.kdl > $out
-    printf '\ninclude "/etc/nuxos/niri/binds.kdl"\n' >> $out
+    sed '/^include .*"dms\//d' ${dux}/niri.kdl > $out
+    echo 'include "${./niri/session.kdl}"' >> $out
+    ${lib.getExe pkgs.niri} validate -c $out
+  '';
+  # The user's config.kdl, a starter file. The includes of the files that Dux writes are here, as
+  # `dms setup` has them, because Dux's Settings read and edit those lines: "Stop managing" comments
+  # one out. The list is Dux's own, plus windowrules.kdl and wpblur.kdl, which Dux writes but leaves
+  # out of it. When Dux adds a file, its Settings offer to add the line to an existing config.kdl.
+  niriConfig = pkgs.runCommand "nuxos-niri-config.kdl" { } ''
+    substitute ${./niri/config.kdl} $out --replace-fail @duxIncludes@ "$(grep '^include .*"dms/' ${dux}/niri.kdl)"
   '';
   # The full stock set: launcher, overview, windows, workspaces, screenshots, media and
-  # brightness keys. The user's dms/binds.kdl, which Dux creates empty and its keybind
-  # editor writes, is included after this file, so the user's binds win.
+  # brightness keys. A starter file, as `dms setup` has it: Dux's keybind editor can delete or
+  # move only what is in the user's dms/binds.kdl, and Niri can't unbind a key. So an update
+  # doesn't change the binds of a user who has the file.
   niriBinds = pkgs.runCommand "nuxos-niri-binds.kdl" { } ''
     substitute ${dux}/niri-binds.kdl $out --replace-fail '{{TERMINAL_COMMAND}}' xdg-terminal-exec
   '';
@@ -24,6 +33,12 @@ in
   # A new Dux starts at the next login. Restarting it during a switch would kill the terminal its
   # updater opened, and `nuxos update` in it, halfway.
   programs.dux-shell = { enable = true; systemd.restartIfChanged = false; };
+  # While the screen is locked and off, Dux 2.2's render control with Niri 26.04 leaks graphics
+  # memory until the kernel kills programs (duxlabs-dev/dux-shell#4705). Niri's next release fixes
+  # it and ends this by itself; then delete this. Not Dux's own setting, which would stay behind.
+  systemd.user.services.dms.environment = lib.mkIf (!lib.versionOlder "26.04" pkgs.niri.version) {
+    QS_DISABLE_RENDER_CONTROL = "1";
+  };
   # Niri's module turns GNOME Keyring on. Its daemon aborts now and then when a new client's first
   # call opens a session or reads a property, as Codex's does. D-Bus then starts another one, but
   # only the login passed on the password, so the user has to type it for the next app that needs
@@ -41,17 +56,15 @@ in
   # Open/Save go to Dux Files first, GTK as fallback. Niri's module sets "gtk" alone.
   xdg.portal.config.niri."org.freedesktop.impl.portal.FileChooser" = lib.mkForce [ "dfiles" "gtk" ];
 
+  # Every user's config.kdl includes this path. If it ever goes away, Niri rejects their whole config.
   environment.etc."nuxos/niri/defaults.kdl".source = niriDefaults;
-  environment.etc."nuxos/niri/binds.kdl".source = niriBinds;
-  environment.etc."nuxos/niri/session.kdl".source = ./niri/session.kdl;
-  # Starter files, like Arch's /etc/skel: copied into each user's home at login where
-  # nothing of the user's is in the way (nuxos-skel.sh), so later edits win, and so do
-  # dotfiles that are in place before the first login. After it, Stow reports the copies as
-  # conflicts and aborts until the user deletes them (README.md).
+  # Starter files, copied at login if the user has none (nuxos-skel.sh). Only for what can't be
+  # in /etc: Dux finds Niri's config.kdl, its binds and its own settings only in the home directory.
   # A user unit, not tmpfiles: per-user tmpfiles can't be derived from users.users
   # (NixOS implements them as users.users.<name>.packages), and plain user tmpfiles rules
   # also run for the dms-greeter system user, whose home isn't writable.
-  environment.etc."nuxos/skel/.config/niri/config.kdl".source = ./niri/config.kdl;
+  environment.etc."nuxos/skel/.config/niri/config.kdl".source = niriConfig;
+  environment.etc."nuxos/skel/.config/niri/dms/binds.kdl".source = niriBinds;
   environment.etc."nuxos/skel/.bash_profile".source = ./bash_profile; # see friction.nix
   # Dux never locks by itself by default. Timeouts are in seconds. Dux merges config.d over
   # settings.json and writes a changed setting back to the file that set it, so its Settings
@@ -68,8 +81,8 @@ in
     wantedBy = [ "default.target" ];
     before = [ "niri.service" ];
     unitConfig.ConditionUser = "!@system";
-    path = [ pkgs.coreutils pkgs.findutils pkgs.jq ];
-    serviceConfig = { Type = "oneshot"; ExecStart = "${pkgs.bash}/bin/bash ${./nuxos-skel.sh}"; };
+    path = [ pkgs.coreutils pkgs.findutils ];
+    serviceConfig = { Type = "oneshot"; ExecStart = "${pkgs.bash}/bin/bash ${./nuxos-skel.sh} /etc/nuxos/skel"; };
   };
 
   # Qt settings for Qt apps: user services and, through niri.service, everything Niri
@@ -98,6 +111,7 @@ in
     # Qt looks icons up in the GTK theme, Adwaita by default. Without that theme it doesn't
     # fall back to hicolor, where apps put their icons, and the launcher shows letters.
     adwaita-icon-theme
+    ffmpeg-headless ffmpegthumbnailer # Dux's video wallpapers and its launcher's video previews
     xdg-user-dirs # creates Downloads, Documents and the rest at login
   ];
 }

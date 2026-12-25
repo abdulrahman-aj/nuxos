@@ -32,9 +32,10 @@
   environment.etc."environment.d/60-nuxos-path.conf".text = ''
     PATH=$HOME/.local/bin:$PATH
   '';
-  # Arch's skel ~/.bash_profile, which NixOS doesn't ship, goes into /etc/nuxos/skel
-  # (desktop.nix): without it the login shell that starts the session never reads
-  # ~/.bashrc, so PATH edits there (installers' lines) never reach the desktop.
+  # Without a ~/.bash_profile (a starter file, desktop.nix) the login shell that starts the
+  # session never reads ~/.bashrc, so installers' PATH lines there never reach the desktop. Not
+  # in /etc/profile: once an installer creates ~/.profile or ~/.bash_profile, that has to guess
+  # whether the user's file reads ~/.bashrc itself.
 
   environment.systemPackages = with pkgs; [ python3 git curl unzip ];
 }

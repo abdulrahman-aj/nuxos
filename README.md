@@ -43,6 +43,8 @@ new version misbehaves, restart and pick the previous one in the boot menu.
 
 Dux itself checks only for Flatpak updates, so it can say "Up to date" when NuxOS isn't.
 
+The **Render control** switch in Dux's settings does nothing for now. NuxOS keeps that feature off, because with Niri 26.04 it fills the memory while the screen is locked. Niri's next release fixes that, and the switch then works.
+
 Updates come from the branch `release`. Every Monday GitHub takes `main` with the newest packages
 from nixos-unstable, and moves `release` to it only if every check passes
 (`.github/workflows/weekly.yml`). If one fails, nothing changes, and Wednesday tries again.
@@ -61,10 +63,13 @@ It needs the swap file that the installer sets up, the `swapDevices` line in
 NuxOS copies these starter files into your home at login if they don't exist. Delete the ones
 your dotfiles replace before you link them, or Stow stops on a conflict:
 
-- `~/.bash_profile`, also when your dotfiles use `~/.profile` or `~/.bash_login`: Bash reads only one of them
+- `~/.bash_profile` (reads your `~/.bash_login` or `~/.profile`, and `~/.bashrc`)
 - `~/.config/niri/config.kdl`
-- `~/.config/dms/config.d/00-nuxos-lock.json` (locking on suspend and after 10 idle minutes), also when your dotfiles set these in Dux's `settings.json` or in a `config.d` file that sorts before it: this file wins over both
-- `~/.config/dms/config.d/00-nuxos-update.json` (Dux's updater runs `nuxos update`), with the same exception
+- `~/.config/niri/dms/binds.kdl` (the keyboard shortcuts, which updates don't change afterwards)
+- `~/.config/dms/config.d/00-nuxos-lock.json` (locking on suspend and after 10 idle minutes)
+- `~/.config/dms/config.d/00-nuxos-update.json` (Dux's updater runs `nuxos update`)
+
+If you bring your own `~/.config/niri/config.kdl`, NuxOS leaves out its shortcuts. If you bring Dux's `~/.config/dms/settings.json`, it leaves out the two Dux files, so set up locking yourself.
 
 ## NVIDIA cards
 

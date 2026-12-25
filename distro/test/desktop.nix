@@ -12,12 +12,16 @@
       xdg.portal.config.niri."org.freedesktop.impl.portal.FileChooser" = lib.mkOverride 10 [ "gtk" ];
       xdg.portal.config.niri."org.freedesktop.impl.portal.Settings" = "none";
       # Starter files as links into /etc, which the user can't edit. And a config.kdl that includes
-      # neither Dux's files nor the user's.
+      # neither Dux's files nor the user's, but for one of Dux's, through a system file.
       systemd.user.services.nuxos-skel.serviceConfig.ExecStart = lib.mkForce "${pkgs.coreutils}/bin/cp -rsT /etc/nuxos/skel %h";
       environment.etc."nuxos/skel/.config/niri/config.kdl".source = lib.mkForce
-        (pkgs.writeText "config.kdl" ''include "/etc/nuxos/niri/defaults.kdl"'');
-      # A service that can't start.
-      systemd.user.services.dsearch.serviceConfig.ExecStart = [ "" "${pkgs.coreutils}/bin/false" ];
+        (pkgs.writeText "config.kdl" ''
+          include "/etc/nuxos/niri/defaults.kdl"
+          include "/etc/nuxos-test/layout.kdl"
+        '');
+      environment.etc."nuxos-test/layout.kdl".text = ''include optional=true "~/.config/niri/dms/layout.kdl"'';
+      # A service that can't start. No restarts: it's active for a moment at each.
+      systemd.user.services.dsearch.serviceConfig = { ExecStart = [ "" "${pkgs.coreutils}/bin/false" ]; Restart = "no"; };
       # The keyring without our patch: its daemon dies, and the next one is locked.
       nixpkgs.overlays = lib.mkAfter [ (_: prev: { inherit (import prev.path { inherit (prev) system; }) gnome-keyring; }) ];
       # A default font the way NixOS sets it, which binds strongly, and the wrong one.

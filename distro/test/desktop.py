@@ -4,13 +4,16 @@
 # What fails on the system that desktop.nix breaks, and how (finish() in common.py).
 CONTROLS = {
     "boot1: the user can edit config.kdl": "config.kdl: (Permission denied|Read-only file system)",
-    "session: dms, dsearch, dcal, dfiles user units": r"active\n(failed|activating)\nactive\nactive",
+    "session: dms, dsearch, dcal, dfiles user units": r"active\n(failed|inactive)\nactive\nactive",
     "fonts: fc-match table": r"monospace .* DejaVu Sans Mono \[MISMATCH\]",
     "boot1: keyring stays unlocked through 400 new clients": "b true",
     "boot1: keyring store+lookup without prompt": "exit=124",
     "portal: Ctrl+O in GTK opens the Dux Files chooser": "xdg-desktop-portal-gtk",
     "theme: Dux's light/dark toggle reaches the portal, GTK and Qt": "Error.* lum=",
-    "boot1: Dux's gaps and the user's overrides.kdl reach Niri": ": 936.0 1920$",
+    "boot1: Dux's gaps and the user's overrides.kdl reach Niri": ": 942.0 1920$",  # half, with Dux's gaps
+    "keybinds: a stock shortcut can be deleted and moved in Dux": r"after: Mod\+M Mod\+T",
+    "Dux's Niri files are off without their lines in config.kdl": r'layout.kdl .*"included":true',
+    "Dux finds each of its Niri files included": r'binds.kdl .*"included":false',
     "boot1: no unit failed this boot (system or user)": "dsearch.service: Failed with result",
     "apps: an https link opens in the browser": '"app_id":"org.gnome.TextEditor"',
     "apps: a PDF opens in the browser": '"app_id":"org.gnome.TextEditor"',
@@ -44,10 +47,10 @@ settle(5, "the editor takes shortcuts some time after its window opens")
 machine.send_key("ctrl-o")
 # Floating, by the rule in niri/session.kdl; folder windows tile.
 _, chooser = check("portal: Ctrl+O in GTK opens the Dux Files chooser",
-                   "/etc/nuxos-test/guest/wait-window '^dev\\.duxlabs\\.files$|portal' 45", timeout=120,
-                   ok=lambda s, o: '"app_id":"dev.duxlabs.files"' in o and '"is_floating":true' in o)
+                   "/etc/nuxos-test/guest/wait-window '^dev\\.duxlabs\\.files\\.chooser$|portal' 45", timeout=120,
+                   ok=lambda s, o: '"app_id":"dev.duxlabs.files.chooser"' in o and '"is_floating":true' in o)
 shot("boot1-portal")
-if "dev.duxlabs.files" in chooser:
+if "dev.duxlabs.files.chooser" in chooser:
     # Finish the choice and see the file reach the caller. Close Dux's first-run
     # window (Welcome or What's New), which covers the chooser. The rest is blind input: focus the
     # file list, type the name, press Enter.
@@ -93,5 +96,21 @@ record("theme: Dux's light/dark toggle reaches the portal, GTK and Qt", "pass" i
 
 user("dms ipc call settings set niriLayoutGapsOverride 12")
 niri_layers("boot1")
+# What Dux's keybind editor runs to delete a shortcut and to give one another key.
+check("keybinds: a stock shortcut can be deleted and moved in Dux",
+      "keys() { dms keybinds show niri | jq -r '[.binds[][].key | select(IN(\"Mod+M\", \"Mod+T\", \"Mod+F12\"))] | sort | join(\" \")'; }; "
+      "echo before: $(keys); dms keybinds remove niri Mod+M; "
+      "dms keybinds set niri Mod+F12 'spawn xdg-terminal-exec' --replace-key Mod+T; "
+      "echo after: $(keys); niri validate",
+      ok=lambda s, o: s == 0 and "before: Mod+M Mod+T\n" in o and "after: Mod+F12\n" in o)
+# Where one isn't, the matching page of Dux's Settings changes nothing and offers to edit config.kdl.
+check("Dux finds each of its Niri files included",
+      "cd ~/.config/niri/dms && for f in *.kdl; do echo $f $(dms config resolve-include niri $f); done",
+      ok=lambda s, o: s == 0 and "binds.kdl" in o and all('"included":true' in l for l in o.splitlines()))
+# "Stop managing" in Dux's Settings comments the line out, and does nothing if there is none.
+check("Dux's Niri files are off without their lines in config.kdl",
+      "h=$(mktemp -d); mkdir $h/.config && cp -rL ~/.config/niri $h/.config/ && cd $h/.config/niri && "
+      "sed -i '/\"dms\\//d' config.kdl && cd dms && for f in *.kdl; do echo $f $(HOME=$h dms config resolve-include niri $f); done",
+      ok=lambda s, o: s == 0 and "binds.kdl" in o and all('"included":false' in l for l in o.splitlines()))
 # Late, so that units which fail some time after login count.
 no_failed_units("boot1")

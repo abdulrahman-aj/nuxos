@@ -20,7 +20,7 @@
       imports = [ ./node.nix (lib.mkIf negative {
         environment.etc."nuxos-test/negative".text = "";
         # No stock binds: the three key checks.
-        environment.etc."nuxos/niri/binds.kdl".source = lib.mkForce (pkgs.writeText "no-binds.kdl" "");
+        environment.etc."nuxos/skel/.config/niri/dms/binds.kdl".source = lib.mkForce (pkgs.writeText "no-binds.kdl" "");
         # No Qt theme from NuxOS for Qt apps (Dux's own apps default to gtk3 regardless).
         environment.etc."environment.d/90-nuxos-qt.conf".enable = lib.mkForce false;
         # Each day-one default taken away, as if NuxOS had never set it.

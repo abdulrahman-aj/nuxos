@@ -121,7 +121,7 @@ def dux_answers():
 
 
 def graphical_login(tag):
-    machine.wait_until_succeeds("pgrep -u dms-greeter -f quickshell", timeout=180)
+    machine.wait_until_succeeds("pgrep -u dms-greeter -x niri", timeout=180)
     # The greeter is black until it has loaded, then drawn at once. Look again a second later.
     drawn = lambda: luminance(shot(f"{tag}-greeter")) > 1
     until(lambda: drawn() and (settle(1, "a second look at the greeter") or drawn()), 90, every=1)
@@ -217,8 +217,8 @@ def no_failed_units(tag):
 
 
 def niri_layers(tag):
-    """The starter config.kdl includes what Dux writes, here its gaps, and after it the user's own
-    overrides.kdl, here a full-width column."""
+    """Niri loads what Dux writes, here its gaps, and after it the user's own overrides.kdl, here a
+    full-width column."""
     user("niri msg action spawn -- alacritty --class nuxos-width; /etc/nuxos-test/guest/wait-window nuxos-width 30")
     out = ""
 
