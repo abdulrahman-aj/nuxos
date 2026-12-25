@@ -1,26 +1,76 @@
 #!/usr/bin/env bash
-# test_skel.sh SCRIPT: a home without files gets the starter files, and nothing of the user's changes.
+# test_skel.sh SCRIPT: a home gets each starter file once, and nothing of the user's changes.
 set -eu
 script=$(realpath "$1") tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
-skel=$tmp/skel root=$tmp/home
-login() { HOME=$root bash "$script" "$skel"; }
+skel=$tmp/skel config=.config/niri/config.kdl binds=.config/niri/dms/binds.kdl
+lock=.config/dms/config.d/00-nuxos-lock.json settings=.config/dms/settings.json
 fail() { echo "FAIL: $*" >&2; exit 1; }
-config=.config/niri/config.kdl binds=.config/niri/dms/binds.kdl lock=.config/dms/config.d/00-nuxos-lock.json
-mkdir "$root"
-for f in .bash_profile "$config" "$binds" "$lock"; do install -Dm444 <(echo starter) "$skel/$f"; done
+# Before the first login in it, a home can get files of the user's.
+new_home() { root=$tmp/$1; mkdir -p "$root/.local/state/nuxos"; }
+login() { HOME=$root STATE_DIRECTORY=$root/.local/state/nuxos bash "$script" "$skel"; }
+ship() { install -Dm444 <(echo "$2") "$skel/$1"; }
+put() { install -Dm644 <(echo "$2") "$root/$1"; }
+has() { local f; for f; do cmp -s "$skel/$f" "$root/$f" || fail "$root lacks $f"; done; }
+hasnt() { local f; for f; do [[ ! -e $root/$f ]] || fail "$root has $f"; done; }
+for f in .bash_profile "$binds" "$lock"; do ship "$f" "starter $f"; done
+ship "$config" 'include "/etc/nuxos/niri/defaults.kdl"'
 
+new_home used
 login
-diff -r "$skel" "$root" || fail "a new home doesn't get every starter file"
+has .bash_profile "$config" "$binds" "$lock"
 [[ -w $root/$config && ! -L $root/$config ]] || fail "the user can't edit the copy"
-
-echo mine >"$root/$config"
-ln -sf /nonexistent "$root/.bash_profile"
-rm "$root/$binds" "$root/$lock"
-echo '{ "acLockTimeout": 0 }' >"$root/.config/dms/settings.json"
+echo mine >>"$root/$config"
+put "$settings" '{}' # as Dux does when any setting changes
+rm "$root/.bash_profile" "$root/$binds"
 login
+hasnt .bash_profile "$binds"
+grep -q mine "$root/$config" || fail "the user's change is gone"
+
+new_home before # the list existed: its files are recognized, so that deleting one works at once
+cp -r --no-preserve=mode "$skel/." "$root"
+login
+rm "$root/.bash_profile" "$root/$binds"
+login
+hasnt .bash_profile "$binds"
+
+new_home own
+put "$config" mine
+put "$settings" '{}'
+ln -s /nonexistent "$root/.bash_profile"
+login
+hasnt "$binds" "$lock"
 [[ $(<"$root/$config") == mine ]] || fail "the user's file was replaced"
 [[ $(readlink "$root/.bash_profile") == /nonexistent ]] || fail "the user's link was replaced"
-[[ ! -e $root/$lock ]] || fail "the user's lock settings were overridden"
-[[ ! -e $root/$binds ]] || fail "the binds in the user's config.kdl were overridden"
+rm "$root/$config" "$root/$settings" "$root/.bash_profile"
+login
+has .bash_profile "$config" "$binds" "$lock"
+
+new_home linked # as Stow does with a folder that only the dotfiles have
+mkdir -p "$root/dotfiles/niri" "$root/.config"
+ln -s ../dotfiles/niri "$root/.config/niri"
+login
+[[ ! $(ls -A "$root/dotfiles/niri") ]] || fail "the dotfiles got a starter file"
+has "$lock"
+rm "$root/.config/niri"
+login
+has "$config" "$binds"
+
+new_home interrupted # the power goes when a file is there but still empty
+# shellcheck disable=SC2329 # the script calls it
+install() { command install -D /dev/null "${@: -1}"; kill -9 "$BASHPID"; }
+export -f install
+login || true
+unset -f install
+hasnt .bash_profile "$config" "$binds" "$lock"
+login
+has .bash_profile "$config" "$binds" "$lock"
+
+# An update brings new files, also beside a changed config.kdl and the settings.json that Dux wrote.
+root=$tmp/used
+ship .config/niri/dms/new.kdl new
+ship .config/dms/config.d/new.json new
+login
+has .config/niri/dms/new.kdl .config/dms/config.d/new.json
+hasnt .bash_profile "$binds"
 echo ok

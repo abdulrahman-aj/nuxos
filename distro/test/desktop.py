@@ -3,7 +3,7 @@
 
 # What fails on the system that desktop.nix breaks, and how (finish() in common.py).
 CONTROLS = {
-    "boot1: the user can edit config.kdl": "config.kdl: (Permission denied|Read-only file system)",
+    "boot1: the user can edit config.kdl, and delete a starter file": "config.kdl: (Permission denied|Read-only file system)",
     "session: dms, dsearch, dcal, dfiles user units": r"active\n(failed|inactive)\nactive\nactive",
     "fonts: fc-match table": r"monospace .* DejaVu Sans Mono \[MISMATCH\]",
     "boot1: keyring stays unlocked through 400 new clients": "b true",
@@ -30,8 +30,9 @@ CONTROLS = {
 # The user's own Niri setting, there before the first login like dotfiles. niri_layers checks it wins.
 user("mkdir -p ~/.config/niri && cp /etc/nuxos-test/niri-overrides.kdl ~/.config/niri/overrides.kdl")
 graphical_login("boot1")
-check("boot1: the user can edit config.kdl",
-      "exec 2>&1; f=~/.config/niri/config.kdl; echo '// mine' >>$f && niri validate -c $f")
+check("boot1: the user can edit config.kdl, and delete a starter file",
+      "exec 2>&1; f=~/.config/niri/config.kdl; echo '// mine' >>$f && niri validate -c $f && "
+      "mv ~/.bash_profile ~/kept && systemctl --user restart nuxos-skel && [ ! -e ~/.bash_profile ] && mv ~/kept ~/.bash_profile")
 check("session: dms, dsearch, dcal, dfiles user units",
       "systemctl --user is-active dms.service dsearch.service dcal.service dfiles.service",
       ok=lambda s, o: o.split() == ["active"] * 4)  # it exits with 0 if any of them is

@@ -60,8 +60,8 @@ It needs the swap file that the installer sets up, the `swapDevices` line in
 
 ## Your own dotfiles
 
-NuxOS copies these starter files into your home at login if they don't exist. Delete the ones
-your dotfiles replace before you link them, or Stow stops on a conflict:
+NuxOS copies each of these starter files into your home once, at login. Delete the ones your
+dotfiles replace before you link them, or Stow stops on a conflict. They stay deleted.
 
 - `~/.bash_profile` (reads your `~/.bash_login` or `~/.profile`, and `~/.bashrc`)
 - `~/.config/niri/config.kdl`
@@ -69,7 +69,9 @@ your dotfiles replace before you link them, or Stow stops on a conflict:
 - `~/.config/dms/config.d/00-nuxos-lock.json` (locking on suspend and after 10 idle minutes)
 - `~/.config/dms/config.d/00-nuxos-update.json` (Dux's updater runs `nuxos update`)
 
-If you bring your own `~/.config/niri/config.kdl`, NuxOS leaves out its shortcuts. If you bring Dux's `~/.config/dms/settings.json`, it leaves out the two Dux files, so set up locking yourself.
+It never replaces a file of yours, and copies nothing into a folder that is a link. If you bring your own `config.kdl`, it leaves out its shortcuts. If you bring Dux's `~/.config/dms/settings.json`, it leaves out the two Dux files, so set up locking yourself.
+
+To get a file back, copy it from `/etc/nuxos/skel`. For the shortcuts: `install -m644 /etc/nuxos/skel/.config/niri/dms/binds.kdl ~/.config/niri/dms/`
 
 ## NVIDIA cards
 
