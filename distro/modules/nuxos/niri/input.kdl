@@ -1,0 +1,8 @@
+// Niri waits 600 ms before a held key repeats, then repeats 25 times a second,
+// which feels sluggish. Dux's keyboard settings override this.
+input {
+    keyboard {
+        repeat-delay 250
+        repeat-rate 40
+    }
+}
