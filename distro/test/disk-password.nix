@@ -3,7 +3,7 @@
 { lib, ... }: {
   name = "nuxos-disk-password";
   nodes.machine = { pkgs, ... }: {
-    imports = [ ../modules/nuxos/plymouth.nix ];
+    imports = [ ../modules/nuxos/plymouth.nix ./disk-image.nix ];
     # A layout that types other letters than the default one, which a prompt could fall back to.
     services.xserver.xkb.layout = "de";
     console.useXkbConfig = true; # desktop.nix, in NuxOS

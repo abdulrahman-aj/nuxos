@@ -100,13 +100,6 @@
         # NVIDIA's driver builds against the newest kernel. If it doesn't, hosts can't update. The old
         # driver for GTX 10xx and before isn't checked, so that it can't hold up everyone's updates.
         nvidia = nvidia.nixosConfigurations.nuxos.config.system.build.toplevel;
-        # While the screen is locked and off, Dux 2.2 with Niri 26.04 leaks graphics memory until the
-        # kernel kills programs. Niri's next release fixes it (duxlabs-dev/dux-shell#4705); then
-        # this check can go.
-        lock-leak = let inherit (nixpkgs.lib) assertMsg versionOlder; in
-          assert assertMsg (versionOlder pkgs.dux-shell.version "2.2" || versionOlder "26.04" pkgs.niri.version)
-            "Dux ${pkgs.dux-shell.version} with Niri ${pkgs.niri.version} leaks memory on the lock screen";
-          pkgs.emptyFile;
         # `nixos-rebuild switch --flake .` picks the hostname: a renamed host must still match.
         template-hostname =
           let names = builtins.attrNames renamed.nixosConfigurations;
@@ -140,7 +133,7 @@
             ${opens [ "gnome-text-editor" ] "text/plain" "dev.duxlabs.shell.notepad"}
             touch $out
           '';
-        skel = pkgs.runCommand "nuxos-skel-test" { nativeBuildInputs = [ pkgs.jq ]; } ''
+        skel = pkgs.runCommand "nuxos-skel-test" { } ''
           bash ${./test/test_skel.sh} ${./modules/nuxos/nuxos-skel.sh} && touch $out
         '';
       };

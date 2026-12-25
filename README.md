@@ -32,7 +32,7 @@ without touching that list.
 ## Settings
 
 `nuxos edit` opens `/etc/nixos/personal.nix`, the file for your own system settings, and applies your
-change when you close the editor. The file starts empty, and updates never touch it. This machine's
+change when you close the editor. The file starts with only an example, and updates never touch it. This machine's
 values, such as its name and time zone, are in `configuration.nix` beside it.
 
 With a mistake in it, a change usually doesn't build, and then nothing changes in the running system.
@@ -45,7 +45,7 @@ The editor is nano unless you set `$EDITOR`. Without `nuxos edit`, the same take
 ## Terminal tools
 
 - **For your account, without a rebuild:** `nix profile add nixpkgs#ripgrep`
-- **Written down with the system:** add `ripgrep` to the same list as the apps.
+- **Written down with the system:** add `ripgrep` to the same list as the apps, then rebuild.
 
 Developers can start with `nix profile add nixpkgs#nodejs nixpkgs#gcc nixpkgs#gnumake`.
 `npm install -g` and the installers of coding agents then work as on other distros.
@@ -75,6 +75,8 @@ If `nuxos update` itself is ever broken, `sudo nix flake update --flake /etc/nix
 
 Dux itself checks only for Flatpak updates, so it can say "Up to date" when NuxOS isn't.
 
+The **Render control** switch in Dux's settings does nothing for now. NuxOS keeps that feature off, because with Niri 26.04 it fills the memory while the screen is locked. Niri's next release fixes that, and the switch then works.
+
 When NuxOS has an update, one notification tells you, and nothing installs by itself. To turn it off, run
 `nuxos edit` and add `systemd.user.timers.nuxos-update-notice.enable = false;`.
 
@@ -93,14 +95,19 @@ It needs the swap file that the installer sets up, the `swapDevices` line in
 
 ## Your own dotfiles
 
-NuxOS copies these starter files into your home at login if they don't exist. Delete the ones
-your dotfiles replace before you link them, or Stow stops on a conflict:
+NuxOS copies each of these starter files into your home once, at login. Delete the ones your
+dotfiles replace before you link them, or Stow stops on a conflict. They stay deleted.
 
-- `~/.bash_profile`, also when your dotfiles use `~/.profile` or `~/.bash_login`: Bash reads only one of them
+- `~/.bash_profile` (reads your `~/.bash_login` or `~/.profile`, and `~/.bashrc`)
 - `~/.config/niri/config.kdl`
-- `~/.config/gtk-4.0/gtk.css` (Dux's colours in GTK 4 apps). To go without them, empty the file instead: a deleted one comes back at the next login
-- `~/.config/dms/config.d/00-nuxos-lock.json` (locking on suspend and after 10 idle minutes, and suspending after 40 on battery), also when your dotfiles set these in Dux's `settings.json` or in a `config.d` file that sorts before it: this file wins over both
-- `~/.config/dms/config.d/00-nuxos-update.json` (Dux's updater runs `nuxos update`), with the same exception
+- `~/.config/niri/dms/binds.kdl` (the keyboard shortcuts, which updates don't change afterwards)
+- `~/.config/gtk-4.0/gtk.css` (Dux's colours in GTK 4 apps)
+- `~/.config/dms/config.d/00-nuxos-lock.json` (locking on suspend and after 10 idle minutes)
+- `~/.config/dms/config.d/00-nuxos-update.json` (Dux's updater runs `nuxos update`)
+
+It never replaces a file of yours, and copies nothing into a folder that is a link. If you bring your own `config.kdl`, it leaves out its shortcuts. If Dux's `~/.config/dms/settings.json` is there before your first login, it leaves out the two Dux files, so set up locking yourself. If you bring it later, files that updates add to `config.d` still come, and win over it.
+
+To get a file back: `install -m644 /etc/nuxos/skel/FILE ~/FILE`, with a path from the list such as `.config/niri/dms/binds.kdl` as `FILE`. A plain `cp` makes it read-only.
 
 ## NVIDIA cards
 
@@ -131,8 +138,11 @@ These need an x86-64 Linux with KVM, a graphics card (`/dev/dri/renderD128`) and
 - **`nix flake check ./distro`** runs the quick checks.
 - **`make suites SUITE=desktop`** runs one VM suite, and `make suites` all of them. Logs and screenshots go to `out/`.
 - **`make dev-vm ARGS=start`** keeps a machine running to try one change after another. `distro/bench/dev-vm.sh` explains the rest.
-- **On an installed NuxOS**, `sudo nixos-rebuild switch --override-input nuxos "git+file:///path/to/nuxos?dir=distro"` switches to your checkout, without pushing or changing `flake.lock`. New files need `git add` first. The next `nuxos update` goes back to the released version.
 - **The installer** has its own tests, described in [its README](installer/README.md).
+
+To try your checkout on an installed NuxOS, run `sudo nixos-rebuild switch --override-input nuxos "git+file:///path/to/nuxos?dir=distro"`.
+That switches to it without pushing or changing `flake.lock`. New files need `git add` first. The next
+`nuxos update` goes back to the released version.
 
 GitHub runs the quick checks and the `desktop` suite on every pull request, but nothing for one that only changes the installer or the docs.
 
