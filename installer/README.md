@@ -22,7 +22,7 @@ nix run .#vm-test          # lists the VM scenarios; name one or more to run the
 The repository is still private, which has two consequences:
 
 - **`.#iso` refuses to build**, because no installed host could update. Once the repository is public, set `nuxosIsPublic` in `flake.nix`. `.#iso-test` is the same ISO without that refusal.
-- **Nix can't download the pinned source.** It doesn't have to if the source is in the Nix store, because the lock names its hash. `test/serve-nuxos.sh` puts it there from a local clone.
+- **Nix needs your GitHub login to download the pinned source.** Run `export NIX_CONFIG="access-tokens = github.com=$(gh auth token)"` first, in the same terminal.
 
 ## What the installer does
 
