@@ -1,12 +1,30 @@
 #!/usr/bin/env bash
-# nuxos-skel.sh SKELETON: copy each starter file that the user doesn't have, like Arch's
-# /etc/skel but at every login, for homes that already exist. A dangling link counts as theirs.
+# nuxos-skel.sh SKELETON: copy each starter file into the home once, like Arch's /etc/skel but at
+# login, so that a file added by an update reaches the homes that exist. The list has the files
+# that were copied, and only those: a deleted one stays deleted, and a skipped one is offered again
+# once what stood in its way is gone. All logins of a user share one systemd, which runs this once.
 cd "$1" || exit
-# Beside the user's own config, these would undo it: Niri reads the binds after what is in
-# config.kdl, and Dux reads config.d over settings.json. Looked up first, before the loop copies ours.
+list=$STATE_DIRECTORY/starter-files home=$(realpath ~)
+# Beside a config that isn't based on ours, these would undo it: Niri reads the binds after what is
+# in config.kdl, and Dux reads config.d over settings.json. Dux itself writes a settings.json too, so
+# it's the user's own only if NuxOS never copied a file for Dux.
 own=()
-[[ -e ~/.config/niri/config.kdl ]] && own+=(-not -path '*/niri/dms/*')
-[[ -e ~/.config/dms/settings.json ]] && own+=(-not -path '*/dms/config.d/*')
+[[ -e ~/.config/niri/config.kdl ]] && ! grep -q '^include "/etc/nuxos/' ~/.config/niri/config.kdl &&
+    own+=(-not -path '*/niri/dms/*')
+[[ -e ~/.config/dms/settings.json ]] && ! grep -qs '^\.config/dms/' "$list" &&
+    own+=(-not -path '*/dms/config.d/*')
 find -L . -type f "${own[@]}" -printf '%P\n' | while read -r f; do
-    [[ -e ~/$f || -L ~/$f ]] || install -Dvm644 "$f" ~/"$f"
+    grep -qsxF "$f" "$list" && continue
+    # Neither the file nor a folder above it may be a link: it can lead into the user's dotfiles.
+    [[ $(realpath -m "$home/$f") == "$home/$f" ]] || continue
+    # Dux makes an empty one of each of its Niri files that it lacks. Any other empty file may be one
+    # that a program of the user's is about to fill.
+    [[ $f != */niri/dms/* ]] || find "$home/$f" -maxdepth 0 -type f -empty -delete 2>/dev/null
+    # In place only once it's complete and on the disk, or half a file would pass for the user's own.
+    # `none-fail` never replaces a file, not even one that the user's program wrote a moment ago.
+    new=$home/$f.nuxos-new
+    [[ -e $home/$f ]] || { install -Dvm644 "$f" "$new" && sync "$new" &&
+        mv -T --update=none-fail "$new" "$home/$f"; } || rm -f "$new"
+    # Also what an earlier login copied but couldn't add to the list.
+    if cmp -s "$f" "$home/$f"; then echo "$f" >>"$list"; fi
 done

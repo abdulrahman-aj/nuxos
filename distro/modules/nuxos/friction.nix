@@ -37,5 +37,6 @@
   # in /etc/profile: once an installer creates ~/.profile or ~/.bash_profile, that has to guess
   # whether the user's file reads ~/.bashrc itself.
 
+  # Nix also needs git to fetch NuxOS's updates.
   environment.systemPackages = with pkgs; [ python3 git curl unzip ];
 }

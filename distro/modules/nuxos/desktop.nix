@@ -58,7 +58,7 @@ in
 
   # Every user's config.kdl includes this path. If it ever goes away, Niri rejects their whole config.
   environment.etc."nuxos/niri/defaults.kdl".source = niriDefaults;
-  # Starter files, copied at login if the user has none (nuxos-skel.sh). Only for what can't be
+  # Starter files, copied once at login if the user has none (nuxos-skel.sh). Only for what can't be
   # in /etc: Dux finds Niri's config.kdl, its binds and its own settings only in the home directory.
   # A user unit, not tmpfiles: per-user tmpfiles can't be derived from users.users
   # (NixOS implements them as users.users.<name>.packages), and plain user tmpfiles rules
@@ -75,14 +75,31 @@ in
     batteryLockTimeout = 600;
     acPostLockMonitorTimeout = 60;
     batteryPostLockMonitorTimeout = 60;
+    # Counts again from the lock, so an idle laptop suspends after 40 minutes in all.
+    batterySuspendTimeout = 1800;
   };
+  # Dux writes its colours for GTK 4 apps and Alacritty, but they only read them through these two
+  # files. The GTK line is the one that "Apply GTK colors" in Dux's Settings adds; GTK 3 apps still
+  # need that button.
+  environment.etc."nuxos/skel/.config/gtk-4.0/gtk.css".text = ''
+    @import url("dank-colors.css");
+  '';
+  # Not in /etc/xdg, which Alacritty reads before ~/.config/alacritty.toml and ~/.alacritty.toml.
+  environment.etc."alacritty/alacritty.toml".text = ''
+    [general]
+    import = ["~/.config/alacritty/dank-theme.toml"]
+  '';
   systemd.user.services.nuxos-skel = {
     description = "Copy NuxOS starter files into the home directory";
     wantedBy = [ "default.target" ];
     before = [ "niri.service" ];
     unitConfig.ConditionUser = "!@system";
-    path = [ pkgs.coreutils pkgs.findutils ];
-    serviceConfig = { Type = "oneshot"; ExecStart = "${pkgs.bash}/bin/bash ${./nuxos-skel.sh} /etc/nuxos/skel"; };
+    path = with pkgs; [ coreutils findutils gnugrep diffutils ];
+    serviceConfig = {
+      Type = "oneshot";
+      ExecStart = "${pkgs.bash}/bin/bash ${./nuxos-skel.sh} /etc/nuxos/skel";
+      StateDirectory = "nuxos"; # ~/.local/state/nuxos
+    };
   };
 
   # Qt settings for Qt apps: user services and, through niri.service, everything Niri
@@ -104,6 +121,15 @@ in
 
   services.gvfs.enable = lib.mkDefault true;
   networking.networkmanager.enable = true;
+  # For Dux's hotspot. By default NetworkManager lets a hotspot's guests in through an nftables table
+  # of its own, but NixOS's firewall still drops their DHCP and DNS requests. This puts
+  # NetworkManager's rules in the same chain, before NixOS's. It doesn't help a host that sets
+  # networking.nftables.enable, whose firewall drops them either way.
+  networking.networkmanager.settings.main.firewall-backend = lib.mkDefault "iptables";
+
+  # pkexec, for Dux and other apps that ask for a password to run something as root. NixOS leaves it
+  # out unless a desktop module, such as GNOME's, turns it on, and NuxOS uses none of them.
+  security.polkit.enablePkexecWrapper = lib.mkDefault true;
 
   environment.systemPackages = with pkgs; [
     alacritty adw-gtk3 wl-clipboard xwayland-satellite
@@ -112,6 +138,8 @@ in
     # fall back to hicolor, where apps put their icons, and the launcher shows letters.
     adwaita-icon-theme
     ffmpeg-headless ffmpegthumbnailer # Dux's video wallpapers and its launcher's video previews
+    glycin-thumbnailer # Dux Files' thumbnails of HEIC, AVIF and JPEG XL images
+    smartmontools # the full SMART report on Dux's disk page, which runs it with pkexec
     xdg-user-dirs # creates Downloads, Documents and the rest at login
   ];
 }

@@ -4,7 +4,7 @@ let
   limit = config.boot.loader.systemd-boot.configurationLimit;
 in
 {
-  # Every new kernel and initrd pair takes about 60 MB of /boot, and a full /boot fails the
+  # Every new kernel and initrd pair takes about 70 MB of /boot, and a full /boot fails the
   # next rebuild.
   boot.loader.systemd-boot.configurationLimit = lib.mkDefault 10;
   # Cleaning counts systems, as the menu does, because cleaning by age breaks the menu: on a

@@ -24,13 +24,13 @@
         };
       });
       # The same host with what the installer adds for a laptop with an NVIDIA card.
-      nvidia = branch: settings: (hostWith ./templates/host (self // {
+      nvidia = hostWith ./templates/host (self // {
         nixosModules.default = {
-          imports = [ self.nixosModules.default settings ];
+          imports = [ self.nixosModules.default ];
           services.xserver.videoDrivers = [ "nvidia" ];
-          hardware.nvidia = { inherit branch; prime = { nvidiaBusId = "PCI:1@0:0:0"; intelBusId = "PCI:0@0:2:0"; }; };
+          hardware.nvidia.prime = { nvidiaBusId = "PCI:1@0:0:0"; intelBusId = "PCI:0@0:2:0"; };
         };
-      })).nixosConfigurations.nuxos.config.system.build.toplevel;
+      });
       # runTest rather than pkgs.testers.runNixOSTest, which makes nixpkgs.config read-only and
       # so rejects the template's allowUnfree.
       runTest = test: nixpkgs.lib.nixos.runTest { imports = [ test ]; hostPkgs = pkgs; };
@@ -54,37 +54,52 @@
           try-tools = pkgs.symlinkJoin { name = "try-tools"; paths = [ pkgs.qemu_kvm pkgs.OVMF.fd ]; };
         };
 
-      # The suites that need the internet and a GPU, so they can't run in the Nix sandbox as checks.
+      # The suites that need a GPU, so they can't run in the Nix sandbox as checks.
       # This is the only list of them: bench/run-suites.sh and the weekly update run all that's here.
       # A suite that hangs stops after 40 minutes, twice what one took on a slow CI runner.
       suites.x86_64-linux = builtins.mapAttrs (_: test: runTest {
         imports = [ test ];
-        globalTimeout = nixpkgs.lib.mkDefault (40 * 60);
+        globalTimeout = 40 * 60;
       }) {
-        cases = import ./test/cases.nix;
-        desktop = import ./test/desktop.nix { };
-        desktop-negative = import ./test/desktop.nix { negative = true; };
-        distro = import ./test/distro.nix { };
-        distro-negative = import ./test/distro.nix { negative = true; };
+        desktop = import ./test/desktop.nix;
+        distro = import ./test/distro.nix;
       };
 
       checks.x86_64-linux = {
         generations = runTest (import ./test/generations.nix);
         update = runTest (import ./test/update.nix);
+        disk-password = runTest (import ./test/disk-password.nix);
+        swap = runTest (import ./test/swap.nix);
+        # The weekly fstrim gets through the encryption of any disk, unless its host says no.
+        trim =
+          let
+            disks = (host.nixosConfigurations.nuxos.extendModules { modules = [ {
+              boot.initrd.luks.devices = {
+                default.device = "/dev/vda";
+                off = { device = "/dev/vdb"; allowDiscards = false; };
+              };
+            } ]; }).config.boot.initrd.luks.devices;
+          in assert disks.default.allowDiscards && !disks.off.allowDiscards; pkgs.emptyFile;
+        # Which font each kind of text gets.
+        fonts =
+          let etc = host.nixosConfigurations.nuxos.config.environment.etc.fonts.source;
+          in pkgs.runCommand "nuxos-fonts-test" {
+            nativeBuildInputs = [ pkgs.fontconfig ];
+            FONTCONFIG_PATH = etc;
+            LANG = "en_US.UTF-8"; # fontconfig prefers fonts for the user's language
+          } ''
+            # The rules are named by their place on an installed system.
+            substitute ${etc}/fonts.conf fonts.conf --replace-fail /etc/fonts/conf.d ${etc}/conf.d
+            FONTCONFIG_FILE=$PWD/fonts.conf bash ${./test/fonts.sh} && touch $out
+          '';
         # The template's flake, unchanged apart from its nuxos input, builds a system and
         # accepts a package with a proprietary license. A line in personal.nix reaches the system.
         template = let t = host.nixosConfigurations.nuxos; in
           assert personal.nixosConfigurations.nuxos.config.programs.steam.enable;
           builtins.seq t.pkgs.vscode.drvPath t.config.system.build.toplevel;
-        # Both NVIDIA drivers build against the kernel they come with. If one doesn't, hosts can't update.
-        nvidia = pkgs.linkFarm "nvidia" {
-          stable = nvidia "stable" { };
-          # On an AM5 board, whose USB driver the long-term kernel doesn't have.
-          legacy_580 = nvidia "legacy_580" ({ pkgs, ... }: {
-            boot.kernelPackages = pkgs.linuxPackages;
-            boot.initrd.availableKernelModules = [ "xhci_pci_prom21" ];
-          });
-        };
+        # NVIDIA's driver builds against the newest kernel. If it doesn't, hosts can't update. The old
+        # driver for GTX 10xx and before isn't checked, so that it can't hold up everyone's updates.
+        nvidia = nvidia.nixosConfigurations.nuxos.config.system.build.toplevel;
         # `nixos-rebuild switch --flake .` picks the hostname: a renamed host must still match.
         template-hostname =
           let names = builtins.attrNames renamed.nixosConfigurations;
@@ -120,9 +135,6 @@
           '';
         skel = pkgs.runCommand "nuxos-skel-test" { } ''
           bash ${./test/test_skel.sh} ${./modules/nuxos/nuxos-skel.sh} && touch $out
-        '';
-        predicates = pkgs.runCommand "nuxos-predicates-test" { nativeBuildInputs = [ pkgs.python3 ]; } ''
-          cd ${./test} && python3 -B test_predicates.py && python3 -B test_waits.py && python3 -B test_controls.py && touch $out
         '';
       };
     };

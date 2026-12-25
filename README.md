@@ -14,9 +14,15 @@ On an x86-64 Linux desktop with KVM and Nix with flakes enabled, `make try` buil
 machine, as a new user finds it. The terminal shows the password and the keys that give the window Super.
 
 - **Your changes stay** in `~/.local/share/nuxos/try/disk.qcow2`. `make try-fresh` deletes that disk and starts over.
-- **`make try ISO=path`** boots an installer ISO with an empty disk of its own, and boots that disk once something is installed on it. `make try-fresh ISO=path` empties it again.
-- **Memory:** the machine gets 2 to 4 GiB, and doesn't start with less than 3 GiB free. An installer ISO needs 4, so 5 free.
+- **Memory:** the machine gets 2 to 4 GiB, and doesn't start with less than 3 GiB free. The installer needs 4, so 5 free.
 - **The clipboard** is shared, for text only. Suspend is off, because the screen would stay black.
+
+`make try-installer` does the same with the installer, on a disk of its own. It's built from this checkout, but installs
+the NuxOS that `installer/flake.nix` pins, without your changes to `distro/`.
+
+- **The first build** takes several minutes, a download of about 4 GB and 16 GB of disk.
+- **Once NuxOS is installed**, `make try-installer` starts it from that disk. `make try-installer-fresh` empties the disk and opens the installer again, for example after you changed it.
+- **`make try-installer ISO=path`** opens an ISO you already have.
 
 ## Apps
 
@@ -38,12 +44,29 @@ Developers can start with `nix profile add nixpkgs#nodejs nixpkgs#gcc nixpkgs#gn
 ## Updating
 
 `nuxos update` updates the system and your Flatpak apps, from any directory. It asks for your
-password once. If the new version can't be downloaded or built, your system stays as it was. If a
-new version misbehaves, restart and pick the previous one in the boot menu.
+password once. If the new version can't be downloaded or built, your system stays as it was.
+
+If a new version misbehaves, run `nuxos rollback` and restart. If it doesn't even start, pick the previous
+one in the boot menu, and run `nuxos rollback` there so that it stays. `nuxos update` then waits for
+something newer than the version you left.
+
+Only the system goes back. Flatpak apps, firmware and your own files stay as they are, also your settings
+in `/etc/nixos`. If a change there was the problem, undo it, or the next update or rebuild brings it back.
+
+If a start fails without saying why, press `e` in the boot menu and add `plymouth.enable=0` at the end
+of the line. The messages then show what fails.
+
+When it says that firmware updates are available, install them with `fwupdmgr update` (Enter means
+yes), and have your recovery key at hand if Windows on the same computer uses BitLocker. A BIOS update
+installs when the computer restarts, so restart before you update or rebuild NixOS again, because both
+may delete the waiting files.
 
 Dux itself checks only for Flatpak updates, so it can say "Up to date" when NuxOS isn't.
 
 The **Render control** switch in Dux's settings does nothing for now. NuxOS keeps that feature off, because with Niri 26.04 it fills the memory while the screen is locked. Niri's next release fixes that, and the switch then works.
+
+When NuxOS has an update, one notification tells you, and nothing installs by itself. To turn it off, add
+`systemd.user.timers.nuxos-update-notice.enable = false;` to `/etc/nixos/personal.nix` and rebuild.
 
 Updates come from the branch `release`. Every Monday GitHub takes `main` with the newest packages
 from nixos-unstable, and moves `release` to it only if every check passes
@@ -60,27 +83,39 @@ It needs the swap file that the installer sets up, the `swapDevices` line in
 
 ## Your own dotfiles
 
-NuxOS copies these starter files into your home at login if they don't exist. Delete the ones
-your dotfiles replace before you link them, or Stow stops on a conflict:
+NuxOS copies each of these starter files into your home once, at login. Delete the ones your
+dotfiles replace before you link them, or Stow stops on a conflict. They stay deleted.
 
 - `~/.bash_profile` (reads your `~/.bash_login` or `~/.profile`, and `~/.bashrc`)
 - `~/.config/niri/config.kdl`
 - `~/.config/niri/dms/binds.kdl` (the keyboard shortcuts, which updates don't change afterwards)
+- `~/.config/gtk-4.0/gtk.css` (Dux's colours in GTK 4 apps)
 - `~/.config/dms/config.d/00-nuxos-lock.json` (locking on suspend and after 10 idle minutes)
 - `~/.config/dms/config.d/00-nuxos-update.json` (Dux's updater runs `nuxos update`)
 
-If you bring your own `~/.config/niri/config.kdl`, NuxOS leaves out its shortcuts. If you bring Dux's `~/.config/dms/settings.json`, it leaves out the two Dux files, so set up locking yourself.
+It never replaces a file of yours, and copies nothing into a folder that is a link. If you bring your own `config.kdl`, it leaves out its shortcuts. If Dux's `~/.config/dms/settings.json` is there before your first login, it leaves out the two Dux files, so set up locking yourself. If you bring it later, files that updates add to `config.d` still come, and win over it.
+
+To get a file back: `install -m644 /etc/nuxos/skel/FILE ~/FILE`, with a path from the list such as `.config/niri/dms/binds.kdl` as `FILE`. A plain `cp` makes it read-only.
 
 ## NVIDIA cards
 
-The installer sets up the driver for the card it finds. Before you change the card, edit these
-lines in `/etc/nixos/configuration.nix`, run `sudo nixos-rebuild boot` and shut down:
+The installer sets up NVIDIA's driver for RTX and GTX 16xx cards, with the line
+`services.xserver.videoDrivers = [ "nvidia" ];` in `/etc/nixos/configuration.nix`. Before you put in
+such a card, add that line. Before you replace one with any other card, delete it. If you added the
+lines below for an older card, delete those too. Then run `sudo nixos-rebuild boot` and shut down.
 
-- **Turing and newer (RTX, GTX 16xx):** `services.xserver.videoDrivers = [ "nvidia" ];`
-- **Maxwell, Pascal and Volta (GTX 750, 9xx and 10xx):** the same line, and these two:
-  - `hardware.nvidia.branch = "legacy_580";`. With each new kernel, your machine compiles this driver for a few minutes.
-  - `boot.kernelPackages = pkgs.linuxPackages;`, NixOS's long-term kernel. This old driver often doesn't build on the newest one.
-- **Older NVIDIA cards, and other brands:** neither line
+Every other NVIDIA card runs on nouveau, the basic driver that comes with Linux. For a GTX 750, 9xx or
+10xx, NVIDIA has a faster one. To use it, add these lines to `/etc/nixos/personal.nix`, run
+`sudo nixos-rebuild boot` and restart:
+
+```nix
+services.xserver.videoDrivers = [ "nvidia" ];
+hardware.nvidia.branch = "legacy_580"; # the last driver for these cards
+boot.kernelPackages = pkgs.linuxPackages; # an older kernel, because this driver often doesn't build on the newest
+```
+
+With each new kernel, your machine then compiles this driver for a few minutes. NuxOS isn't tested with
+it, so an update may fail to build, and your system then stays as it was.
 
 On a laptop where the installer set up two GPUs, `nvidia-offload PROGRAM` runs a program on the NVIDIA one.
 
@@ -89,7 +124,7 @@ On a laptop where the installer set up two GPUs, `nvidia-offload PROGRAM` runs a
 These need an x86-64 Linux with KVM, a graphics card (`/dev/dri/renderD128`) and Nix with flakes enabled.
 
 - **`nix flake check ./distro`** runs the quick checks.
-- **`make suites SUITE=desktop`** runs one VM suite, and `make suites` all of them. They need the internet. Logs and screenshots go to `out/`.
+- **`make suites SUITE=desktop`** runs one VM suite, and `make suites` all of them. Logs and screenshots go to `out/`.
 - **`make dev-vm ARGS=start`** keeps a machine running to try one change after another. `distro/bench/dev-vm.sh` explains the rest.
 - **The installer** has its own tests, described in [its README](installer/README.md).
 

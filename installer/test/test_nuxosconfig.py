@@ -28,7 +28,7 @@ WIZARD = {
 # This machine's GPUs, as sysfs shows them: address: (vendor, device, class) and maybe "removable".
 RTX_3060, GTX_1080 = ("10de", "2503", "0300"), ("10de", "1b80", "0300")
 INTEL, AMD = ("8086", "a7a0", "0300"), ("1002", "1681", "0380")
-CURRENT, LEGACY = {"drivers": ["nvidia"]}, {"drivers": ["nvidia"], "branch": "legacy_580", "kernel": "long-term"}
+CURRENT = {"drivers": ["nvidia"]}
 INTEL_PRIME = {"nvidiaBusId": "PCI:1@0:0:0", "intelBusId": "PCI:0@0:2:0"}
 DESKTOP, LAPTOP = "3", "10"
 
@@ -42,11 +42,11 @@ MACHINES = {
     "no NVIDIA": (DESKTOP, {"0000:03:00.0": ("1002", "7590", "0300")}, {}),
     "Kepler, GTX 780": (DESKTOP, card("1004"), {}),
     "Kepler, the last ID": (DESKTOP, card("12ba"), {}),
-    "Maxwell, the first ID": (DESKTOP, card("1340"), LEGACY),
-    "Maxwell, GTX 970": (DESKTOP, card("13c2"), LEGACY),
-    "Pascal, GTX 1080": (DESKTOP, card("1b80"), LEGACY),
-    "Volta, TITAN V": (DESKTOP, card("1d81"), LEGACY),
-    "Volta, the last ID": (DESKTOP, card("1df6"), LEGACY),
+    "Maxwell, the first ID": (DESKTOP, card("1340"), {}),
+    "Maxwell, GTX 970": (DESKTOP, card("13c2"), {}),
+    "Pascal, GTX 1080": (DESKTOP, card("1b80"), {}),
+    "Volta, TITAN V": (DESKTOP, card("1d81"), {}),
+    "Volta, the last ID": (DESKTOP, card("1df6"), {}),
     "Turing, the first ID": (DESKTOP, card("1e02"), CURRENT),
     "Turing, GTX 1660 Ti": (DESKTOP, card("2182"), CURRENT),
     "Ampere, RTX 3060": (DESKTOP, card("2503"), CURRENT),
@@ -54,8 +54,7 @@ MACHINES = {
     "Blackwell, RTX 5090": (DESKTOP, card("2b85"), CURRENT),
     "newer than the driver": (DESKTOP, card("3fff"), CURRENT),
     "laptop, Intel": (LAPTOP, {"0000:00:02.0": INTEL, **card("25a2", "0302")}, {**CURRENT, "prime": INTEL_PRIME}),
-    "laptop, Intel and Pascal": (LAPTOP, {"0000:00:02.0": INTEL, **card("1c8d", "0302")},
-                                 {**LEGACY, "prime": INTEL_PRIME}),
+    "laptop, Intel and Pascal": (LAPTOP, {"0000:00:02.0": INTEL, **card("1c8d", "0302")}, {}),
     "laptop, AMD": (LAPTOP, {"10000:01:00.0": RTX_3060, "0000:65:00.0": AMD},
                     {**CURRENT, "prime": {"nvidiaBusId": "PCI:1@65536:0:0", "amdgpuBusId": "PCI:101@0:0:0"}}),
     "laptop, NVIDIA only": (LAPTOP, card("2503"), CURRENT),
@@ -63,7 +62,7 @@ MACHINES = {
     "laptop, external card": (LAPTOP, {"0000:00:02.0": INTEL, "0000:3f:00.0": (*RTX_3060, "removable")}, CURRENT),
     "desktop with an integrated GPU": (DESKTOP, {"0000:00:02.0": INTEL, **card("2503")}, CURRENT),
     "two current cards": (DESKTOP, {**card("2503"), "0000:02:00.0": RTX_3060}, CURRENT),
-    "an old and a current card": (DESKTOP, {**card("2503"), "0000:02:00.0": GTX_1080}, LEGACY),
+    "an old and a current card": (DESKTOP, {**card("2503"), "0000:02:00.0": GTX_1080}, CURRENT),
     "laptop with two NVIDIA cards": (LAPTOP, {"0000:00:02.0": INTEL, **card("2503"), "0000:02:00.0": RTX_3060}, CURRENT),
 }
 
@@ -131,7 +130,7 @@ def run_job(module_dir, host_flake, gs, machine=MACHINES["no NVIDIA"], free=900,
 
 def evaluate(path):
     expr = f"""
-      let c = import {path}/configuration.nix {{ pkgs.linuxPackages = "long-term"; }}; user = builtins.head (builtins.attrNames c.users.users);
+      let c = import {path}/configuration.nix {{ pkgs = {{ }}; lib.mkDefault = x: x; }}; user = builtins.head (builtins.attrNames c.users.users);
           u = c.users.users.${{user}};
       in {{ inherit user; full = u.description; host = c.networking.hostName;
            # Password attributes the file sets, other than the "!" lock marker.
@@ -142,7 +141,6 @@ def evaluate(path):
            options = c.services.xserver.xkb.options;
            swap = c.swapDevices or [ ];
            nvidia = {{ ${{if c.services.xserver ? videoDrivers then "drivers" else null}} = c.services.xserver.videoDrivers; }}
-             // {{ ${{if c.boot ? kernelPackages then "kernel" else null}} = c.boot.kernelPackages; }}
              // c.hardware.nvidia or {{ }}; }}"""
     out = subprocess.run(["nix-instantiate", "--eval", "--strict", "--json", "--expr", expr],
                          check=True, capture_output=True, text=True).stdout
