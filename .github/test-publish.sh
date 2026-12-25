@@ -49,7 +49,7 @@ ok "nothing new to publish ends the run"
 merge_pr feature 1
 start schedule
 [[ -z $LOCK ]]
-ok "a scheduled run waits until the last release is 4 days old"
+ok "a scheduled run waits until the released packages are 4 days old"
 start workflow_dispatch
 publish
 [[ $(at main) == "$(at release)" && $(at release) == "$(git -C dev rev-parse HEAD)" ]]
