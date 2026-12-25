@@ -1,5 +1,6 @@
 # Suite for `nuxos update` (test/update.nix).
 import contextlib
+import time
 
 HOST = "/etc/nixos"
 PROFILE = "/nix/var/nix/profiles/system"
@@ -86,40 +87,23 @@ publish_app()
 install = "flatpak remote-add {0} --no-gpg-verify test file:///srv/flatpaks && flatpak install {0} -y --noninteractive test org.test.App"
 machine.succeed(install.format("--system"), f"su - tester -c '{install.format('--user')}'")
 
-
-def firmware():
-    return machine.succeed("fwupdmgr get-devices --json </dev/null | jq -r '.Devices[] | select(.Plugin == \"test\").Version'").strip()
-
-
-def answer(*answers):
-    """The exit status, the firmware then, and how often fwupdmgr asked."""
-    status, out = machine.execute(f"su - tester -c '{UPDATE} {' '.join(f'\"{a}\"' for a in answers)}' 2>&1")
-    machine.wait_until_fails("pgrep fwupdmgr", timeout=30)
-    print(f"FIRMWARE answers={answers} exit={status} firmware={firmware()}\n{out}")
-    assert out.count("Look at it now?") == 1, "asked more than once, or never"
-    return status, firmware(), out.count("Perform operation?") + out.count("or N:")
-
-
-# First, because the webcam then has the newest firmware, and no later update may mention any.
-with subtest("Firmware is installed only after a typed y"), nothing_changes():
-    for command in "nuxos update </dev/null", "script -qec 'nuxos update | cat' /dev/null </dev/null":
-        status, out = machine.execute(f"timeout 60 {command} 2>&1")
-        assert status == 0 and "Flatpak apps:" in out and "firmware" not in out and firmware() == "1.2.2", out
-    machine.succeed("systemctl stop git-daemon")
-    status, out = update()
-    assert status == 1 and "firmware" not in out[-1] and firmware() == "1.2.2", out
-    machine.succeed("systemctl start git-daemon")
-    machine.wait_for_open_port(9418)
-    # To fwupdmgr itself, Enter, Ctrl+D, a closed terminal and an earlier y would mean yes to its question.
-    assert answer("") == answer("n") == (0, "1.2.2", 0)
-    for answers in ("y", "n"), ("y", r"\x04"), ("y", "close"), (r"y\ry", "n"):
-        assert answer(*answers) == (0, "1.2.2", 1), answers
-    assert answer("y", "", "n") == (0, "1.2.2", 2)
-    assert answer("y", r"\x03") == (130, "1.2.2", 1)
-    machine.succeed("fwupdmgr modify-config test WriteSupported false </dev/null")
-    assert answer("y", "y") == (1, "1.2.2", 1)
-    machine.succeed("fwupdmgr modify-config test WriteSupported true </dev/null")
-    assert answer("y", "y") == (0, "1.2.4", 1)
+# fwupd's fake webcam has old firmware until the end of this, and the newest in all later subtests.
+with subtest("New firmware is only mentioned"), nothing_changes():
+    up_to_date = ["System: already up to date.", "Flatpak apps: up to date."]
+    hint = "Firmware updates are available. To install them: fwupdmgr update"
+    assert update() == (0, [*up_to_date, hint])
+    machine.succeed("systemctl kill --signal=STOP fwupd")  # it never answers
+    start = time.monotonic()
+    assert update() == (0, up_to_date)
+    assert time.monotonic() - start < 120, "waited too long for fwupd"  # fwupdmgr itself gives up after 200 s
+    # The same firmware, needing a step by hand.
+    machine.succeed("cd /etc/fwupd/remotes.d; xml=$(sed -n 's|^MetadataURI=file://||p' fwupd-tests.conf); "
+                    "cp -r --no-preserve=mode $(dirname $xml) /srv/firmware; "
+                    "sed -i 's|</provides>|&<requires><client>update-action</client></requires>|' /srv/firmware/$(basename $xml); "
+                    "sed -i \"s|^MetadataURI=.*|MetadataURI=file:///srv/firmware/$(basename $xml)|\" fwupd-tests.conf; systemctl restart fwupd")
+    machine.fail("fwupdmgr get-updates </dev/null")  # without a terminal it isn't listed
+    assert update() == (0, [*up_to_date, hint])
+    machine.succeed("script -qec 'fwupdmgr update --assume-yes' /dev/null </dev/null")  # fails if there's nothing to install
 
 with subtest("Nothing to update"), nothing_changes():
     assert update() == (0, ["System: already up to date.", "Flatpak apps: up to date."])

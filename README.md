@@ -47,8 +47,10 @@ Developers can start with `nix profile add nixpkgs#nodejs nixpkgs#gcc nixpkgs#gn
 password once. If the new version can't be downloaded or built, your system stays as it was. If a
 new version misbehaves, restart and pick the previous one in the boot menu.
 
-If there is new firmware for your computer or a device, the command ends by asking whether you want
-to look at it, and installs nothing without your `y`.
+When it says that firmware updates are available, install them with `fwupdmgr update` (Enter means
+yes), and have your recovery key at hand if Windows on the same computer uses BitLocker. A BIOS update
+installs when the computer restarts, so restart before the next `nuxos update`, which may delete the
+waiting files.
 
 Dux itself checks only for Flatpak updates, so it can say "Up to date" when NuxOS isn't.
 

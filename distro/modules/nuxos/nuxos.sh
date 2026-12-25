@@ -2,7 +2,7 @@
 # `set -euo pipefail` in front. It starts itself again as root, so sudo asks for the password
 # once, and leaves root only for the caller's own Flatpak apps.
 if [[ $* != update ]]; then
-    echo "usage: nuxos update    update the system and Flatpak apps, and offer new firmware" >&2
+    echo "usage: nuxos update    update the system and Flatpak apps" >&2
     exit 2
 fi
 ((EUID == 0)) || exec sudo "$0" update
@@ -100,25 +100,11 @@ if ! [[ /run/booted-system/kernel -ef /run/current-system/kernel &&
     /run/booted-system/kernel-modules -ef /run/current-system/kernel-modules ]]; then
     echo "Restart to use the new kernel."
 fi
-
-# Firmware comes last, because installing a boot loader deletes the firmware that waits on the ESP
-# for a restart. After an error, that error stays the last thing on the screen. fwupdmgr leaves out
-# firmware that needs a step by hand unless it runs on a terminal, so `script` gives it one.
-if ((status == 0)) && [[ -t 0 && -t 1 ]] &&
-    script -qec "fwupdmgr get-updates --no-metadata-check --no-unreported-check" /dev/null </dev/null &>/dev/null; then
-    printf '\n'
-    while read -rsn1 -t 0.1; do :; done # keys pressed before the question are no answer to it
-    read -rp "There is new firmware for this computer or its devices. Look at it now? [y/N] " answer || echo
-    if [[ ${answer,,} == @(y|yes) ]]; then
-        # It asks about each device. firmware-questions.c makes only a typed y a yes there, too.
-        LD_PRELOAD=$FIRMWARE_QUESTIONS fwupdmgr update --no-metadata-check || {
-            status=1
-            echo "Firmware: not all updated. The error is above. The next nuxos update offers it again."
-        }
-        capsules=("$(bootctl --print-esp-path 2>/dev/null || true)"/EFI/nixos/fw/*.cap)
-        if [[ -e ${capsules[0]} ]]; then
-            echo "Restart before the next update or rebuild, which would delete the firmware that waits for the restart."
-        fi
-    fi
+# Only a hint, because firmware should never change unnoticed, and `fwupdmgr update` without a
+# terminal installs it without asking. Also without a terminal, fwupdmgr leaves out firmware that
+# needs a step by hand, so `script` gives it one.
+if ((status == 0)) && timeout --foreground 30 script -qec \
+    "fwupdmgr get-updates --no-metadata-check --no-unreported-check" /dev/null </dev/null &>/dev/null; then
+    echo "Firmware updates are available. To install them: fwupdmgr update"
 fi
 exit "$status"
