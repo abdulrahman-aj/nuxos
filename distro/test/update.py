@@ -287,15 +287,14 @@ with subtest("A bad update: start the old version, and only something newer repl
     assert update()[0] == 0
     updated_to("newkernel")
 
-# `next` is on the list. The user's own change isn't, because it has the same NuxOS as `first`.
-with subtest("Going back again and again skips a release that was left"):
+with subtest("Going back again and again skips a bad release and a bad change of the user's own"):
     with nothing_changes():
         machine.succeed(f"chattr +i $(realpath {HOST})")
         status, out = nuxos("rollback")
         machine.succeed(f"chattr -i $(realpath {HOST})")
         assert status == 1 and "not rolled back. The error is above. Nothing changed." in out[0], out
     newest = running()
-    for system in (mine, changed, first):
+    for system in (mine, first):
         assert nuxos("rollback")[0] == 0
         restart()
         assert running() == system and machine.succeed(f"cat {HOST}/flake.lock") == lock
@@ -306,7 +305,21 @@ with subtest("Changing one's mind: a version that was left, started from the boo
     assert status == 0 and "the running version stays" in out[0], out
     updated_to("newkernel")
     assert update()[1][0] == "System: already up to date."
-    assert machine.succeed("su - tester -c 'cat /var/lib/nuxos/left'").split() == [left_rev]
+    left = machine.succeed("su - tester -c 'cat /var/lib/nuxos/left'").split()
+    assert sorted(left) == sorted([changed, bad, left_rev, mine]), left
+
+with subtest("After an update that failed on a full /boot, the next one repairs the boot menu"):
+    publish("next")
+    machine.succeed("touch /var/boot-full")
+    status, out = update()
+    assert status == 1 and "switching to it failed" in out[0], out
+    status, out = update()
+    assert status == 1 and "the boot menu could not be set to start it" in out[0], out
+    machine.succeed("rm /var/boot-full")
+    status, out = update()
+    assert status == 0 and "which starts after a restart" in out[0], out
+    restart()
+    updated_to("next")
 
 with subtest("Anything but `update` and `rollback` prints the usage"), nothing_changes():
     for args in ("", "upgrade", "update now", "rollback now", "--help"):

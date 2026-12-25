@@ -33,9 +33,9 @@
       nix.settings = { experimental-features = [ "nix-command" "flakes" ]; substituters = lib.mkForce [ ]; };
       nix.enable = true; # off in test VMs, as is the next one
       system.switch.enable = true;
-      # Only remembers the default, which update.py then starts. A real boot loader would need a disk
+      # Only remembers the default, which update.py then starts, unless "/boot is full". A real boot loader would need a disk
       # image with the whole system. test/generations.nix has one.
-      boot.loader.external = { enable = true; installHook = pkgs.writeShellScript "boot-loader" "echo $1 >/var/boot-default"; };
+      boot.loader.external = { enable = true; installHook = pkgs.writeShellScript "boot-loader" "[ ! -e /var/boot-full ] && echo $1 >/var/boot-default"; };
       virtualisation.writableStoreUseTmpfs = false; # systems built here must survive a restart
       services.flatpak.enable = true;
       services.fwupd.daemonSettings.TestDevices = true; # a webcam with firmware 1.2.2, and 1.2.4 for it

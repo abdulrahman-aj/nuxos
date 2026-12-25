@@ -16,7 +16,7 @@ if ! flock --nonblock "$running"; then
 fi
 
 profile=/nix/var/nix/profiles/system
-left=/var/lib/nuxos/left # the NuxOS revisions that the user went back from, one on each line
+left=/var/lib/nuxos/left # what the user went back from: NuxOS revisions and systems, one on each line
 rolled_back=/run/nuxos-rolled-back # the system that `nuxos rollback` chose for the next start
 tmp=$(mktemp -d)
 staged=
@@ -34,9 +34,11 @@ lock=$(realpath "$flake/flake.lock")
 # Beside the old lock, with its owner, to be renamed later: a full disk stops everything here.
 stage_lock() { staged=$(mktemp "$lock.XXXXXX") && cp -p --attributes-only "$lock" "$staged" && cat "$1" >"$staged"; }
 
-# The NuxOS revision that a lock names. Empty for a source without revisions.
-revision() { jq -r '.nodes[.nodes[.root].inputs.nuxos].locked.rev // empty' "$1"; }
-was_left() { grep -qsxF "$1" "$left"; }
+# The NuxOS revision that a lock names. Nothing if the host's input has no revision or another name.
+revision() { jq -r '.nodes[.nodes[.root].inputs.nuxos].locked.rev // empty' "$1" 2>/dev/null || true; }
+# A system's lines in the list. The user's own changes make another system of the same revision.
+lines() { realpath "$1" && revision "$1/etc/nuxos/flake.lock"; }
+was_left() { grep -qsxFf - "$left"; } # any of the lines it reads
 
 update_system() {
     local old new before installed changed latest locked source dir switched=true
@@ -48,10 +50,15 @@ update_system() {
         return
     fi
     latest=$(revision "$tmp/new.lock") locked=$(revision "$tmp/old.lock")
-    if [[ $latest != "$locked" ]] && was_left "$latest"; then
+    if [[ $latest != "$locked" ]] && was_left <<<"$latest"; then
         results+=("System: not updated, because the newest NuxOS is the version that you went back from. The next one installs as usual.")
         return
-    elif [[ ! $profile -ef /run/current-system && $latest == "$locked" ]]; then
+    elif [[ $latest && $latest == "$locked" && ! $profile -ef /run/current-system ]]; then
+        # After an update that failed at the boot menu, a restart wouldn't start the installed one.
+        if ! "$profile/bin/switch-to-configuration" boot; then
+            fail "System: the installed version isn't the running one, and the boot menu could not be set to start it. The error is above."
+            return
+        fi
         results+=("System: not updated. There is no newer NuxOS, and the running version isn't the installed one, which starts after a restart."
             "If you started an older version from the boot menu and want to stay on it, run: nuxos rollback")
         return
@@ -115,7 +122,7 @@ rollback_system() {
         if [[ $link -ef $profile ]]; then
             older=true
         elif [[ $link -ef /run/current-system ]] || { $older && [[ $profile -ef /run/current-system ]] &&
-            ! was_left "$(revision "$link/etc/nuxos/flake.lock")"; }; then
+            ! lines "$link" | was_left; }; then
             target=$link number=${link##*system-}
             break
         fi
@@ -124,10 +131,10 @@ rollback_system() {
         fail "System: not rolled back, because there is no earlier version, or the running one isn't in the boot menu."
         return
     fi
-    # The new list has the installed version, if it's newer than the target, and not the target's.
+    # The new list has the installed version, if it's newer than the target, but not the target.
     if ! { stage_lock "$target/etc/nuxos/flake.lock" && install -d "${left%/*}" && touch "$left" &&
-        { cat "$left" && { ! $older || revision "$profile/etc/nuxos/flake.lock"; }; } |
-        awk -v target="$(revision "$staged")" '$0 != target && !seen[$0]++' >"$left.new" && chmod a+r "$left.new"; }; then
+        { cat "$left" && { ! $older || lines "$profile"; }; } |
+        awk 'NR == FNR { seen[$0]++; next } !seen[$0]++' <(lines "$target") - >"$left.new" && chmod a+r "$left.new"; }; then
         fail "System: not rolled back. The error is above. Nothing changed."
         return
     fi
