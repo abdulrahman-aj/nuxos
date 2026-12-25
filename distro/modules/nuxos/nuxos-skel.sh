@@ -9,7 +9,7 @@ list=$STATE_DIRECTORY/starter-files home=$(realpath ~)
 # in config.kdl, and Dux reads config.d over settings.json. Dux itself writes a settings.json too, so
 # it's the user's own only if NuxOS never copied a file for Dux.
 own=()
-[[ -s ~/.config/niri/config.kdl ]] && ! grep -q '^include "/etc/nuxos/' ~/.config/niri/config.kdl &&
+[[ -e ~/.config/niri/config.kdl ]] && ! grep -q '^include "/etc/nuxos/' ~/.config/niri/config.kdl &&
     own+=(-not -path '*/niri/dms/*')
 [[ -e ~/.config/dms/settings.json ]] && ! grep -qs '^\.config/dms/' "$list" &&
     own+=(-not -path '*/dms/config.d/*')
@@ -17,13 +17,14 @@ find -L . -type f "${own[@]}" -printf '%P\n' | while read -r f; do
     grep -qsxF "$f" "$list" && continue
     # Neither the file nor a folder above it may be a link: it can lead into the user's dotfiles.
     [[ $(realpath -m "$home/$f") == "$home/$f" ]] || continue
-    # An empty file counts as missing, because Dux makes one of each of its Niri files that it lacks.
+    # Dux makes an empty one of each of its Niri files that it lacks. Any other empty file may be one
+    # that a program of the user's is about to fill.
+    [[ $f != */niri/dms/* ]] || find "$home/$f" -maxdepth 0 -type f -empty -delete 2>/dev/null
     # In place only once it's complete and on the disk, or half a file would pass for the user's own.
     # `none-fail` never replaces a file, not even one that the user's program wrote a moment ago.
     new=$home/$f.nuxos-new
-    [[ -s $home/$f ]] || { install -Dvm644 "$f" "$new" && sync "$new" &&
-        { find "$home/$f" -maxdepth 0 -type f -empty -delete 2>/dev/null
-            mv -T --update=none-fail "$new" "$home/$f"; }; } || rm -f "$new"
+    [[ -e $home/$f ]] || { install -Dvm644 "$f" "$new" && sync "$new" &&
+        mv -T --update=none-fail "$new" "$home/$f"; } || rm -f "$new"
     # Also what an earlier login copied but couldn't add to the list.
     if cmp -s "$f" "$home/$f"; then echo "$f" >>"$list"; fi
 done

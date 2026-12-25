@@ -77,11 +77,13 @@ rm "$root/.config/niri"
 login
 has "$config" "$binds"
 
-new_home empty # config.kdl counts as missing, so the shortcuts come with it
-mkdir -p "$root/.config/niri"
-: >"$root/$config"
+new_home filled # one of Dux's Niri files has the user's own shortcuts, and another file is still empty
+put "$binds" mine
+: >"$root/.bash_profile"
 login
-has "$config" "$binds"
+has "$config"
+[[ $(<"$root/$binds") == mine ]] || fail "the user's shortcuts were replaced"
+[[ ! -s $root/.bash_profile ]] || fail "a file that a program was about to fill was replaced"
 
 new_home busy # a program of the user's writes the file just before ours goes in its place
 # shellcheck disable=SC2329 # the script calls it
