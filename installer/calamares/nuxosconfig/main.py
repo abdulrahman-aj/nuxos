@@ -15,6 +15,7 @@ import math
 import os
 import re
 import shutil
+import subprocess
 
 import libcalamares
 
@@ -137,6 +138,11 @@ def run():
         config = append(render(template, wizard_values(gs)), swap_settings(root) + nvidia_settings(gs.value("nuxosNvidiaDriver")))
     except ValueError as e:
         return ("Could not write the NuxOS configuration", str(e))
+    # Asked here instead of written into this job's settings, which would then change with every commit,
+    # and the VM tests would take each commit for another installer. An ISO can have none.
+    revision = subprocess.getoutput("nixos-version --configuration-revision")
+    if re.fullmatch("[0-9a-f]{40}(-dirty)?", revision):
+        config = f"# Written by NuxOS's installer at {revision}.\n" + config
 
     etc = os.path.join(root, "etc/nixos")
     os.makedirs(etc, mode=0o755, exist_ok=True)
