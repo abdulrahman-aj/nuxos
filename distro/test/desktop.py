@@ -27,13 +27,14 @@ shot("boot1-portal")
 if "dev.duxlabs.files.chooser" in chooser:
     # Finish the choice and see the file reach the caller. Close Dux's first-run
     # window (Welcome or What's New), which covers the chooser. The rest is blind input: focus the
-    # file list, type the name, press Enter.
+    # file list, select the file, press Enter. One letter, which no other name in the home starts
+    # with: after a second without a key, the chooser takes the next letter for a new name.
     user("niri msg -j windows | jq '.[] | select(.app_id // \"\" | test(\"TextEditor|duxlabs.files\") | not).id' | "
          "xargs -rn1 niri msg action close-window --id")
     settle(2, "the chooser takes the focus")
     click(900, 700)
-    machine.send_chars("nuxos-pick")
-    settle(2, "the chooser takes the typed name")
+    machine.send_key("n")
+    settle(2, "the chooser selects the file")
     shot("boot1-portal-typed")
     machine.send_key("ret")
     check("portal: chosen file opens in the GTK caller",
