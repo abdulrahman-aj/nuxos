@@ -191,7 +191,9 @@ in
         paths = [ final.calamares ];
         nativeBuildInputs = [ final.makeWrapper ];
         postBuild = ''
+          # QT_NO_SYNTHESIZED_BOLD: as in distro/modules/nuxos/desktop.nix, whose settings pkexec drops.
           wrapProgram $out/bin/calamares \
+            --set QT_NO_SYNTHESIZED_BOLD 1 \
             --prefix XDG_DATA_DIRS : ${final.calamares-nixos-extensions}/share \
             --prefix XDG_CONFIG_DIRS : ${final.calamares-nixos-extensions}/etc \
             --add-flag --xdg-config
