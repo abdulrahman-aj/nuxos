@@ -10,7 +10,8 @@ window-rule {
 }
 
 // 630 is what fits a 1280x720 screen: the installer can open before the bar, which then pushes it down.
-// The smallest size is Calamares's own, which iso.nix has to remove. Below it, the password fields overlap.
+// 800x520 is the least that Calamares allows itself, and iso.nix has to take that away. In a much narrower
+// window, the password fields overlap.
 // In every language, the wizard's title has the name in it and the dialogs' titles don't.
 window-rule {
     match app-id="calamares" title="NuxOS"
