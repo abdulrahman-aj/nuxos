@@ -324,6 +324,7 @@ with subtest("Adding and removing apps changes whole lines of apps.nix, and noth
         assert nuxos("add vlc", "n") == (1, ["Nothing changed."])
         assert machine.execute("nuxos add vlc </dev/null")[0] == 1  # no answer isn't a yes
         for command, says in {"add ripgrep": "ripgrep is in your apps already.", "remove vlc": "vlc has no line in your list",
+                              "remove firefox.enable": "firefox.enable has no line in your list",
                               "disable ripgrep": "nuxos remove ripgrep"}.items():
             status, out = nuxos(command)
             assert status == 1 and says in out[0], (command, out)
@@ -342,10 +343,27 @@ with subtest("Setting something up, which replaces the app and takes its group a
         assert status == 1 and "nuxos disable docker" in out[0], out
     out = changed_apps("disable docker", took=[f"{DOCKER} # instead of the app docker"])
     assert "nuxos add pkgs.docker" in out[0], out
-    member = f'{DOCKER} users.groups.docker.members = [ "tester" ];'
-    changed_apps("enable docker", "y y", added=[member])
-    out = changed_apps("disable docker", took=[member])
-    assert out == ["virtualisation.docker: disabled."], out
+
+with subtest("Joining a group ends with the setting, also after a formatter, and a line of one's own stays"):
+    machine.succeed(f"nixfmt {HOST}/apps.nix")
+    before = apps()
+    assert nuxos("enable docker", "y y")[0] == 0
+    machine.succeed(f"nixfmt {HOST}/apps.nix")
+    assert "users.groups.docker.members" in "".join(apps())
+    assert nuxos("disable docker") == (0, ["virtualisation.docker: disabled."]) and apps() == before, apps()
+    # Two members, which the formatter puts on lines of their own.
+    assert nuxos("enable docker", "y y")[0] == 0
+    machine.succeed(f"sed -i 's/\"tester\"/& \"other\"/' {HOST}/apps.nix; nixfmt {HOST}/apps.nix")
+    status, out = nuxos("disable docker")
+    assert status == 0 and "still has users.groups.docker.members" in out[0] and '    "other"' in apps(), out
+    write(f"{HOST}/apps.nix", "\n".join(before).rstrip())
+    # What `disable` finds but can't take out as a whole line, it leaves alone, and says so.
+    for line in (f"{DOCKER} ", "  virtualisation.docker.enable  = true;", f'{DOCKER} users.groups.wheel.members = [ "tester" ];'):
+        write(f"{HOST}/apps.nix", "\n".join([*before[:-2], line, "}"]))
+        with apps_stay():
+            status, out = nuxos("disable docker")
+            assert status == 1 and "nuxos edit apps.nix" in out[0] and out[-1] == "Nothing changed.", (line, out)
+    write(f"{HOST}/apps.nix", "\n".join(before).rstrip())
 
 with subtest("What can't be added: an app that doesn't build, and a file that a person wrote in another way"), apps_stay():
     status, out = nuxos("add nobuild")
@@ -408,8 +426,15 @@ with subtest("Going back from a change of the user's own"):
     machine.succeed(f"{AS_SUDO} nixos-rebuild switch --no-reexec --flake $(realpath {HOST})#nuxos >&2")
     changed = running()
     assert changed != first
+    # Meanwhile an `add` waits for its answer, and must not cancel the rollback when it gets a yes.
+    machine.succeed("mkfifo /tmp/answer; (exec 3<>/tmp/answer; "
+                    f"{AS_SUDO} nuxos add oldapp <&3 >/tmp/add-out 2>&1; echo $? >/tmp/add-status) >&2 &")
+    machine.wait_until_succeeds("grep 'The app oldapp' /tmp/add-out", timeout=60)
     status, out = nuxos("rollback")
     assert status == 0 and "System: rolled back to the version installed on 20" in out[0] and "NuxOS itself stays the same" in out[1] and "stay as they are" in out[2], out
+    machine.succeed("echo y >/tmp/answer")
+    machine.wait_until_succeeds("test -s /tmp/add-status", timeout=60)
+    assert "can't be applied now" in machine.succeed("cat /tmp/add-out") and "    oldapp" not in apps()
     assert machine.succeed(f"readlink -f {PROFILE}").strip() == first
     with nothing_changes():
         assert "already rolled back" in nuxos("rollback")[1][0]

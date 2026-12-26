@@ -177,12 +177,12 @@ confirm() { # QUESTION DEFAULT. Without a terminal, it's a no.
 }
 
 # In apps.nix as the template has it, an app is a line of the list, and a setting a line with two
-# spaces. What a person writes in another way isn't touched.
+# spaces. What a person writes in another way isn't touched, but `settings` finds it, to say so.
 list='/^  environment\.systemPackages = with pkgs; \[$/,/^  \]/'
 app() { local name=${1#pkgs.}; echo "^    (pkgs\.)?${name//./\\.}( *#.*)?\$"; }
 in_list() { sed -n "$list p" "$tmp/old" | grep -qE "$(app "$1")"; }
 drop() { sed -Ei "$list { /$(app "$1")/d }" "$tmp/new"; }
-settings() { sed -nE "s/^  (([A-Za-z0-9_.-]+\.)?${1//./\\.})\.enable = true;.*/\1/p" "$tmp/old"; }
+settings() { sed -nE "s/^ *(([A-Za-z0-9_.-]+\.)?${1//./\\.})\.enable *= *true *;.*/\1/p" "$tmp/old"; }
 insert() { # ADDRESS CLOSING LINE...: before the line CLOSING
     local lines
     lines=$(printf '\\n%s' "${@:3}")
@@ -193,9 +193,9 @@ insert() { # ADDRESS CLOSING LINE...: before the line CLOSING
 
 # Asks, and makes the change in $tmp/new. Fails if there is nothing to build.
 change_apps() {
-    local command=$1 name line package group
-    set -- "${@%.enable}" # as the options are written
+    local command=$1 name lines package group
     shift
+    [[ $command != *able ]] || set -- "${1%.enable}" # as the options are written
     what=$* note= # for the messages
     cp "$flake/apps.nix" "$tmp/old" && cp "$tmp/old" "$tmp/new" || return
     for name; do
@@ -206,7 +206,7 @@ change_apps() {
         elif [[ $command == remove ]]; then
             if in_list "$name"; then
                 drop "$name"
-            elif [[ $(settings "$name") ]]; then
+            elif [[ $(settings "${name%.enable}") ]]; then
                 fail "$name is a setting. To turn it off: nuxos disable $name"
             else
                 fail "$name has no line in your list of apps. To look for it: nuxos edit apps.nix"
@@ -229,14 +229,14 @@ change_apps() {
             package=
         fi
         confirm "Enable it? [y/N]" n || return
-        line="  $what.enable = true;"
+        lines=("  $what.enable = true;${package:+ # instead of the app $package}")
         if [[ $group && ${SUDO_USER-} ]]; then
             echo "NixOS says: $(jq -r .group.says "$tmp/answer")"
             echo "Members need no sudo for that, from their next login on. Every program you run then has the same right, which for some groups, such as docker, is as good as root."
-            # On the same line, so that it goes away with the setting.
-            ! confirm "Join the group $group? [y/N]" n || line+=" users.groups.$group.members = [ \"$SUDO_USER\" ];"
+            # The comment has `disable` take it out too. On the setting's own line, a formatter would split them.
+            ! confirm "Join the group $group? [y/N]" n || lines+=("  users.groups.$group.members = [ \"$SUDO_USER\" ]; # with $what")
         fi
-        insert '$' '}' "$line${package:+ # instead of the app $package}"
+        insert '$' '}' "${lines[@]}"
         [[ ! $package ]] || drop "$package" # last, because insert looks for a difference
         ;;
     disable)
@@ -244,9 +244,16 @@ change_apps() {
         if [[ $what == *$'\n'* ]]; then
             fail "Several settings have that name. Run one of these:"$'\n'"  nuxos disable ${what//$'\n'/$'\n'  nuxos disable }"
         elif [[ $what ]]; then
-            package=$(sed -n "s/^  ${what//./\\.}\.enable = .*# instead of the app //p" "$tmp/old")
+            name=${what//./\\.}
+            package=$(sed -n "s/^  $name\.enable = .*# instead of the app //p" "$tmp/old")
             [[ ! $package ]] || note=" That took $package away too, which was one of your apps before. To get it back, run: nuxos add pkgs.$package"
-            sed -Ei "/^  ${what//./\\.}\.enable = true;( users\.groups\.[^ ]+ = \[ \"[^\"]*\" \];)?( *#.*)?$/d" "$tmp/new"
+            sed -Ei "/^  $name\.enable = true;( *#.*)?\$/d" "$tmp/new"
+            ! cmp -s "$tmp/old" "$tmp/new" ||
+                fail "The line with $what.enable isn't written as expected. To change it yourself, run: nuxos edit apps.nix"
+            sed -Ei "/^  users\.groups\.[^ ]+\.members = \[[^]]*\]; # with $name\$/d" "$tmp/new"
+            # Whatever else makes somebody a member, unless it goes with another setting.
+            group=$(sed -nE "/# with $name\$/! { /# with [^ ]+\.[^ ]+\$/d }; s/^[^#]*(users\.groups\.[^ =]+\.members) *=.*/\1/p" "$tmp/new" | paste -sd ' ')
+            [[ ! $group ]] || note+=" Your apps.nix still has $group, so those members stay. To change that, run: nuxos edit apps.nix"
         elif in_list "$1"; then
             fail "$1 is one of your apps. To take it out: nuxos remove $1"
         else
@@ -367,6 +374,7 @@ update | rollback) take_lock ;;
     installed_runs || exit
     if change_apps "$@"; then
         take_lock
+        installed_runs || exit # again, because a rollback may have run during the question
         ! build_and_switch "$what" "${1%e}ed" apps.nix || results+=("$what: ${1%e}ed.$note")
     else
         fail "Nothing changed."

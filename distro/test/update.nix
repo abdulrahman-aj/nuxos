@@ -45,7 +45,7 @@
       users.users.tester = { isNormalUser = true; password = "nuxos-test"; extraGroups = [ "wheel" ]; };
       # Every sudo asks again, so a second one shows up as a second question.
       security.sudo.extraConfig = "Defaults timestamp_timeout=0";
-      environment.systemPackages = with pkgs; [ expect git jq ];
+      environment.systemPackages = with pkgs; [ expect git jq nixfmt ];
       environment.etc."nuxos-test/update.exp".source = ./guest/update.exp;
       # An editor that waits for /tmp/edits, and replaces the file with the next line of that. It fails
       # after a line that ends in FAIL, and doesn't save one that is only that.
