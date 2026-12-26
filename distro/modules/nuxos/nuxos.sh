@@ -15,7 +15,7 @@ If you started an older version from the boot menu and want to stay on it, run: 
 # As the user, whose editor it is. It gets a copy, because the file may change while it's open, such as
 # by `nuxos add`. The steps that need root ask sudo, which remembers the password for a few minutes.
 edit() {
-    local flake installed answer='' status=0 partly=false
+    local flake git installed answer='' status=0 partly=false
     ((EUID)) || { echo "Run this without sudo. It asks for the password itself." >&2; return 1; }
     installed_runs
     set -- "${1#/etc/nixos/}"
@@ -48,9 +48,11 @@ edit() {
             echo "The edit is undone."
             $partly || return 0 # otherwise the system has to go back too
         fi
-        # Git may not track the lock. Nix would then take the newest NuxOS, write that into the lock and add it to Git,
-        # as root. If .gitignore names it, that still happens.
-        sudo -u "#$(stat -c %u "$flake")" git -C "$flake" add --intent-to-add flake.lock 2>/dev/null || true
+        # Git may not track the lock, or even ignore it. Nix would then take the newest NuxOS, write that into the lock
+        # and add it to Git, as root. A lock that Git has stays, because adding it would end a merge conflict.
+        git=(sudo -u "#$(stat -c %u "$flake")" git -C "$flake")
+        "${git[@]}" ls-files --error-unmatch flake.lock &>/dev/null ||
+            "${git[@]}" add --force --intent-to-add flake.lock 2>/dev/null || true
         if [[ $file -ef /etc/nixos/flake.nix ]]; then
             # A new input goes into the lock first: without Git, Nix builds from a copy made before that, and the
             # system would keep the old lock. nixos-rebuild shows any error. Without --output-lock-file, Nix would
@@ -324,7 +326,7 @@ change_apps() {
     ((status == 0))
 }
 
-# /etc/nixos as it is. NuxOS stays the same, because only a new input in flake.nix changes the lock.
+# /etc/nixos as it is. NuxOS stays the same, because only a new or changed input in flake.nix changes the lock.
 apply_settings() {
     local before
     if ! { cp "$flake/flake.lock" "$tmp/old" && nix flake lock "$flake" --reference-lock-file "$tmp/old" --output-lock-file "$tmp/new"; }; then
