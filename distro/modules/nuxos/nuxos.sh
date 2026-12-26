@@ -45,6 +45,8 @@ edit() {
             echo "Not applied, and this changed nothing in the running system. The last lines of the error say why."
         fi
         read -rp "Edit again (e), undo the edit (u), or leave it for later (Enter)? " answer
+        # The password first, because the file may change while sudo waits for it.
+        [[ $answer != [eu] ]] || sudo -v || true
         if [[ $(<"$file") != "$edited" ]]; then
             echo "$file was changed elsewhere meanwhile, so it stays as it is now. To go on, run nuxos edit again."
             return 1

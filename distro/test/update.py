@@ -293,7 +293,7 @@ with subtest("Editing the settings: nothing changed, a change, a mistake undone,
     assert machine.succeed(f"cat {HOST}/personal.nix") == "{ }\n"
     machine.succeed("rm /var/boot-full")
     assert edit(["{ }"])[0] == 0 and running() == before
-    # Corrected in a second terminal, while the first one asks what to do about a mistake.
+    # Corrected in a second terminal, while the first one waits for the password to undo a mistake.
     save(["{ typo"])
     machine.succeed(f"touch /tmp/hold; (su - tester -c '{NUXOS} u edit' >/tmp/first 2>&1 && echo 0 || echo $?) >/tmp/first-status &")
     machine.wait_until_succeeds("grep 'Edit again' /tmp/first", timeout=60)
