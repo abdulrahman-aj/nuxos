@@ -35,8 +35,9 @@ edit() {
         flock "$running"
         installed=$(realpath "$profile") # only now, because an update may just have changed it
         # Without --no-reexec, a mistake would show its long error twice.
-        # The system keeps the lock that is there when Nix reads it, so a new input in flake.nix goes in first.
-        # As the owner, because Nix also runs `git add`, and root would leave its own files in a user's repository.
+        # A new input in flake.nix goes into the lock first: without Git, Nix builds from a copy made before that,
+        # and the system would keep the old lock. As the owner, because Nix runs `git add` too, and root would
+        # leave its own files in a user's repository.
         if sudo -u "#$(stat -Lc %u "$flake/flake.lock")" nix flake lock "$flake" && sudo nixos-rebuild switch --no-reexec --flake "$flake#nuxos"; then break; fi
         [[ $profile -ef $installed ]] || partly=true
         exec {running}<&- # an answer may take long, and the editor must not inherit the lock

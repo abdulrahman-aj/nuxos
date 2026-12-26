@@ -80,6 +80,14 @@ def edit(texts, answers="", file=""):
     return status, out.replace("\r", "")
 
 
+def edit_input(system):
+    """Give flake.nix a new input and take it out again. The lock in SYSTEM follows, or a rollback would lose the input."""
+    flake = machine.succeed(f"cat {HOST}/flake.nix").replace("\n", " ")
+    for text in (flake.replace("{", '{ inputs.other.url = "git://localhost/nuxos.git?ref=release";', 1), flake):
+        assert edit([text], file="flake.nix")[0] == 0
+        updated_to(system)
+
+
 def settings(system="/run/current-system"):
     return machine.succeed(f"cat {system}/personal.nix").strip()
 
@@ -402,6 +410,9 @@ with subtest("An update fails because nixpkgs dropped an app: it says which, and
     assert update()[0] == 0
     updated_to("newkernel")
 
+with subtest("A new input in a folder without Git, which Nix copies before it changes the lock"):
+    edit_input("newkernel")
+
 with subtest("/etc/nixos as root's repository, then as a link into the user's"):
     machine.succeed(f"cd {HOST} && git init -q && git add . && git commit -qm host")
     publish("base")
@@ -420,12 +431,7 @@ with subtest("/etc/nixos as root's repository, then as a link into the user's"):
     assert edit(["{ }"])[0] == 0
     changed_apps("add vlc", added=["    vlc"])
     updated_to("next")
-    # A new input in flake.nix, and out again. The new system's lock has it too, or a rollback would lose it.
-    flake = machine.succeed(f"cat {HOST}/flake.nix").replace("\n", " ")
-    other = flake.replace("{", '{ inputs.other.url = "git://localhost/nuxos.git?ref=release";', 1)
-    for text in (other, flake):
-        assert edit([text], file="flake.nix")[0] == 0
-        updated_to("next")
+    edit_input("next")
     assert machine.succeed(f"find {dotfiles} ! -user tester") == ""
 
 LEFT = "System: not updated, because the newest NuxOS is the version that you went back from."
