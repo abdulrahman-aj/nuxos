@@ -351,12 +351,14 @@ with subtest("Joining a group ends with the setting, also after a formatter, and
     machine.succeed(f"nixfmt {HOST}/apps.nix")
     assert "users.groups.docker.members" in "".join(apps())
     assert nuxos("disable docker") == (0, ["virtualisation.docker: disabled."]) and apps() == before, apps()
-    # Two members, which the formatter puts on lines of their own.
-    assert nuxos("enable docker", "y y")[0] == 0
-    machine.succeed(f"sed -i 's/\"tester\"/& \"other\"/' {HOST}/apps.nix; nixfmt {HOST}/apps.nix")
-    status, out = nuxos("disable docker")
-    assert status == 0 and "still has users.groups.docker.members" in out[0] and '    "other"' in apps(), out
-    write(f"{HOST}/apps.nix", "\n".join(before).rstrip())
+    # Two members and another form are a person's own, both as written and as formatted.
+    for change in ('s/"tester"/& "other"/', 's/docker.members = .*];/docker = { members = [ "tester" ]; };/'):
+        for formatter in ("true", "nixfmt"):
+            assert nuxos("enable docker", "y y")[0] == 0
+            machine.succeed(f"sed -i '{change}' {HOST}/apps.nix; {formatter} {HOST}/apps.nix")
+            status, out = nuxos("disable docker")
+            assert status == 0 and "still has users.groups.docker" in out[0] and '"tester"' in "".join(apps()), (change, formatter, out)
+            write(f"{HOST}/apps.nix", "\n".join(before).rstrip())
     # What `disable` finds but can't take out as a whole line, it leaves alone, and says so.
     for line in (f"{DOCKER} ", "  virtualisation.docker.enable  = true;", f'{DOCKER} users.groups.wheel.members = [ "tester" ];'):
         write(f"{HOST}/apps.nix", "\n".join([*before[:-2], line, "}"]))
@@ -372,6 +374,10 @@ with subtest("What can't be added: an app that doesn't build, and a file that a 
     written = apps()
     status, out = nuxos("add vlc")
     assert status == 1 and "isn't written as expected" in out[0] and out[1] == "    vlc" and apps() == written, out
+    machine.succeed(f"cat /tmp/apps.nix >{HOST}/apps.nix; sed -i 's|^  environment|  /*\\n&|; s|^  \\];|&\\n  */|' {HOST}/apps.nix")
+    written = apps()
+    status, out = nuxos("add vlc")
+    assert status == 1 and "block comment" in out[0] and apps() == written, out
     machine.succeed(f"cat /tmp/apps.nix >{HOST}/apps.nix")
 
 with subtest("Switching to a system with a new app fails: apps.nix goes with the installed one"):

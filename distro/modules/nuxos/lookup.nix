@@ -135,7 +135,7 @@ rec {
       inherit setting;
       package = if isThere (changes.programs or [ ]) bare then bare else ""; # its own line would be a second copy
       group = lib.optionalAttrs (group != null) { name = group; says = sentence group; };
-      text = [ "Adds: ${setting}.enable = true;" "Brings:" ] ++ show changes
+      text = [ "Adds: ${setting}.enable = true;" ] ++ lib.optional (changes != { }) "Brings:" ++ show changes
         ++ lib.optional (!(changes ? programs) && try (isPackage bare) && !isThere installed bare)
           "It adds no program. For that: nuxos add ${bare}"
         ++ [ "More: https://wiki.nixos.org/w/index.php?search=${bare}" ];

@@ -198,6 +198,10 @@ change_apps() {
     [[ $command != *able ]] || set -- "${1%.enable}" # as the options are written
     what=$* note= # for the messages
     cp "$flake/apps.nix" "$tmp/old" && cp "$tmp/old" "$tmp/new" || return
+    if grep -q '^[^#]*/\*' "$tmp/old"; then # the list could be inside it
+        fail "$flake/apps.nix has a block comment (/* */), which this command can't read. To change the file yourself, run: nuxos edit apps.nix"
+        return 1
+    fi
     for name; do
         if [[ ! $name =~ ^[A-Za-z0-9_-]+(\.[A-Za-z0-9_-]+)*$ ]]; then
             fail "$name can't be a name."
@@ -250,9 +254,9 @@ change_apps() {
             sed -Ei "/^  $name\.enable = true;( *#.*)?\$/d" "$tmp/new"
             ! cmp -s "$tmp/old" "$tmp/new" ||
                 fail "The line with $what.enable isn't written as expected. To change it yourself, run: nuxos edit apps.nix"
-            sed -Ei "/^  users\.groups\.[^ ]+\.members = \[[^]]*\]; # with $name\$/d" "$tmp/new"
-            # Whatever else makes somebody a member, unless it goes with another setting.
-            group=$(sed -nE "/# with $name\$/! { /# with [^ ]+\.[^ ]+\$/d }; s/^[^#]*(users\.groups\.[^ =]+\.members) *=.*/\1/p" "$tmp/new" | paste -sd ' ')
+            sed -Ei "/^  users\.groups\.[^ ]+\.members = \[ \"[^\" ]+\" \]; # with $name\$/d" "$tmp/new"
+            # Whatever else may make somebody a member, unless it goes with another setting.
+            group=$(sed -nE "/# with $name\$/! { /# with [^ ]+\.[^ ]+\$/d }; s/^[^#]*(users\.groups\.[^ =]+) *=.*/\1/p" "$tmp/new" | paste -sd ' ')
             [[ ! $group ]] || note+=" Your apps.nix still has $group, so those members stay. To change that, run: nuxos edit apps.nix"
         elif in_list "$1"; then
             fail "$1 is one of your apps. To take it out: nuxos remove $1"
