@@ -39,7 +39,8 @@ With a mistake in it, a change usually doesn't build, and then nothing changes i
 The last lines of the error say what's wrong and where, and `nuxos edit` offers to open the file again
 or to undo your edit. Another kernel or graphics driver needs a restart.
 
-The editor is nano unless you set `$EDITOR`. Without `nuxos edit`, the same takes two commands:
+The editor is nano unless you set `$EDITOR`. A graphical one needs its option for waiting, such as
+`code --wait`. Without `nuxos edit`, the same takes two commands:
 `sudoedit /etc/nixos/personal.nix` and `sudo nixos-rebuild switch`.
 
 ## Terminal tools

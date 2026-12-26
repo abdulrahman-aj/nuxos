@@ -252,13 +252,26 @@ with subtest("Editing the settings: nothing changed, a change, a mistake undone,
         status, out = edit(["{ }"])
         assert status == 0 and "Nothing changed." in out and running() == before, out
         status, out = edit(["{ typo"], "u")
-        assert status == 0 and "error: syntax error" in out and "nothing changed in the running system" in out, out
+        assert status == 0 and "error: syntax error" in out and "changed nothing in the running system" in out, out
         assert machine.succeed(f"cat {HOST}/personal.nix") == "{ }\n" and running() == before
+        # Undoing goes back to the text before the first edit, also after an editor that failed.
+        for second in ("{ typo again", "FAIL"):
+            status, out = edit(["{ typo", second], "e u")
+            assert status == 0 and machine.succeed(f"cat {HOST}/personal.nix") == "{ }\n", (second, out)
+        status, out = edit(["{ } # saved, then FAIL"])
+        assert status == 0 and settings() == "{ } # saved, then FAIL", out
+        assert edit(["{ }"])[0] == 0 and running() == before
         status, out = edit(["{ typo", "{ typo again", "{ } # corrected"], "e e")
         assert status == 0 and "Done." in out and settings() == settings(PROFILE) == "{ } # corrected", out
         status, out = edit(["{ typo"])
         assert status == 1 and "The edit stays" in out and machine.succeed(f"cat {HOST}/personal.nix") == "{ typo\n", out
         assert edit(["{ }"])[0] == 0 and running() == before
+    # An update that finishes while the edit waits for it isn't taken for a part of the edit.
+    machine.succeed("rm /tmp/editors; flock /run/nuxos-update.lock sh -c 'until [ -e /tmp/editors ]; do sleep 0.1; done; "
+                    f"sleep 3; nix-env -p {PROFILE} --set {SYSTEMS['next']}' >&2 &")
+    status, out = edit(["{ typo"], "u")
+    assert status == 0 and "changed nothing in the running system" in out, out
+    machine.succeed(f"nix-env -p {PROFILE} --set {before}")
     # It builds, but switching to it fails, so undoing it has to switch back.
     status, out = edit(["{ } # badswitch"], "u")
     assert status == 0 and "Not fully applied." in out and "The edit is undone." in out and "Done." in out, out
@@ -300,7 +313,7 @@ with subtest("Going back from a change of the user's own"):
         assert "already rolled back" in nuxos("rollback")[1][0]
         assert "isn't the installed one, which starts after a restart" in update()[1][0]
         status, out = machine.execute("su - tester -c 'nuxos edit 2>&1'")
-        assert status == 1 and "a change can't be applied now" in out, out
+        assert status == 1 and "change can't be applied now" in out, out
     restart()
     assert running() == first and state() == before
     write(f"{HOST}/personal.nix", "{ }")
@@ -366,6 +379,9 @@ with subtest("After an update that failed on a full /boot, the next one repairs 
     machine.succeed("touch /var/boot-full")
     status, out = update()
     assert status == 1 and "switching to it failed" in out[0], out
+    restart()  # still into the old one, so `nuxos edit` has to name another way out
+    status, out = machine.execute("su - tester -c 'nuxos edit 2>&1'")
+    assert status == 1 and "run: nuxos update" in out, out
     status, out = update()
     assert status == 1 and "the boot menu could not be set to start it" in out[0], out
     machine.succeed("rm /var/boot-full")
@@ -373,8 +389,11 @@ with subtest("After an update that failed on a full /boot, the next one repairs 
     assert status == 0 and "which starts after a restart" in out[0], out
     restart()
     updated_to("next")
+    assert edit(["{ } # after the repair"])[0] == 0
 
 with subtest("Anything else prints the usage"), nothing_changes():
     for args in ("", "upgrade", "update now", "rollback now", "edit one two", "--help"):
         status, out = machine.execute(f"su - tester -c 'nuxos {args} 2>&1'")
         assert status == 2 and out.startswith("usage: nuxos update"), (args, status, out)
+    status, out = machine.execute("nuxos edit 2>&1")
+    assert status == 1 and "without sudo" in out, out

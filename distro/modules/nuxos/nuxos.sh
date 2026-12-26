@@ -6,12 +6,13 @@ update_lock=/run/nuxos-update.lock
 # As the user, whose editor it is. The steps that need root ask sudo, which remembers the password
 # for a few minutes.
 edit() {
-    local file flake installed answer
+    local file flake installed answer partly=false
+    ((EUID)) || { echo "Run this without sudo. It asks for the password itself." >&2; return 1; }
     # Applying a change would switch to the installed version, which may be the one that somebody
     # just left through the boot menu.
     if [[ ! $profile -ef /run/current-system ]]; then
-        echo "The running version isn't the installed one, so a change can't be applied now. If an update is running, wait for it. Otherwise restart first." \
-            "If you started an older version from the boot menu and want to stay on it, run: nuxos rollback" >&2
+        echo "A change can't be applied now, because the running version isn't the installed one. Wait for a running update, or restart. If that doesn't help, run: nuxos update
+If you started an older version from the boot menu and want to stay on it, run: nuxos rollback" >&2
         return 1
     fi
     file=$(realpath -e "/etc/nixos/$1")
@@ -24,14 +25,19 @@ edit() {
         echo "Nothing changed. To apply an earlier edit, run: sudo nixos-rebuild switch"
         return
     fi
-    installed=$(realpath "$profile")
     echo "Applying the settings. If an update is running, this waits for it."
-    # Without --no-reexec, a mistake would show its long error twice.
-    until sudo flock --close "$update_lock" nixos-rebuild switch --no-reexec --flake "$flake#nuxos"; do
-        if [[ $profile -ef $installed ]]; then
-            echo "Not applied, and nothing changed in the running system. The last lines of the error say why."
-        else
+    while true; do
+        exec {running}<"$update_lock"
+        flock "$running"
+        installed=$(realpath "$profile") # only now, because an update may just have changed it
+        # Without --no-reexec, a mistake would show its long error twice.
+        if sudo nixos-rebuild switch --no-reexec --flake "$flake#nuxos"; then break; fi
+        [[ $profile -ef $installed ]] || partly=true
+        exec {running}<&- # an answer may take long, and the editor must not inherit the lock
+        if $partly; then
             echo "Not fully applied. The error is above, and the system may already use some of the new settings."
+        else
+            echo "Not applied, and this changed nothing in the running system. The last lines of the error say why."
         fi
         read -rp "Edit again (e), undo the edit (u), or leave it for later (Enter)? " answer
         case $answer in
@@ -39,16 +45,16 @@ edit() {
         u)
             sudo cp "$before" "$file" || { trap - EXIT; echo "$file could not be written. Its old text is in $before"; return 1; }
             echo "The edit is undone."
-            if [[ $profile -ef $installed ]]; then return; fi
-            installed='' # the system has to go back too
+            $partly || return 0 # otherwise the system has to go back too
             ;;
         *) echo "The edit stays in $file. Until it works, nuxos update may fail too."; return 1 ;;
         esac
     done
     echo "Done. The settings in $flake are applied."
 }
-# sudoedit refuses a file in a folder that the user can write to, such as their dotfiles.
-open_editor() { if [[ -w $1 ]]; then ${VISUAL:-${EDITOR:-nano}} "$1"; else sudoedit "$1"; fi; }
+# sudoedit refuses a file in a folder that the user can write to, such as their dotfiles. An editor
+# that fails may have saved something, so `edit` goes on with what's in the file.
+open_editor() { if [[ -w $1 ]]; then ${VISUAL:-${EDITOR:-nano}} "$1"; else sudoedit "$1"; fi || true; }
 
 # An update starts this again as root, so sudo asks for the password once, and leaves root only for
 # the caller's own Flatpak apps.

@@ -46,11 +46,14 @@
       security.sudo.extraConfig = "Defaults timestamp_timeout=0";
       environment.systemPackages = with pkgs; [ expect git jq ];
       environment.etc."nuxos-test/update.exp".source = ./guest/update.exp;
-      # An editor that waits for /tmp/edits, and replaces the file with the next line of that.
+      # An editor that waits for /tmp/edits, and replaces the file with the next line of that. It fails
+      # after a line that ends in FAIL, and doesn't save one that is only that.
       environment.variables.EDITOR = lib.mkForce (pkgs.writeShellScript "editor" ''
         id -un >>/tmp/editors
         until [ -e /tmp/edits ]; do sleep 0.1; done
-        head -n1 /tmp/edits >"$1" && sed -i 1d /tmp/edits
+        line=$(head -n1 /tmp/edits) && sed -i 1d /tmp/edits
+        [[ $line == FAIL ]] || echo "$line" >"$1"
+        [[ $line != *FAIL ]]
       '');
       services.gitDaemon = { enable = true; basePath = "/srv"; exportAll = true; };
       systemd.tmpfiles.rules = [ "d /srv 0755 root root" ];
