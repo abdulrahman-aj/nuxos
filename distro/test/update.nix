@@ -1,5 +1,4 @@
-# `nuxos update`, `nuxos rollback` and `nuxos edit` as an ordinary user, against a NuxOS repository
-# served inside the VM. It needs no network, so `nix flake check` runs it.
+# The `nuxos` command as an ordinary user, against a NuxOS repository served inside the VM. It needs no network, so `nix flake check` runs it.
 {
   name = "nuxos-update";
   nodes.machine = { config, lib, pkgs, ... }:
@@ -13,9 +12,10 @@
         grep -rlIZ --exclude-dir=specialisation ${base} $out | xargs -0 sed -i "s|${base}|$out|g"
         ${change}
       '';
-      # What the host template adds to a system: its lock, here with personal.nix too.
+      # What the host template adds to a system: its lock, here with personal.nix and apps.nix too.
       withLock = pkgs.writeShellScript "with-lock" ''
         PATH=${lib.makeBinPath (with pkgs; [ coreutils gnugrep gnused findutils ])}
+        [[ $apps != *nobuild* ]] || exit 1
         cp -a $1 $out
         [ -d $1 ] || exit 0
         chmod -R u+w $out
@@ -25,8 +25,9 @@
         rm $out/etc/nuxos && mkdir $out/etc/nuxos && ln -s $etc/nuxos/* $out/etc/nuxos
         printf %s "$lock" >$out/etc/nuxos/flake.lock
         printf %s "$personal" >$out/personal.nix
+        printf %s "$apps" >$out/apps.nix
         echo $1 >$out/from
-        [[ $personal != *badswitch* ]] || sed -i '2i echo activation broke >\&2; exit 1' $out/activate
+        [[ $personal$apps != *badswitch* ]] || sed -i '2i echo activation broke >\&2; exit 1' $out/activate
       '';
     in
     {
@@ -44,7 +45,7 @@
       users.users.tester = { isNormalUser = true; password = "nuxos-test"; extraGroups = [ "wheel" ]; };
       # Every sudo asks again, so a second one shows up as a second question.
       security.sudo.extraConfig = "Defaults timestamp_timeout=0";
-      environment.systemPackages = with pkgs; [ expect git jq ];
+      environment.systemPackages = with pkgs; [ expect git jq nixfmt ];
       environment.etc."nuxos-test/update.exp".source = ./guest/update.exp;
       # An editor that waits for /tmp/edits, and replaces the file with the next line of that. It fails
       # after a line that ends in FAIL, and doesn't save one that is only that.
@@ -59,6 +60,9 @@
       systemd.tmpfiles.rules = [ "d /srv 0755 root root" ];
       system.build.testSystems = pkgs.linkFarm "systems" {
         inherit base;
+        lib = builtins.path { path = pkgs.path + "/lib"; name = "lib"; };
+        apps = ../templates/host/apps.nix;
+        nixos = ./guest/nixos.nix;
         # With one package more, which the update must count.
         next = system "ln -s ${pkgs.writeText "nuxos-extra-2.0" ""} $out/extra";
         newkernel = system "cp --remove-destination $(readlink $out/kernel) $out/kernel";
@@ -68,14 +72,15 @@
       environment.etc."nuxos-test/flake.nix".text = ''
         {
           inputs.nuxos.url = "git://localhost/nuxos.git?ref=release";
-          outputs = { nuxos, ... }: { nixosConfigurations.nuxos.config.system.build.toplevel = derivation {
+          outputs = { nuxos, ... }: { nixosConfigurations.nuxos = nuxos.nixos [ ./apps.nix ({ config, ... }: { system.build.toplevel = derivation {
             name = "${base.name}";
             system = "x86_64-linux";
             builder = builtins.appendContext "${withLock}" { "${withLock}".path = true; };
             args = [ nuxos.system ];
             lock = builtins.readFile ./flake.lock;
             personal = builtins.seq (import ./personal.nix) (builtins.readFile ./personal.nix);
-          }; };
+            apps = builtins.deepSeq (map (app: app.drvPath) config.environment.systemPackages) (builtins.readFile ./apps.nix);
+          }; }) ]; };
         }
       '';
       virtualisation.additionalPaths = [ config.system.build.testSystems ];

@@ -27,9 +27,18 @@ the NuxOS that `installer/flake.nix` pins, without your changes to `distro/`.
 
 ## Apps
 
-The apps NuxOS comes with, such as Firefox, are a list in `/etc/nixos/configuration.nix`. Open it
-with `nuxos edit configuration.nix`, then delete or add a line. Bazaar installs apps from Flathub
-without touching that list.
+`nuxos add vlc` puts an app on your computer, and `nuxos remove vlc` takes it off again. The names are those of
+[nixpkgs](https://search.nixos.org/packages), and terminal tools work the same way. If a name is wrong, you see similar ones.
+
+Some things need more than the app: a service, a group or an open port. For these, `nuxos enable docker` or
+`nuxos enable steam` has NixOS set everything up, and `nuxos disable docker` undoes it. It shows what will
+change before it asks. When you `nuxos add` something that needs this, it tells you.
+
+- **Where it's written:** each of these is one line in `/etc/nixos/apps.nix`, a file that you can also change yourself with `nuxos edit apps.nix`. The apps NuxOS comes with, such as Firefox, are lines there too.
+- **If something fails,** the file and your system stay as they were. If the new system got installed but couldn't be switched to, it says so.
+- **For developers:** `nuxos add nodejs gcc gnumake` is a start. `npm install -g` and the installers of coding agents then work as on other distros.
+- **Apps from Flathub** come from Bazaar instead, which doesn't touch that file.
+- **`nix profile add` works too,** but `nuxos update` doesn't update those programs, and they win over the system's copy of the same one.
 
 ## Settings
 
@@ -46,14 +55,6 @@ The editor is nano unless you set `$EDITOR`. A graphical one needs its option fo
 `code --wait`. Without `nuxos edit`, the same takes two commands:
 `sudoedit /etc/nixos/personal.nix` and `sudo nixos-rebuild switch`.
 
-## Terminal tools
-
-- **For your account, without a rebuild:** `nix profile add nixpkgs#ripgrep`
-- **Written down with the system:** add `ripgrep` to the same list as the apps, then rebuild.
-
-Developers can start with `nix profile add nixpkgs#nodejs nixpkgs#gcc nixpkgs#gnumake`.
-`npm install -g` and the installers of coding agents then work as on other distros.
-
 ## Updating
 
 `nuxos update` updates the system and your Flatpak apps, from any directory. It asks for your
@@ -63,8 +64,9 @@ If a new version misbehaves, run `nuxos rollback` and restart. If it doesn't eve
 one in the boot menu, and run `nuxos rollback` there so that it stays. `nuxos update` then waits for
 something newer than the version you left.
 
-Only the system goes back. Flatpak apps, firmware and your own files stay as they are, also your settings
-in `/etc/nixos`. If a change there was the problem, undo it, or the next update or rebuild brings it back.
+Only the system goes back, by one change: an update, or an app or setting of yours. It says so if NuxOS itself stays
+the same. Flatpak apps, firmware and your own files stay as they are, also your settings in `/etc/nixos`. If a
+change there was the problem, undo it, or the next update or rebuild brings it back.
 
 If a start fails without saying why, press `e` in the boot menu and add `plymouth.enable=0` at the end
 of the line. The messages then show what fails.

@@ -1,7 +1,7 @@
-# This machine's values, which the installer fills in, and its apps. Your own settings go in
-# personal.nix; everything else comes from NuxOS (nuxos.nixosModules.default) and
+# This machine's values, which the installer fills in. Your apps are in apps.nix, and your own settings
+# go in personal.nix; everything else comes from NuxOS (nuxos.nixosModules.default) and
 # hardware-configuration.nix.
-{ lib, pkgs, ... }:
+{ lib, ... }:
 let
   hostName = "nuxos";
   userName = "nuxos";
@@ -14,7 +14,7 @@ let
   keyboardOptions = ""; # such as "grp:alt_shift_toggle", which also works on the console
 in
 {
-  imports = [ ./personal.nix ];
+  imports = [ ./apps.nix ./personal.nix ];
 
   networking.hostName = hostName;
   # mkDefault: a value in personal.nix wins over these.
@@ -41,17 +41,6 @@ in
     # (usermod -p in the target, after nixos-install). With users.mutableUsers at its
     # default (true), rebuilds keep it. Change it with `passwd`.
   };
-
-  # Your apps. To add or delete one, run: nuxos edit configuration.nix
-  environment.systemPackages = with pkgs; [
-    firefox
-    bazaar # installs apps from Flathub
-    loupe # images
-    celluloid # video and music
-    gnome-text-editor
-    gnome-calculator
-    neovim
-  ];
 
   # Allows packages with proprietary licenses, such as vscode. Delete it to allow only free ones.
   nixpkgs.config.allowUnfree = true;

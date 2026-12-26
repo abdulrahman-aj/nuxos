@@ -1,5 +1,5 @@
 # What opens each kind of file and link, and printing. The apps themselves are a list in the
-# host's configuration.nix (templates/host), so a user removes one by deleting its line.
+# host's apps.nix (templates/host), so a user removes one by deleting its line.
 { lib, ... }:
 let
   # Tried in order. Apps that aren't installed are skipped, and Dux's "Open with" picker
