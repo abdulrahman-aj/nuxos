@@ -363,7 +363,7 @@ rollback_system() {
     # first one older than the installed version that wasn't left before.
     # The chosen one writes the boot menu, with as many of the newest as its own limit allows. If it's
     # older than those, it leaves itself out, and the newest starts. Without the file, it isn't NuxOS.
-    for link in $(printf '%s\n' "$profile"-*-link | sort -rV); do
+    for link in $(printf '%s\n' "$profile"-[0-9]*-link | sort -rV); do
         limit=$(cat "$link/etc/nuxos/menu-limit" 2>/dev/null) || limit=-1
         place=$((place + 1))
         if [[ $link -ef $profile ]]; then
