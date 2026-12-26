@@ -3,7 +3,17 @@
 // The keyboard layout, which live/keyboard.sh writes.
 include optional=true "live-keyboard.kdl"
 
+// All of its windows, or the one that says why an install failed opens behind the wizard.
 window-rule {
     match app-id="calamares"
-    open-maximized true
+    open-floating true
+}
+
+// 630 is what fits a 1280x720 screen: the installer can open before the bar, which then pushes it down.
+// iso.nix has the same height. The title keeps the dialogs at their own size.
+window-rule {
+    match app-id="calamares" title="^NuxOS Installer$"
+    default-column-width { proportion 0.95; }
+    max-width 1200
+    default-window-height { fixed 630; }
 }

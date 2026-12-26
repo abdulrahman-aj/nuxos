@@ -209,8 +209,16 @@ in
           # No "paste the install log to the web" on failure: the log holds both accounts'
           # password hashes (the users job logs its usermod -p arguments).
           substituteInPlace $out/share/calamares/branding/nixos/branding.desc \
+            --replace-fail '#5277C3' '#221F29' --replace-fail '#7EBAE4' '#CEB8FF' \
             --replace-fail 'type :    "fiche"' 'type :    "none"' \
             --replace-fail '"''${NAME}"' NuxOS --replace-fail " NixOS" " NuxOS"
+          # The sidebar's "About" is a button, which doesn't take the sidebar's colours: black, and light
+          # grey once clicked, with a black icon.
+          # The window keeps the height that live/niri.kdl gives it. Calamares enlarges it for a long summary,
+          # and xwayland-satellite 0.8.3 multiplies its minimum size by the screen's scale (its #579 fixes that).
+          # Both put the buttons below the edge of a small screen.
+          echo '#aboutButton { color: white; border: none; qproperty-icon: none; }
+          #mainApp { min-width: 1px; min-height: 1px; max-height: 630px; }' >$out/share/calamares/branding/nixos/stylesheet.qss
           substituteInPlace $out/share/calamares/branding/nixos/show.qml \
             --replace-fail 'text: "Nix builds' 'text: "NuxOS is based on NixOS.<br/>Nix builds'
           substituteInPlace $out/lib/calamares/modules/nixos/main.py --replace-fail '"Installing NixOS' '"Installing NuxOS' \
