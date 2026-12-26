@@ -1,5 +1,5 @@
-# One quiet notification when a NuxOS update is out, because Dux only looks for Flatpak's. To turn
-# it off: systemd.user.timers.nuxos-update-notice.enable = false;
+# One quiet notification when a NuxOS update is out, because Dux only looks for Flatpak's, or when
+# none has come for long. To turn it off: systemd.user.timers.nuxos-update-notice.enable = false;
 { lib, pkgs, ... }:
 {
   systemd.user.timers.nuxos-update-notice = {
