@@ -34,6 +34,7 @@ jobs:
       - run: .github/prepare-runner.sh
       - run: .github/test-publish.sh
       - run: nix flake check -L ./distro
+      - run: distro/test/old-home.sh
   suites:
     runs-on: ubuntu-latest
     timeout-minutes: 10
