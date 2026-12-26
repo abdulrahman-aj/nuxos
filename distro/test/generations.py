@@ -38,7 +38,8 @@ for link in ("/home/tester/result", "/home/tester/project/.direnv/flake-profile"
     kept[link] = machine.succeed(
         f"mkdir -p $(dirname {link}); echo {link} >/tmp/kept; p=$(nix store add /tmp/kept); "
         f"nix-store --realise --add-root {link} $p >/dev/null; touch -h -d '40 days ago' {link}; echo $p").strip()
-machine.succeed(f"{systems[12]}/bin/switch-to-configuration boot >&2")
+# As after a power cut or a full disk, while NixOS wrote the menu.
+machine.succeed(f"touch /boot/loader/loader.tmp; {systems[12]}/bin/switch-to-configuration boot >&2")
 
 with subtest("The boot menu offers the last 10 systems"):
     assert menu() == [systems[n] for n in range(3, 13)], menu()

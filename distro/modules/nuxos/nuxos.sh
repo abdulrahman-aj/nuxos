@@ -15,7 +15,7 @@ If you started an older version from the boot menu and want to stay on it, run: 
 # As the user, whose editor it is. The steps that need root ask sudo, which remembers the password
 # for a few minutes.
 edit() {
-    local file flake installed answer partly=false
+    local file flake edited installed answer partly=false
     ((EUID)) || { echo "Run this without sudo. It asks for the password itself." >&2; return 1; }
     installed_runs
     file=$(realpath -e "/etc/nixos/$1")
@@ -30,6 +30,7 @@ edit() {
     fi
     echo "Applying the settings. If an update is running, this waits for it."
     while true; do
+        edited=$(<"$file")
         sudo -v || true # a question for the password shouldn't hold the lock
         exec {running}<"$update_lock"
         flock "$running"
@@ -44,6 +45,10 @@ edit() {
             echo "Not applied, and this changed nothing in the running system. The last lines of the error say why."
         fi
         read -rp "Edit again (e), undo the edit (u), or leave it for later (Enter)? " answer
+        if [[ $(<"$file") != "$edited" ]]; then
+            echo "$file was changed elsewhere meanwhile, so it stays as it is now. To go on, run nuxos edit again."
+            return 1
+        fi
         case $answer in
         e) open_editor "$file" ;;
         u)
@@ -269,7 +274,7 @@ change_apps() {
 }
 
 update_system() {
-    local new before changed latest locked name
+    local new before changed latest locked name programs age
     # Up to the switch, everything works on a copy of the lock. The empty cache is for being
     # offline: Nix would take a cached version for the latest, with only a warning.
     if ! { cp "$flake/flake.lock" "$tmp/old" &&
@@ -305,6 +310,13 @@ update_system() {
     new=$(realpath "$tmp/system")
     if [[ $before == "$new" ]]; then
         results+=("System: already up to date.")
+        # The same rule as in update-notice.sh, which has the reasons.
+        programs=$(jq -r '.nodes as $nodes | $nodes[$nodes[.root].inputs.nuxos | strings].inputs.nixpkgs
+            | strings | $nodes[.].locked.lastModified // empty' "$lock")
+        if [[ $programs && $(timedatectl show -P NTPSynchronized) == yes ]] &&
+            age=$((($(date +%s) - programs) / 86400)) && ((age >= 45)); then
+            results+=("NuxOS has had no program updates for $age days, so programs such as the browser may lack security fixes.")
+        fi
     else
         changed=$(nix store diff-closures "${before%%$'\n'*}" "$new" | grep -c →) || true # grep fails on 0
         results+=("System: updated. Packages changed, listed above: $changed.")
@@ -319,8 +331,9 @@ rollback_system() {
         return
     fi
     # From the newest: the running version, if it was started from the boot menu. Otherwise the
-    # first one older than the installed version that wasn't left before.
-    for link in $(printf '%s\n' "$profile"-*-link | sort -rV); do
+    # first one older than the installed version that wasn't left before. Older ones than the boot
+    # menu offers may still exist, but choosing one would start the newest.
+    for link in $(printf '%s\n' "$profile"-*-link | sort -rV | head -n "$NUXOS_MENU"); do
         if [[ $link -ef $profile ]]; then
             older=true
         elif [[ $link -ef /run/current-system ]] || { $older && [[ $profile -ef /run/current-system ]] &&
@@ -330,7 +343,7 @@ rollback_system() {
         fi
     done
     if [[ ! $target ]]; then
-        fail "System: not rolled back, because there is no earlier version that you haven't left before, or the running one isn't in the boot menu. To choose one yourself, start it from the boot menu and run this there."
+        fail "System: not rolled back, because the boot menu has no earlier version that you haven't left before, or lacks the running one. To choose one yourself, start it from the boot menu and run this there."
         return
     fi
     # The new list has the installed version, if it's newer than the target, but not the target.

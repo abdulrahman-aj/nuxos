@@ -1,11 +1,18 @@
 # The `nuxos` command, and Dux's update button running `nuxos update`.
-{ lib, pkgs, ... }:
+{ config, lib, pkgs, ... }:
+let
+  limit = config.boot.loader.systemd-boot.configurationLimit;
+in
 {
   environment.systemPackages = [
     (pkgs.writeShellApplication {
       name = "nuxos";
       runtimeInputs = [ pkgs.jq ];
-      runtimeEnv.NUXOS_LOOKUP = "${./lookup.nix}";
+      runtimeEnv = {
+        NUXOS_LOOKUP = "${./lookup.nix}";
+        # How many systems the boot menu offers, for `head -n`, where -0 is all of them.
+        NUXOS_MENU = if limit == null || limit == 0 then "-0" else limit;
+      };
       text = builtins.readFile ./nuxos.sh;
     })
   ];
