@@ -107,7 +107,7 @@ machine.succeed("git config --system user.name t; git config --system user.email
 machine.succeed(f"cp -rL {FARM}/lib {FARM}/nixos /srv/work; mv /srv/work/nixos /srv/work/nixos.nix; chmod -R u+w /srv/work")
 publish("base")
 write(f"{HOST}/personal.nix", "{ }")
-machine.succeed(f"cp -L /etc/nuxos-test/flake.nix {HOST}; cat {FARM}/apps >{HOST}/apps.nix")
+machine.succeed(f"cat /etc/nuxos-test/flake.nix >{HOST}/flake.nix; cat {FARM}/apps >{HOST}/apps.nix")
 machine.wait_for_open_port(9418)
 machine.succeed(f"nix flake lock {HOST}; nix-env -p {PROFILE} --set $(nix build --no-link --print-out-paths {TOPLEVEL})",
                 f"{PROFILE}/bin/switch-to-configuration switch >&2")
