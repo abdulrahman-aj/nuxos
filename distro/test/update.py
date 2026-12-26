@@ -9,7 +9,7 @@ AS_SUDO = "SUDO_UID=$(id -u tester)"  # or Git refuses root a repository in the 
 PROFILE = "/nix/var/nix/profiles/system"
 NUXOS = "expect -f /etc/nuxos-test/update.exp nuxos-test"
 machine.wait_for_unit("multi-user.target")
-SYSTEMS = {n: machine.succeed(f"readlink {FARM}/{n}").strip() for n in ("base", "next", "newkernel", "slowswitch", "badswitch")}
+SYSTEMS = {n: machine.succeed(f"readlink {FARM}/{n}").strip() for n in ("base", "next", "newkernel", "slowswitch", "badswitch", "greet")}
 
 
 def write(path, text):
@@ -18,12 +18,13 @@ def write(path, text):
 
 def publish(system, removed=""):
     """Release a NuxOS whose system is SYSTEM, one of SYSTEMS or a Nix expression, without the app REMOVED."""
+    def stored(name):
+        return f'builtins.appendContext "{SYSTEMS[name]}" {{ "{SYSTEMS[name]}".path = true; }}'
     if system in SYSTEMS:
-        path = SYSTEMS[system]
-        system = f'builtins.appendContext "{path}" {{ "{path}".path = true; }}'
+        system = stored(system)
     write("/srv/work/flake.nix", f"""{{ outputs = _: {{
         system = {system};
-        nixos = import ./nixos.nix {{ lib = import ./lib; removed = "{removed}"; }};
+        nixos = import ./nixos.nix {{ lib = import ./lib; removed = "{removed}"; greet = {stored("greet")}; }};
     }}; }}""")
     machine.succeed("cd /srv/work && git add -A && git commit -qm release --allow-empty && git push -q ../nuxos.git main:release")
 
@@ -323,6 +324,24 @@ def apps_stay():
 
 DOCKER = "  virtualisation.docker.enable = true;"
 
+with subtest("Tab completes what can come next, in Bash and in fish"):
+    machine.succeed(f"cp {HOST}/apps.nix /tmp/apps.nix; sed -i '$i {DOCKER}' {HOST}/apps.nix")
+    for typed, completed in {"ro": "rollback", "add git ripgrep-a": "add git ripgrep-all", "remove firef": "remove firefox", "enable openss": "enable openssh",
+                             "disable do": "disable docker", "disable virt": "disable virtualisation.docker", "edit pers": "edit personal.nix", "run ripgrep-a": "run ripgrep-all",
+                             "run hello /etc/nuxos-test/ta": "run hello /etc/nuxos-test/tab.exp", "shell ripgrep-a": "shell ripgrep-all"}.items():
+        for shell in ("bash", "fish"):
+            status, out = machine.execute(f"su - tester -c 'expect -f /etc/nuxos-test/tab.exp {shell} \"{typed}\"'")
+            assert status == 0 and f"<{completed}>" in out, (shell, typed, out)
+    machine.succeed(f"cat /tmp/apps.nix >{HOST}/apps.nix")
+
+with subtest("A program runs without being installed, and without a password"), apps_stay():
+    def as_user(command):
+        return machine.execute(f"su - tester -c '{command}' 2>/tmp/errors")
+    assert as_user('echo piped | nuxos run greet --help "a  b"') == (7, "--help\na  b\npiped\n")
+    assert as_user('echo "greet hello </dev/null" | nuxos shell greet') == (7, "hello\n")
+    for command, says in {"run gret": "Similar: greet", "run vlc": "nuxos shell vlc", "shell greet nosuch": "no package called nosuch"}.items():
+        assert as_user(f"nuxos {command}") == (1, "") and says in machine.succeed("cat /tmp/errors"), command
+
 with subtest("Adding and removing apps changes whole lines of apps.nix, and nothing without a yes"):
     changed_apps("add vlc ripgrep", added=["    vlc", "    ripgrep"])
     # What a person wrote: names that contain another one, and a comment.
@@ -419,6 +438,7 @@ with subtest("/etc/nixos as root's repository, then as a link into the user's"):
     assert update()[0] == 0
     updated_to("base")
     assert machine.succeed(f"git -C {HOST} status --porcelain") == " M flake.lock\n"
+    assert as_user("nuxos run greet hi </dev/null") == (7, "hi\n")
 
     dotfiles = "/home/tester/dotfiles"
     machine.succeed(f"mkdir {dotfiles}; rm -rf {HOST}/.git; mv {HOST} {dotfiles}/nixos; ln -s {dotfiles}/nixos {HOST}; "
@@ -427,6 +447,7 @@ with subtest("/etc/nixos as root's repository, then as a link into the user's"):
     assert update()[0] == 0
     updated_to("next")
     assert machine.succeed(f"su - tester -c 'git -C {dotfiles} status --porcelain'") == " M nixos/flake.lock\n"
+    assert as_user("nuxos run greet hi </dev/null") == (7, "hi\n")
     assert edit(["{ } # mine"])[0] == 0 and settings() == "{ } # mine"
     assert edit(["{ }"])[0] == 0
     changed_apps("add vlc", added=["    vlc"])
