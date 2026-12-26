@@ -97,11 +97,12 @@ rec {
         in if try (builtins.deepSeq all true) then all else { unknown = [ "NixOS can't tell before other settings are there" ]; });
       more = builtins.filter (setting: changes.${setting} != { }) settings;
       inherit (package name) meta;
+      others = similar (lib.remove name (builtins.attrNames pkgs)) name;
     in
     if !isPackage name then stop ([ "nixpkgs has no package called ${name}." ] ++
       (if settings != [ ] then [ "NixOS has a setting with that name:" ] ++ map enableCommand settings
-      else [ "Similar: ${lib.concatStringsSep "  " (similar (lib.remove name (builtins.attrNames pkgs)) name)}"
-        "Search: https://search.nixos.org/packages?channel=unstable&query=${name}" ]))
+      else lib.optional (others != [ ]) "Similar: ${lib.concatStringsSep "  " others}"
+        ++ [ "Search: https://search.nixos.org/packages?channel=unstable&query=${name}" ]))
     else if more != [ ] then stop (lib.concatMap (setting:
       [ "The program alone lacks what NixOS's setting ${setting}.enable brings:" ] ++ show changes.${setting}) more
       ++ [ "To set it up:" ] ++ map enableCommand more ++ [ "To add only the program:" "  nuxos add pkgs.${name}" ])
@@ -115,6 +116,7 @@ rec {
   enable = name:
     let
       found = settingsNamed name;
+      others = similar allSettings name;
       setting = lib.head found;
       changes = brings setting;
       bare = last setting;
@@ -124,7 +126,7 @@ rec {
         null (lib.splitString ". " description);
       group = lib.findFirst (group: sentence group != null) null (changes.groups or [ ]);
     in
-    if found == [ ] then stop ([ "NixOS has no setting called ${name}. Similar:" ] ++ map (other: "  nuxos enable ${other}") (similar allSettings name)
+    if found == [ ] then stop ([ "NixOS has no setting called ${name}.${lib.optionalString (others != [ ]) " Similar:"}" ] ++ map (other: "  nuxos enable ${other}") others
       ++ lib.optional (try (isPackage name)) "To add the program: nuxos add ${name}")
     else if lib.length found > 1 then stop ([ "NixOS has several settings called ${name}:" ] ++ map (other: "  nuxos enable ${other}") found)
     else if isOn setting then stop [ "${setting}.enable is already on." ]
