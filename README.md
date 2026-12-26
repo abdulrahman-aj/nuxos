@@ -4,6 +4,8 @@ NuxOS is a NixOS-based distribution with the Niri compositor and the Dux shell. 
 [arch-niri-dux](https://github.com/abdulrahman-aj/arch-niri-dux). It isn't released yet. It's
 tested in virtual machines, and has never been installed on a real computer. NVIDIA cards are untested.
 
+The name comes from Nix and Dux. NuxOS is an independent project, not affiliated with NixOS or Dux.
+
 - `distro/` is the system itself: the NixOS module, the template of a machine's `/etc/nixos`, and their tests.
 - `installer/` is the graphical installer that boots from a USB stick ([its README](installer/README.md)).
 
