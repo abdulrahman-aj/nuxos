@@ -16,13 +16,13 @@ def write(path, text):
     machine.succeed(f"mkdir -p $(dirname {path}); cat >{path} <<'END'\n{text}\nEND")
 
 
-def publish(system, removed=""):
+def publish(system, removed="", inputs=""):
     """Release a NuxOS whose system is SYSTEM, one of SYSTEMS or a Nix expression, without the app REMOVED."""
     def stored(name):
         return f'builtins.appendContext "{SYSTEMS[name]}" {{ "{SYSTEMS[name]}".path = true; }}'
     if system in SYSTEMS:
         system = stored(system)
-    write("/srv/work/flake.nix", f"""{{ outputs = _: {{
+    write("/srv/work/flake.nix", f"""{{ {inputs} outputs = _: {{
         system = {system};
         nixos = import ./nixos.nix {{ lib = import ./lib; removed = "{removed}"; greet = {stored("greet")}; }};
     }}; }}""")
@@ -166,6 +166,16 @@ with subtest("New firmware is only mentioned"), nothing_changes():
 with subtest("Nothing to update"), nothing_changes():
     assert update() == (0, ["System: already up to date.", "Flatpak apps: up to date."])
 
+with subtest("Nothing to update, and the programs are old, by a clock that a time server has set"):
+    machine.succeed("git config --system --add safe.directory /srv/nixpkgs/.git; "
+                    "git init -q /srv/nixpkgs; cd /srv/nixpkgs; GIT_COMMITTER_DATE=$(date -d '50 days ago' +%s) git commit -qm old --allow-empty")
+    publish("base", inputs='inputs.nixpkgs = { url = "git://localhost/nixpkgs"; flake = false; };')
+    assert update()[0] == 0
+    assert update() == (0, ["System: already up to date.", "Flatpak apps: up to date."])
+    machine.succeed("ntptime -s 0 -m 0")
+    status, out = update()
+    assert status == 0 and "no program updates for 50 days" in out[1] and len(out) == 3, out
+
 with subtest("An update, from a directory with a flake of its own"):
     publish("next")
     publish_app()
@@ -291,6 +301,18 @@ with subtest("Editing the settings: nothing changed, a change, a mistake undone,
     assert status == 1 and "The edit is undone, but" in out and "The edit stays" not in out, out
     assert machine.succeed(f"cat {HOST}/personal.nix") == "{ }\n"
     machine.succeed("rm /var/boot-full")
+    assert edit(["{ }"])[0] == 0 and running() == before
+    # Corrected in a second terminal, while the first one waits for the password to undo a mistake.
+    save(["{ typo"])
+    machine.succeed(f"touch /tmp/hold; (su - tester -c '{NUXOS} u edit' >/tmp/first 2>&1 && echo 0 || echo $?) >/tmp/first-status &")
+    machine.wait_until_succeeds("grep 'Edit again' /tmp/first", timeout=60)
+    status, out = edit(["{ } # corrected"])
+    assert status == 0 and settings() == "{ } # corrected", out
+    machine.succeed("rm /tmp/hold")
+    machine.wait_until_succeeds("test -s /tmp/first-status", timeout=60)
+    out = machine.succeed("cat /tmp/first-status /tmp/first")
+    assert out.startswith("1\n") and "was changed elsewhere" in out, out
+    assert machine.succeed(f"cat {HOST}/personal.nix") == "{ } # corrected\n"
     assert edit(["{ }"])[0] == 0 and running() == before
     # It builds, but switching to it fails, so undoing it has to switch back.
     status, out = edit(["{ } # badswitch"], "u")
@@ -565,6 +587,18 @@ with subtest("After an update that failed on a full /boot, the next one repairs 
     restart()
     updated_to("next")
     assert edit(["{ } # after the repair"])[0] == 0
+
+with subtest("Going back ends where the boot menu of the old system does, also after its limit was changed"):
+    other = SYSTEMS["base"]
+    machine.succeed(f"echo {other} >>/var/lib/nuxos/left")
+    # Raised, so the system before that is on the running one's menu, but not on its own. Then lowered again.
+    for limit, found in ((20, False), (10, True)):
+        assert edit([f"{{ }} # menu={limit}"])[0] == 0
+        here = running()
+        machine.succeed(f"for _ in $(seq 6); do nix-env -p {PROFILE} --set {other}; nix-env -p {PROFILE} --set {here}; done")
+        status, out = nuxos("rollback")
+        assert ("rolled back to" if found else "no earlier version") in out[0], (limit, out)
+        assert machine.succeed(f"cat {PROFILE}/personal.nix").strip() == "{ } # menu=20", limit
 
 with subtest("Anything else prints the usage"), nothing_changes():
     for args in ("", "upgrade", "update now", "rollback now", "edit one two", "add", "enable", "disable one two", "--help"):

@@ -18,6 +18,8 @@ in
       installShellCompletion --cmd nuxos --bash ${./completion.bash} --fish ${./completion.fish}
     '')
   ];
+  # How many systems this one's boot menu offers, or 0 for all, because `nuxos rollback` has an old system write the menu.
+  environment.etc."nuxos/menu-limit".text = toString (lib.defaultTo 0 config.boot.loader.systemd-boot.configurationLimit);
   systemd.tmpfiles.rules = [ "f /run/nuxos-update.lock 0640 root wheel" ]; # `nuxos edit` opens it as the user
   services.fwupd.enable = lib.mkDefault true; # `nuxos update` tells about new firmware
   # Dux's own updater only knows Flatpak here. A starter file (desktop.nix), so users can
