@@ -16,7 +16,7 @@ nix run .#vm-test          # lists the VM scenarios; name one or more to run the
 `inputs.nuxos.url` in `flake.nix` names both the NuxOS an ISO installs and the repository installed hosts update from. It is the `release` branch, which only gets versions that passed NuxOS's tests. After changing it, or to install a newer version, run `nix flake update nuxos`.
 
 - **Don't take a changed `flake.lock` from someone else's pull request.** Its `nuxos` entry could name a commit from their fork, and every machine installed from your ISO would run it. Update it yourself.
-- **After an update of NuxOS's nixpkgs,** run `nix build .#checks.x86_64-linux.offline -L`. It names what an install would then have to download, and that belongs in `offline.nix`.
+- **After an update of NuxOS's nixpkgs,** run `nix build .#checks.x86_64-linux.offline -L`. If it fails, it names the packages that are missing from the ISO, which `offline.nix` should add. Ignore the ones it lists for machines that need the network, such as NVIDIA's driver.
 - **To build an ISO with your own changes to `distro/`**, commit them and add `--no-write-lock-file --override-input nuxos "git+file://$(realpath ..)?dir=distro"`. The installed system still follows `release`, so its first `nuxos update` drops your changes. To keep them, push to a fork and change `inputs.nuxos.url`.
 
 ## Where things are
@@ -30,14 +30,14 @@ nix run .#vm-test          # lists the VM scenarios; name one or more to run the
 
 ### Before installing
 
-- **Shut down every system on the machine first;** don't hibernate it. Windows' fast startup hibernates too, so turn it off, or hold Shift while you click Shut down. A hibernated system remembers the EFI system partition as it was. Replace changes that partition, and a system that resumes afterwards can damage it.
+- **Shut down every system on the machine first;** don't hibernate it. Windows' fast startup hibernates too, so turn it off, or hold Shift while you click Shut down. A hibernated system remembers the EFI system partition (ESP) as it was. Replace changes that partition, and a system that resumes afterwards can damage it.
 - **Until you press Install,** the stick by itself writes nothing to the machine's disks, not even to those of a Linux that crashed or hibernates.
 - **Don't install on a disk that you know is in a firmware RAID.** The installer refuses the ones it recognizes, by the one type that `lsblk` shows for the whole disk. It misses a DDF RAID, found on some servers, whose first header is damaged. Even an install into free space would then break that RAID.
 - **With a keyboard layout that can't type Latin letters,** such as Arabic, the installed system starts in US English, also where you unlock the disk. Alt+Shift switches.
 
 ### Retry and reinstall
 
-An install that fails after it changed the partitions leaves them behind, and Erase has wiped the disk by then. Start the installer again, choose **Replace a partition** and select `nuxos-root`. That also replaces the `nuxos-boot` right before it, if that still has the XBOOTLDR type and is FAT or empty, so the retry gets the same space and leaves nothing behind. The same steps reinstall a working NuxOS beside other systems, and delete its data. If only a `nuxos-boot` is left, `nuxoscheck@pre` names the partition to delete.
+An install that fails after it changed the partitions leaves them behind, and Erase has wiped the disk by then. Start the installer again, choose **Replace a partition** and select `nuxos-root`. That also replaces the `nuxos-boot` right before it, if that still has the XBOOTLDR type and is FAT or empty, so the retry gets the same space and leaves nothing behind. Replace needs more than 30.5 GiB for the two together and isn't offered for less. On a small disk that the installer erased, choose Erase again. The same steps reinstall a working NuxOS beside other systems, and delete its data. If only a `nuxos-boot` is left, `nuxoscheck@pre` names the partition to delete.
 
 The install log holds the password hashes of both accounts, so don't post it anywhere.
 
@@ -67,7 +67,7 @@ test/serve-nuxos.sh ../srv                          # stays up in the background
 nix run .#vm-test -- erase
 ```
 
-- **A change to a job, a setting or a patch needs no new ISO,** because the tests bring this checkout's installer into the live session of the one you have. A change to the live system does.
+- **A change to a job, a setting or a patch needs no new ISO,** because the tests bring this checkout's installer into the live session of the one you have. A change to the live system does, and so do `--release` and the scenarios without internet, which run the ISO's own installer.
 - **The small system** is NuxOS's real host template on a NuxOS without the desktop, for work on disks, the boot and `/etc/nixos`. Its installs copy 1.6 GiB instead of 7.0. Select it by overriding the pin:
 
   ```sh
