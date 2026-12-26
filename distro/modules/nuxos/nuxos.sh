@@ -21,12 +21,14 @@ edit() {
     file=$(realpath -e "/etc/nixos/$1")
     flake=$(dirname "$(realpath /etc/nixos/flake.nix)")
     dir=$(mktemp -d)
-    copy=$dir/${file##*/} # with its name, for the editor's colors
-    tee "$dir/.first" "$dir/.last" <"$file" >"$copy" # .last is what the file should have now
-    # Not local, because the trap runs outside. It keeps a text that isn't in the file, whatever the reason.
-    trap 'if cmp -s "$copy" "$dir/.last"; then rm -rf "$dir"; else echo "Not written to $file. The text is in $copy"; fi' EXIT
+    copy=$dir/copy/${file##*/} # with its name, for the editor's colors
+    tee "$dir/first" "$dir/last" <"$file" | install -Dm600 /dev/stdin "$copy" # last is what the file should have now
+    # Not local, because the trap runs outside. It keeps a text that isn't in the file, whatever the reason. Only
+    # the one from the start may go, unless undoing the edit failed and the file should still have another.
+    trap 'if cmp -s "$copy" "$file" || { cmp -s "$copy" "$dir/first" && cmp -s "$copy" "$dir/last"; }; then rm -rf "$dir"
+        else echo "$file does not have your text now. It is kept in $copy"; fi' EXIT
     open_editor || status=$?
-    if cmp -s "$copy" "$dir/.last"; then
+    if cmp -s "$copy" "$dir/last"; then
         ((status == 0)) || { echo "The editor failed. Nothing changed."; return "$status"; }
         echo "Nothing changed. To apply an earlier edit, run: sudo nixos-rebuild switch"
         return
@@ -37,12 +39,9 @@ edit() {
         exec {running}<"$update_lock"
         flock "$running"
         installed=$(realpath "$profile") # only now, because an update may just have changed it
-        if ! cmp -s "$file" "$dir/.last"; then
-            echo "$file was changed elsewhere meanwhile, so it stays as it is now. To go on, run nuxos edit again."
-            return 1
-        fi
+        still "$1" "$dir/last" || return
         sudo cp "$copy" "$file" || return # into the file, which keeps its owner and links
-        cp "$copy" "$dir/.last"
+        cp "$copy" "$dir/last"
         if [[ $answer == u ]]; then
             echo "The edit is undone."
             $partly || return 0 # otherwise the system has to go back too
@@ -66,9 +65,10 @@ edit() {
         read -rp "Edit again (e), undo the edit (u), or leave it for later (Enter)? " answer
         case $answer in
         e) open_editor || true ;; # it may have saved something
-        u) cp "$dir/.first" "$copy" ;;
+        u) cp "$dir/first" "$copy" ;;
         *)
-            if cmp -s "$file" "$dir/.first"; then
+            still "$1" "$copy" || return
+            if cmp -s "$copy" "$dir/first"; then
                 echo "The edit is undone, but the old settings could not be applied. To try again, run: sudo nixos-rebuild switch"
             else
                 echo "The edit stays in $file. Until it works, other nuxos commands may fail too."
@@ -78,6 +78,12 @@ edit() {
         esac
     done
     echo "Done. The settings in $flake are applied."
+}
+# still NAME TEXT: whether /etc/nixos/NAME is the same file as at the start, and has the text in TEXT.
+still() {
+    [[ $(realpath "/etc/nixos/$1") != "$file" ]] || ! cmp -s "$file" "$2" || return 0
+    echo "/etc/nixos/$1 was changed elsewhere meanwhile, so it stays as it is now. To go on, run nuxos edit again."
+    return 1
 }
 open_editor() { sh -c "${VISUAL:-${EDITOR:-nano}} \"\$1\"" editor "$copy"; } # the shell splits off its arguments
 

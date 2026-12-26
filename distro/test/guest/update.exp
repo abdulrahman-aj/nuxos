@@ -1,12 +1,12 @@
 # expect -f update.exp PASSWORD ANSWERS COMMAND...: run `nuxos COMMAND...` in a terminal, answer every
 # password question and what nuxos itself asks, with Enter once ANSWERS are used up, and end with its exit status.
-# After an answer, the next password waits until /tmp/hold is gone.
+# An answer waits until /tmp/hold-answer is gone, and the next password after it until /tmp/hold is.
 set timeout 300
 set answers [lindex $argv 1]
 spawn nuxos {*}[lrange $argv 2 end]
 expect {
     "password for" { send "[lindex $argv 0]\r"; exp_continue }
-    -re {(later \(Enter\)\?|\[Y/n\]|\[y/N\]) $} { send "[lindex $answers 0]\r"; flush stdout; while {[file exists /tmp/hold]} { after 100 }; set answers [lrange $answers 1 end]; exp_continue }
+    -re {(later \(Enter\)\?|\[Y/n\]|\[y/N\]) $} { flush stdout; while {[file exists /tmp/hold-answer]} { after 100 }; send "[lindex $answers 0]\r"; flush stdout; while {[file exists /tmp/hold]} { after 100 }; set answers [lrange $answers 1 end]; exp_continue }
     timeout { exit 124 }
     eof
 }

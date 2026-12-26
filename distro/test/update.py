@@ -316,27 +316,32 @@ with subtest("Editing the settings: nothing changed, a change, a mistake undone,
     assert out.startswith("1\n") and "was changed elsewhere" in out, out
     assert machine.succeed(f"cat {HOST}/personal.nix") == "{ } # corrected\n"
     assert edit(["{ }"])[0] == 0 and running() == before
-    # It changed elsewhere while the editor was open: that stays, and so does the text from the editor.
-    # The first time, and after "Edit again".
-    for answers, texts in (("", []), ("e", ["{ typo"])):
-        machine.succeed("rm -f /tmp/editors /tmp/edits /tmp/first-status")
-        if texts:
-            save(texts)
+    # Somebody else changes the file: that stays, and so does the user's text. While the editor is open, the first
+    # time and after "Edit again", also if it saves the same text once more, and before "leave it for later".
+    for answers, saved, last in (("", [], "{ } # mine"), ("e", ["{ typo"], "{ } # mine"), ("e", ["{ typo"], "{ typo"), ("", ["{ typo"], None)):
+        machine.succeed("rm -f /tmp/editors /tmp/edits /tmp/first /tmp/first-status")
+        if saved:
+            save(saved)
+        if last is None:
+            machine.succeed("touch /tmp/hold-answer")
         machine.succeed(f"(su - tester -c '{NUXOS} \"{answers}\" edit' >/tmp/first 2>&1 && echo 0 || echo $?) >/tmp/first-status &")
-        machine.wait_until_succeeds(f"test $(wc -l </tmp/editors) = {len(texts) + 1}", timeout=60)
+        machine.wait_until_succeeds("grep 'Edit again' /tmp/first" if last is None else f"test $(wc -l </tmp/editors) = {len(saved) + 1}", timeout=60)
         write(f"{HOST}/personal.nix", "{ } # elsewhere")
-        save(["{ } # from the editor"])
+        if last is None:
+            machine.succeed("rm /tmp/hold-answer")
+        else:
+            save([last])
         machine.wait_until_succeeds("test -s /tmp/first-status", timeout=60)
         out = machine.succeed("cat /tmp/first-status /tmp/first").replace("\r", "")
-        assert out.startswith("1\n") and "was changed elsewhere" in out, out
+        assert out.startswith("1\n") and "was changed elsewhere" in out and "The edit stays" not in out, out
         assert machine.succeed(f"cat {HOST}/personal.nix") == "{ } # elsewhere\n" and running() == before
-        assert machine.succeed(f"cat {out.rsplit('The text is in ', 1)[1]}") == "{ } # from the editor\n"
+        assert machine.succeed(f"cat {out.rsplit('kept in ', 1)[1]}") == f"{last or saved[0]}\n", out
         write(f"{HOST}/personal.nix", "{ }")
     # No password, here because there is no terminal to ask in.
     save(["{ } # no password"])
     status, out = machine.execute("su - tester -c 'nuxos edit 2>&1'")
     assert status == 1 and machine.succeed(f"cat {HOST}/personal.nix") == "{ }\n", out
-    assert machine.succeed(f"cat {out.rsplit('The text is in ', 1)[1]}") == "{ } # no password\n"
+    assert machine.succeed(f"cat {out.rsplit('kept in ', 1)[1]}") == "{ } # no password\n"
     # It builds, but switching to it fails, so undoing it has to switch back.
     status, out = edit(["{ } # badswitch"], "u")
     assert status == 0 and "Not fully applied." in out and "The edit is undone." in out and "Done." in out, out
