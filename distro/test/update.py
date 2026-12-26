@@ -427,15 +427,13 @@ with subtest("Going back from a change of the user's own"):
     changed = running()
     assert changed != first
     # Meanwhile an `add` waits for its answer, and must not cancel the rollback when it gets a yes.
-    machine.succeed("mkfifo /tmp/answer; (exec 3<>/tmp/answer; "
-                    f"{AS_SUDO} nuxos add oldapp <&3 >/tmp/add-out 2>&1; echo $? >/tmp/add-status) >&2 &")
+    machine.succeed(f"mkfifo /tmp/answer; (exec 3<>/tmp/answer; {AS_SUDO} nuxos add oldapp <&3 >/tmp/add-out 2>&1) >&2 &")
     machine.wait_until_succeeds("grep 'The app oldapp' /tmp/add-out", timeout=60)
     status, out = nuxos("rollback")
     assert status == 0 and "System: rolled back to the version installed on 20" in out[0] and "NuxOS itself stays the same" in out[1] and "stay as they are" in out[2], out
     machine.succeed("echo y >/tmp/answer")
-    machine.wait_until_succeeds("test -s /tmp/add-status", timeout=60)
-    assert "can't be applied now" in machine.succeed("cat /tmp/add-out") and "    oldapp" not in apps()
-    assert machine.succeed(f"readlink -f {PROFILE}").strip() == first
+    machine.wait_until_succeeds("grep \"can't be applied now\" /tmp/add-out", timeout=60)
+    assert "    oldapp" not in apps() and machine.succeed(f"readlink -f {PROFILE}").strip() == first
     with nothing_changes():
         assert "already rolled back" in nuxos("rollback")[1][0]
         assert "isn't the installed one, which starts after a restart" in update()[1][0]
