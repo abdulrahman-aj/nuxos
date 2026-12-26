@@ -214,10 +214,11 @@ with subtest("Offline, with everything cached"), nothing_changes():
 with subtest("Someone edits the lock during the build"):
     coreutils = machine.succeed("dirname $(dirname $(readlink -f $(command -v sleep)))").strip()
     before = state()
-    publish(build(f'${{builtins.appendContext "{coreutils}" {{ "{coreutils}".path = true; }}}}/bin/sleep 7 && : >$out'))
+    publish(build(f'${{builtins.appendContext "{coreutils}" {{ "{coreutils}".path = true; }}}}/bin/sleep infinity; : >$out'))
     machine.succeed(f"(su - tester -c '{NUXOS} \"\" update' >/tmp/out 2>&1 || echo $? >/tmp/status) >&2 &")
-    machine.wait_until_succeeds("pgrep -f '[b]in/sleep 7'", timeout=30)
+    machine.wait_until_succeeds(f"pgrep -xf '{coreutils}/bin/sleep infinity'", timeout=30)
     edited = machine.succeed(f"echo >>{HOST}/flake.lock; sha256sum {HOST}/flake.lock")
+    machine.succeed(f"pkill -xf '{coreutils}/bin/sleep infinity'")  # only now the build goes on
     machine.wait_until_succeeds("test -s /tmp/status", timeout=30)
     out = machine.succeed("cat /tmp/status /tmp/out")
     assert out.startswith("1\n") and "was edited meanwhile" in out, out
