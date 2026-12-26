@@ -53,7 +53,7 @@ let
           "open TCP ports" = ports "TCP";
           "open UDP ports" = ports "UDP";
           "services" = names (with c.systemd; [ services sockets user.services user.sockets ]);
-          "groups" = names [ c.users.groups ];
+          "groups" = names [ (removeAttrs c.users.groups (builtins.attrNames c.users.users)) ]; # not a service's own
           "programs with extra rights" = names [ c.security.wrappers ];
           "rules for devices" = map lib.getName c.services.udev.packages;
           "kernel modules" = c.boot.kernelModules;
@@ -118,11 +118,11 @@ rec {
       setting = lib.head found;
       changes = brings setting;
       bare = last setting;
-      # One to join: new, not an account's own, and named as a group in the setting's description.
+      # One to join: new and named as a group in the setting's description.
       description = lib.replaceStrings [ "\n" "e.g. " "{command}" ] [ " " "such as " "" ] (let text = (option setting).description or ""; in text.text or text);
       sentence = group: lib.findFirst (part: builtins.match ".*(^|[^a-z])(${group}[^a-z]{1,3}group|groups? [^a-z]?${group}([^a-z-]|$)).*" part != null)
         null (lib.splitString ". " description);
-      group = lib.findFirst (group: !config.users.users ? ${group} && sentence group != null) null (changes.groups or [ ]);
+      group = lib.findFirst (group: sentence group != null) null (changes.groups or [ ]);
     in
     if found == [ ] then stop ([ "NixOS has no setting called ${name}. Similar:" ] ++ map (other: "  nuxos enable ${other}") (similar allSettings name)
       ++ lib.optional (try (isPackage name)) "To add the program: nuxos add ${name}")

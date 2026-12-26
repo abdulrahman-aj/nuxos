@@ -107,8 +107,10 @@
           assert let docker = add [ "docker" ]; in !docker.ok && says "nuxos enable docker" docker;
           assert says "nuxos enable services.openssh" (enable "ssh");
           assert says "nuxos enable hardware.bluetooth" (enable "bluetooth");
-          assert says "open TCP ports: 22" (enable "openssh");
-          assert let steam = enable "steam"; in steam.package == "steam" && says "32-bit" steam && steam.group == { };
+          assert let steam = enable "steam"; in steam.package == "steam" && says "32-bit" steam;
+          # A group to join only if a person can: the first one is the service's own, and the second isn't explained.
+          assert let openssh = enable "openssh"; in says "open TCP ports: 22" openssh && !says "groups:" openssh;
+          assert let podman = enable "podman"; in says "groups: podman" podman && podman.group == { };
           # Its setting brings only the terminal version, so a wireshark in the list stays.
           assert let wireshark = enable "wireshark"; in wireshark.package == "" && wireshark.group.name == "wireshark";
           assert broken [ "neovim" "neofetch" "nosuch" ] == [ "neofetch" "nosuch" ];
