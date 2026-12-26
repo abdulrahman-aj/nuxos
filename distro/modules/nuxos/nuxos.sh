@@ -48,6 +48,9 @@ edit() {
             echo "The edit is undone."
             $partly || return 0 # otherwise the system has to go back too
         fi
+        # Git may not track the lock. Nix would then take the newest NuxOS, write that into the lock and add it to Git,
+        # as root. If .gitignore names it, that still happens.
+        sudo -u "#$(stat -c %u "$flake")" git -C "$flake" add --intent-to-add flake.lock 2>/dev/null || true
         if [[ $file -ef /etc/nixos/flake.nix ]]; then
             # A new input goes into the lock first: without Git, Nix builds from a copy made before that, and the
             # system would keep the old lock. nixos-rebuild shows any error. Without --output-lock-file, Nix would
@@ -166,11 +169,13 @@ was_left() { grep -qsxFf - "$left"; } # any of the lines it reads
 build_and_switch() {
     local file new source dir installed switched=true
     # Built from a copy, because each system keeps the lock it finds there. Nix makes the copy,
-    # without files that Git doesn't track, and would download a registry for it.
+    # without files that Git doesn't track, and would download a registry for it. The lock always
+    # has to be there, or Nix would take the newest NuxOS.
     # `nuxos` is the name that every host keeps, whatever its hostname (lib.host in flake.nix).
     if ! { nix flake prefetch --flake-registry "" --json "$flake" >"$tmp/flake.json" &&
         source=$(jq -r .storePath "$tmp/flake.json") && dir=$(jq -r '.locked.dir // ""' "$tmp/flake.json") &&
-        cp -r "$source" "$tmp/source" && cp --remove-destination "$tmp/new" "$tmp/source/$dir/$3" &&
+        cp -r "$source" "$tmp/source" && cp --remove-destination "$flake/flake.lock" "$tmp/source/$dir/" &&
+        cp --remove-destination "$tmp/new" "$tmp/source/$dir/$3" &&
         copy="path:$tmp/source?dir=$dir" &&
         nix build "$copy#nixosConfigurations.nuxos.config.system.build.toplevel" --out-link "$tmp/system" --no-write-lock-file; }; then
         fail "$1: not $2, because the new system could not be built. Nothing changed."
@@ -194,7 +199,7 @@ build_and_switch() {
         nixos-rebuild switch --store-path "$new" --diff || switched=false
     fi
     installed=$(realpath "$profile")
-    if [[ $installed == "$new" ]]; then mv "$staged" "$file"; fi
+    if [[ $installed == "$new" ]] && ! cmp -s "$tmp/old" "$tmp/new"; then mv "$staged" "$file"; fi
     trap 'exit 130' INT
     trap 'exit 129' HUP
     $switched && return
@@ -206,16 +211,16 @@ build_and_switch() {
     return 1
 }
 
-# lookup FLAKE CALL: what lookup.nix says about FLAKE's system, or else Nix's reason, without the
+# lookup FLAKE CALL [OPTIONS]...: what lookup.nix says about FLAKE's system, or else Nix's reason, without the
 # trace and without its ways around an insecure package.
 lookup() {
-    nix eval --json --no-write-lock-file "$1#nixosConfigurations.nuxos" \
+    nix eval --json --no-write-lock-file "${@:3}" "$1#nixosConfigurations.nuxos" \
         --apply "system: (($(<"$NUXOS_LOOKUP")) system).$2" >"$tmp/answer" 2>"$tmp/error" && return
     awk '/^ *error:/ { text = "" } /You can install it anyway/ { exit } { text = text $0 "\n" } END { printf "%s", text }' "$tmp/error" >&2
     return 1
 }
 # The same for an answer with a text, which it prints. Fails if there is nothing to go on with.
-explain() { lookup "$flake" "$1" && jq -r '.text[]' "$tmp/answer" && jq -e .ok "$tmp/answer" >/dev/null; }
+explain() { lookup "$flake" "$1" --reference-lock-file "$lock" && jq -r '.text[]' "$tmp/answer" && jq -e .ok "$tmp/answer" >/dev/null; }
 
 confirm() { # QUESTION DEFAULT. Without a terminal, it's a no.
     local answer
@@ -322,7 +327,7 @@ change_apps() {
 # /etc/nixos as it is. NuxOS stays the same, because only a new input in flake.nix changes the lock.
 apply_settings() {
     local before
-    if ! { cp "$flake/flake.lock" "$tmp/old" && nix flake lock "$flake" --output-lock-file "$tmp/new"; }; then
+    if ! { cp "$flake/flake.lock" "$tmp/old" && nix flake lock "$flake" --reference-lock-file "$tmp/old" --output-lock-file "$tmp/new"; }; then
         fail "Settings: not applied, because flake.nix or a new input in it doesn't work. The error is above. Nothing changed."
         return
     fi

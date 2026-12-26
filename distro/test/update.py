@@ -537,6 +537,18 @@ with subtest("/etc/nixos as root's repository, then as a link into the user's"):
     changed_apps("add vlc", added=["    vlc"])
     updated_to("next")
     edit_input("next")
+    # Nix doesn't see a lock that Git doesn't track, and would take the newest NuxOS, which here no longer has oldapp.
+    machine.succeed(f"su - tester -c 'git -C {dotfiles} rm -q --cached nixos/flake.lock'")
+    publish("base", removed="oldapp")
+    machine.succeed("rm -r /root/.cache/nix")  # it remembers for an hour which one is the newest
+    before, file = state(), machine.succeed(f"ls -i {HOST}/flake.lock")
+    write(f"{HOST}/personal.nix", "{ } # by hand")
+    assert nuxos("apply") == (0, ["Settings: applied."]) and state() == before, state()
+    assert machine.succeed(f"ls -i {HOST}/flake.lock") == file, "replaced the lock with the same one"
+    changed_apps("add oldapp", added=["    oldapp"])
+    changed_apps("remove oldapp", took=["    oldapp"])
+    assert state() == before, state()
+    assert edit(["{ }"])[0] == 0 and settings() == "{ }" and state() == before, state()
     assert machine.succeed(f"find {dotfiles} ! -user tester") == ""
 
 LEFT = "System: not updated, because the newest NuxOS is the version that you went back from."
