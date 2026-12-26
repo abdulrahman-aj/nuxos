@@ -136,7 +136,7 @@ def evaluate(path):
            # Password attributes the file sets, other than the "!" lock marker.
            secrets = builtins.filter (a: u ? ${{a}} && u.${{a}} != "!")
              [ "password" "initialPassword" "hashedPassword" "initialHashedPassword" ];
-           tz = c.time.timeZone; locale = c.i18n.defaultLocale; formats = c.i18n.extraLocaleSettings;
+           tz = c ? time; locale = c.i18n.defaultLocale; formats = c.i18n.extraLocaleSettings;
            kb = c.services.xserver.xkb.layout; variant = c.services.xserver.xkb.variant;
            options = c.services.xserver.xkb.options;
            swap = c.swapDevices or [ ];
@@ -160,12 +160,14 @@ def main(module_dir, host_flake):
     lc = ["LC_ADDRESS", "LC_IDENTIFICATION", "LC_MEASUREMENT", "LC_MONETARY", "LC_NAME",
           "LC_NUMERIC", "LC_PAPER", "LC_TELEPHONE", "LC_TIME"]
     want = {"user": "testu", "full": FULL_NAME, "secrets": [], "host": "nux-test-pc",
-            "tz": "America/Argentina/Buenos_Aires", "locale": "de_DE.UTF-8",
+            "tz": False, "locale": "de_DE.UTF-8",
             "formats": {k: "ar_JO.UTF-8" for k in lc}, "kb": "de", "variant": "nodeadkeys", "options": ""}
     if got is None:
         values = evaluate(etc)
         for k, v in want.items():
             check(f"value {k}", values.get(k) == v, f"{values.get(k)!r} want {v!r}")
+        zone = os.readlink(f"{etc}/../localtime")
+        check("time zone", zone == "/etc/zoneinfo/America/Argentina/Buenos_Aires", zone)
         files = sorted(os.listdir(etc))
         check("files", files == sorted(os.listdir(host_flake)) and "personal.nix" in files, files)
         for f in files:

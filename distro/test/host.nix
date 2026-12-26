@@ -9,7 +9,6 @@ let
     hostName = "nuxos-test";
     userName = "tester";
     fullName = "NuxOS Tester";
-    timeZone = "Europe/Berlin";
     locale = "en_US.UTF-8";
     keyboardLayout = "us,de";
     keyboardOptions = "grp:alt_shift_toggle";
