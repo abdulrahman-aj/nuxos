@@ -106,7 +106,7 @@ If the screen stays black all the same, the boot menu's second entry starts with
 
 Until you press Install, the stick by itself writes nothing to the machine's disks, not even to those of a Linux that crashed or hibernates. Linux's own RAIDs start read-only until something writes to them. LVM volumes, bcaches and the RAIDs of the firmware (Intel's and DDF) aren't started at all. A hibernated Linux can still resume afterwards. The `crashed-linux` and `intel-raid` VM tests compare the disks byte for byte.
 
-The other files in `live/` hand Niri the layout chosen in the wizard and open the wizard at full size.
+The other files in `live/` hand Niri the layout chosen in the wizard and open the wizard in a centred window.
 
 ## Known issues
 

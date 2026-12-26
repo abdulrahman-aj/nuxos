@@ -3,7 +3,21 @@
 // The keyboard layout, which live/keyboard.sh writes.
 include optional=true "live-keyboard.kdl"
 
+// All of its windows, or the one that says why an install failed opens behind the wizard.
 window-rule {
     match app-id="calamares"
-    open-maximized true
+    open-floating true
+}
+
+// 630 is what fits a 1280x720 screen: the installer can open before the bar, which then pushes it down.
+// 800x520 is the least that Calamares allows itself, and iso.nix has to take that away. In a much narrower
+// window, the password fields overlap.
+// In every language, the wizard's title has the name in it and the dialogs' titles don't.
+window-rule {
+    match app-id="calamares" title="NuxOS"
+    default-column-width { proportion 0.95; }
+    min-width 800
+    max-width 1200
+    default-window-height { fixed 630; }
+    min-height 520
 }
