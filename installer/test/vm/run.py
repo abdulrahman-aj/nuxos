@@ -850,7 +850,7 @@ class Test:
                           f"runuser -l {LOGIN} -c 'XDG_RUNTIME_DIR=/run/user/$(id -u) P={PASSWORD} R={rev} H={nar_hash} UPDATE={int(update)} bash /tmp/session-check.sh'", 1800)
         vm.shot("desktop")
         self.save("session-check.txt", out)
-        for name in ("rebuild", *["pin"] * (self.net == "user"), *["update"] * update, "password", "failed"):
+        for name in ("rebuild", *["pin"] * (self.net == "user"), *["update"] * update, "password", "zone", "failed"):
             line = next((l for l in out.splitlines() if l.startswith(f"VERDICT {name} ")), "no verdict")
             self.check(f"session: {name}", line == f"VERDICT {name} PASS", line)
         self.save("system.txt", vm.shell("lsblk -o NAME,SIZE,TYPE,FSTYPE,PARTTYPE,PARTLABEL,MOUNTPOINTS; bootctl list --no-pager; "

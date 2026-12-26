@@ -6,7 +6,6 @@ let
   hostName = "nuxos";
   userName = "nuxos";
   fullName = "NuxOS user";
-  timeZone = "UTC";
   locale = "en_US.UTF-8"; # language of messages and menus
   formatsLocale = "en_US.UTF-8"; # numbers, dates, currency and measurements, such as "ar_JO.UTF-8"
   # The console and the disk-unlock prompt follow the keyboard too.
@@ -19,7 +18,6 @@ in
 
   networking.hostName = hostName;
   # mkDefault: a value in personal.nix wins over these.
-  time.timeZone = lib.mkDefault timeZone;
   i18n.defaultLocale = lib.mkDefault locale;
   i18n.extraLocaleSettings = builtins.mapAttrs (_: lib.mkDefault) {
     LC_ADDRESS = formatsLocale;
