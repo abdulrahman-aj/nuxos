@@ -47,7 +47,9 @@
       # Every sudo asks again, so a second one shows up as a second question.
       security.sudo.extraConfig = "Defaults timestamp_timeout=0";
       environment.systemPackages = with pkgs; [ expect git jq nixfmt ntp ];
+      programs.fish = { enable = true; generateCompletions = false; }; # as `nuxos enable fish` does, without those from manuals
       environment.etc."nuxos-test/update.exp".source = ./guest/update.exp;
+      environment.etc."nuxos-test/tab.exp".source = ./guest/tab.exp;
       # An editor that waits for /tmp/edits, and replaces the file with the next line of that. It fails
       # after a line that ends in FAIL, and doesn't save one that is only that.
       environment.variables.EDITOR = lib.mkForce (pkgs.writeShellScript "editor" ''
@@ -64,6 +66,11 @@
         lib = builtins.path { path = pkgs.path + "/lib"; name = "lib"; };
         apps = ../templates/host/apps.nix;
         nixos = ./guest/nixos.nix;
+        # Builds an app that can really start: it prints its arguments, one on each line, and what it reads.
+        greet = pkgs.writeShellScript "build-greet" ''
+          PATH=${pkgs.coreutils}/bin; mkdir -p $out/bin
+          cp ${pkgs.writeShellScript "greet" ''printf '%s\n' "$@"; ${pkgs.coreutils}/bin/cat; exit 7''} $out/bin/greet
+        '';
         # With one package more, which the update must count.
         next = system "ln -s ${pkgs.writeText "nuxos-extra-2.0" ""} $out/extra";
         newkernel = system "cp --remove-destination $(readlink $out/kernel) $out/kernel";

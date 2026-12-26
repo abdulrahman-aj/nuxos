@@ -74,10 +74,28 @@ edit() {
 # that fails may have saved something, so `edit` goes on with what's in the file.
 open_editor() { if [[ -w $1 ]]; then ${VISUAL:-${EDITOR:-nano}} "$1"; else sudoedit "$1"; fi || true; }
 
+# In apps.nix as the template has it, an app is a line of the list, and a setting a line with two
+# spaces. What a person writes in another way isn't touched, but `settings` finds it, to say so.
+list='/^  environment\.systemPackages = with pkgs; \[$/,/^  \]/'
+
+# What can come next, for Tab: the last word may be there in part. completion.bash and completion.fish ask.
+choices() {
+    case $#:${1-} in
+    1:*) printf '%s\n' update rollback add remove enable disable edit run shell ;;
+    *:add | *:shell | 2:run) cat "$NUXOS_PACKAGES" ;;
+    2:enable) cat "$NUXOS_SETTINGS" ;;
+    *:remove) sed -nE "$list s/^    (pkgs\.)?([A-Za-z0-9_.-]+)( *#.*)?\$/\2/p" /etc/nixos/apps.nix ;;
+    2:disable) sed -nE 's/^ *(([A-Za-z0-9_-]+\.)*([A-Za-z0-9_-]+))\.enable *= *true *;.*/\1\n\3/p' /etc/nixos/apps.nix ;;
+    2:edit) (cd /etc/nixos && printf '%s\n' *.nix) ;;
+    esac
+}
+
 # Everything else starts this again as root, so sudo asks for the password once. An update leaves
 # root only for the caller's own Flatpak apps.
 case ${1-}:$# in
 edit:1 | edit:2) edit "${2-personal.nix}"; exit ;;
+complete:*) choices "${@:2}"; exit ;;
+run:[!1]* | run:1?* | shell:[!1]* | shell:1?*) ;; # as the user
 update:1 | rollback:1 | enable:2 | disable:2 | add:[!1]* | add:1?* | remove:[!1]* | remove:1?*)
     ((EUID == 0)) || exec sudo "$0" "$@" ;;
 *)
@@ -85,6 +103,8 @@ update:1 | rollback:1 | enable:2 | disable:2 | add:[!1]* | add:1?* | remove:[!1]
        nuxos rollback       go back to the version before, or stay on one started from the boot menu
        nuxos add NAME...    add apps and other programs, and nuxos remove NAME... takes them out
        nuxos enable NAME    have NixOS set something up, such as docker, and nuxos disable NAME undoes it
+       nuxos run NAME [ARGUMENTS]...  start a program without installing it
+       nuxos shell NAME...  open a shell that has these programs, until you type exit
        nuxos edit [FILE]    change personal.nix, or another file in /etc/nixos, and apply it" >&2
     exit 2
     ;;
@@ -183,13 +203,11 @@ confirm() { # QUESTION DEFAULT. Without a terminal, it's a no.
     [[ ${answer:-$2} == [Yy]* ]]
 }
 
-# In apps.nix as the template has it, an app is a line of the list, and a setting a line with two
-# spaces. What a person writes in another way isn't touched, but `settings` finds it, to say so.
-list='/^  environment\.systemPackages = with pkgs; \[$/,/^  \]/'
 app() { local name=${1#pkgs.}; echo "^    (pkgs\.)?${name//./\\.}( *#.*)?\$"; }
 in_list() { sed -n "$list p" "$tmp/old" | grep -qE "$(app "$1")"; }
 drop() { sed -Ei "$list { /$(app "$1")/d }" "$tmp/new"; }
 settings() { sed -nE "s/^ *(([A-Za-z0-9_.-]+\.)?${1//./\\.})\.enable *= *true *;.*/\1/p" "$tmp/old"; }
+a_name='^[A-Za-z0-9_-]+(\.[A-Za-z0-9_-]+)*$'
 insert() { # ADDRESS CLOSING LINE...: before the line CLOSING
     local lines
     lines=$(printf '\\n%s' "${@:3}")
@@ -210,7 +228,7 @@ change_apps() {
         return 1
     fi
     for name; do
-        if [[ ! $name =~ ^[A-Za-z0-9_-]+(\.[A-Za-z0-9_-]+)*$ ]]; then
+        if [[ ! $name =~ $a_name ]]; then
             fail "$name can't be a name."
         elif [[ $command == add ]]; then
             ! in_list "$name" || fail "$name is in your apps already."
@@ -387,7 +405,27 @@ try_flatpaks() {
     "${@:2}" flatpak remote-ls "$1" --updates && "${@:2}" flatpak update "$1" --assumeyes --noninteractive
 }
 
+# start run NAME [ARGUMENTS]... | start shell NAME...
+start() {
+    local name names=("${@:2}") build program
+    [[ $1 == shell ]] || names=("$2")
+    for name in "${names[@]}"; do
+        [[ $name =~ $a_name ]] || { echo "$name can't be a name." >&2; exit 1; }
+    done
+    name=$(printf '"%s" ' "${names[@]}")
+    [[ $1 == run ]] || name="[ $name]"
+    [[ -O $flake ]] || flake=path:$flake # Nix refuses a Git repository of root's
+    explain "$1 $name" >&2 || exit
+    mapfile -t build < <(jq -r '.build[]' "$tmp/answer")
+    program=$(jq -r .program "$tmp/answer")
+    rm -r "$tmp" # because exec skips the trap
+    [[ $1 == run ]] || exec nix shell "${build[@]}"
+    nix build --no-link "${build[@]}"
+    exec "$program" "${@:3}"
+}
+
 case $1 in
+run | shell) start "$@" ;;
 update | rollback) take_lock ;;
 *)
     installed_runs || exit
