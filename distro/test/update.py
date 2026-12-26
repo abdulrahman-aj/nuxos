@@ -329,7 +329,7 @@ with subtest("Tab completes what can come next, in Bash and in fish"):
 with subtest("A program runs without being installed, and without a password"), apps_stay():
     def as_user(command):
         return machine.execute(f"su - tester -c '{command}' 2>/tmp/errors")
-    assert as_user('echo piped | nuxos run greet --help "a  b"') == (7, "--help a  b\npiped\n")
+    assert as_user('echo piped | nuxos run greet --help "a  b"') == (7, "--help\na  b\npiped\n")
     assert as_user('echo "greet hello </dev/null" | nuxos shell greet') == (7, "hello\n")
     for command, says in {"run gret": "Similar: greet", "run vlc": "nuxos shell vlc", "shell greet nosuch": "no package called nosuch"}.items():
         assert as_user(f"nuxos {command}") == (1, "") and says in machine.succeed("cat /tmp/errors"), command

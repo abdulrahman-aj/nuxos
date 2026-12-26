@@ -65,10 +65,10 @@
         lib = builtins.path { path = pkgs.path + "/lib"; name = "lib"; };
         apps = ../templates/host/apps.nix;
         nixos = ./guest/nixos.nix;
-        # Builds an app that can really start: it prints its arguments and what it reads.
+        # Builds an app that can really start: it prints its arguments, one on each line, and what it reads.
         greet = pkgs.writeShellScript "build-greet" ''
           PATH=${pkgs.coreutils}/bin; mkdir -p $out/bin
-          printf '#!${pkgs.runtimeShell}\necho "$*"\n${pkgs.coreutils}/bin/cat\nexit 7\n' >$out/bin/greet; chmod +x $out/bin/greet
+          cp ${pkgs.writeShellScript "greet" ''printf '%s\n' "$@"; ${pkgs.coreutils}/bin/cat; exit 7''} $out/bin/greet
         '';
         # With one package more, which the update must count.
         next = system "ln -s ${pkgs.writeText "nuxos-extra-2.0" ""} $out/extra";
