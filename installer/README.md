@@ -41,38 +41,6 @@ If an install fails halfway, start the installer again, choose **Replace a parti
 
 The install log holds the password hashes of both accounts, so don't post it anywhere.
 
-## Design choices
-
-- **Calamares doesn't come from NuxOS's nixpkgs.** With nixos-unstable (kpmcore 26.12), KPMcore returns display names such as "FAT32" and "LUKS 2" where Calamares 3.4.2 expects "fat32" and "luks2", and Calamares then formatted the XBOOTLDR as ext4. So Calamares, KPMcore and their Qt are pinned to nixos-26.11 (kpmcore 26.08.3). The rest of the ISO follows NuxOS's nixpkgs. Bump the pin only after a blank-disk VM install passes.
-- **No stock `configuration.nix`.** The installer fills NuxOS's template instead, so what the stock installer would generate for Firefox, NetworkManager and users doesn't apply.
-- **No swap partition.** Without the stock `configuration.nix` an encrypted one would have no `boot.initrd.luks.devices` entry. NuxOS swaps to a file on the encrypted root instead.
-- **No `fsName` check.** `nuxoscheck` doesn't read KPMcore's `fsName`, because it is a localized display name.
-- **Eleven Calamares patches.** Each one is a fix to Calamares's own behaviour or something its configuration can't express, and `iso.nix` says what breaks without it:
-  - `replace-align-end.patch` shortens Replace's region to whole 4 KiB, as Calamares already does for Erase. KPMcore formats LUKS2 with 4 KiB sectors, and `luksFormat` rejects any other length.
-  - `keyboard-latin-first.patch` makes the live session start in the paired Latin layout, as the installed system does, so passwords typed in the wizard are the ones the same keys type later. It also forgets the pair when the user changes from Arabic to, say, German.
-  - `publish-plan.patch` tells `nuxoscheck@pre` the planned layout, and preselects the chosen disk's own ESP even if that isn't the disk's first partition.
-  - `replace-nuxos.patch` replaces `nuxos-boot` together with `nuxos-root`, if that still has the XBOOTLDR type and is FAT or empty, and counts the space of both.
-  - `no-alongside.patch` takes away the choice to shrink another system's partition, which NuxOS doesn't support.
-  - `replace-fresh-choice.patch` makes Replace start with no partition chosen, and takes only one that can be replaced. Without it, a click on the bar during Erase, a key press there or going back too early could crash the wizard or choose a partition that is too small.
-  - `replace-off-when-hidden.patch` deselects Replace on a disk where it isn't offered.
-  - `internet-check-timeout.patch` gives up on the Welcome page's internet check after 5 seconds per address. Without it, the window can hang for minutes when the network drops during the check.
-  - `scan-without-drawing.patch` makes the window wait while Calamares changes the planned partitions in a thread. Without it, the window reads them at the same time, and choosing what to replace can crash the wizard.
-  - `scan-without-mounting.patch` stops Calamares from mounting every other system it finds to look for a `/home` to keep, which NuxOS refuses anyway. Even a read-only mount writes to a Btrfs or XFS that wasn't unmounted, such as a hibernated system's.
-  - `keyboard-of-the-passwords.patch` installs the layout that the passwords were typed with. Next no longer overtakes the choice of a layout, and going back to choose another one empties the password and passphrase fields.
-- **One KPMcore patch.** Its copies of a partition forgot the GPT type and attributes. Calamares decides on such a copy what may be replaced, so `replace-nuxos.patch` needs `kpmcore-copy-type.patch`.
-
-## The live session
-
-`live.nix` runs the desktop that gets installed, from NuxOS's own `desktop.nix`, with the same packages, which the ISO then holds only once. The kernel is the same too. The wizard opens by itself. Wi-Fi and the keyboard layout are in the bar.
-
-Niri stays black on a graphics card without a driver, and here every NVIDIA card is one. So unless every card can draw, `live/session.sh` runs Niri as the only window of cage, a compositor that draws without a driver. Then only the firmware's screen shows the desktop.
-
-If the screen stays black all the same, the boot menu's second entry starts without any graphics driver (`nomodeset`), on the firmware's picture.
-
-Until you press Install, the stick by itself writes nothing to the machine's disks, not even to those of a Linux that crashed or hibernates. Linux's own RAIDs start read-only until something writes to them. LVM volumes, bcaches and the RAIDs of the firmware (Intel's and DDF) aren't started at all. A hibernated Linux can still resume afterwards. The `crashed-linux` and `intel-raid` VM tests compare the disks byte for byte.
-
-The other files in `live/` hand Niri the layout chosen in the wizard and open the wizard in a centred window.
-
 ## Known issues
 
 - **NVIDIA is untested on hardware,** both NVIDIA's driver and nouveau. The `nvidia` VM test installs the driver for a made-up RTX 3060 and starts from that, but without a card nothing loads it. The live session doesn't use the card at all: it keeps the firmware's picture, so there is one resolution and usually one monitor. On a machine with both an RTX and an older card, the older one gets no driver, because NVIDIA's doesn't support it.
