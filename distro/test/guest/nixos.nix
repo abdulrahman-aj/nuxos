@@ -1,10 +1,14 @@
 # Just enough of NixOS for modules/nuxos/lookup.nix, which the VM of test/update.nix can evaluate without
-# nixpkgs. The check `lookup` in flake.nix asks the real one. REMOVED names an app that a newer nixpkgs dropped.
-{ lib, removed }: modules:
+# nixpkgs. The check `lookup` in flake.nix asks the real one. REMOVED names an app that a newer nixpkgs dropped,
+# and GREET builds the only one that can start.
+{ lib, removed, greet }: modules:
 let
   package = name: derivation { inherit name; system = "x86_64-linux"; builder = "/bin/sh"; } // { meta.description = "The app ${name}"; };
   names = [ "firefox" "bazaar" "loupe" "celluloid" "gnome-text-editor" "gnome-calculator" "neovim" "vlc" "ripgrep" "docker" "nobuild" "badswitch" "oldapp" ];
-  pkgs = lib.genAttrs names (name: if name == removed then throw "${name} has been removed" else package name) // { inherit lib; };
+  pkgs = lib.genAttrs names (name: if name == removed then throw "${name} has been removed" else package name) // {
+    inherit lib;
+    greet = derivation { name = "greet"; system = "x86_64-linux"; builder = greet; } // { meta = { description = "The app greet"; mainProgram = "greet"; }; };
+  };
   empty = default: lib.mkOption { inherit default; };
   nixos = { config, ... }: {
     options = {

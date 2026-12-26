@@ -77,8 +77,34 @@ let
 
   stop = text: { inherit text; ok = false; };
   enableCommand = name: "  nuxos enable ${if lib.length (settingsNamed (last name)) == 1 then last name else name}";
+  missing = name:
+    let
+      settings = settingsNamed name;
+      others = similar (lib.remove name (builtins.attrNames pkgs)) name;
+    in
+    [ "nixpkgs has no package called ${name}." ] ++
+      (if settings != [ ] then [ "NixOS has a setting with that name:" ] ++ map enableCommand settings
+      else lib.optional (others != [ ]) "Similar: ${lib.concatStringsSep "  " others}"
+        ++ [ "Search: https://search.nixos.org/packages?channel=unstable&query=${name}" ]);
 in
 rec {
+  # What Tab offers after `enable`: also the short names that it takes.
+  settings = allSettings ++ lib.unique (map last (builtins.filter (name: builtins.match "(programs|services|virtualisation)[.][^.]+" name != null) allSettings));
+
+  # What to build for `nuxos shell` and `nuxos run`, or why that can't start.
+  shell = names:
+    let wrong = map (lib.removePrefix "pkgs.") (builtins.filter (name: !isPackage name) names);
+    in if wrong != [ ] then stop (lib.concatMap missing wrong) else {
+      ok = true;
+      text = [ ];
+      build = map (name: let p = package name; in "${p.drvPath}^${if p.outputSpecified or false then p.outputName else lib.concatStringsSep "," p.meta.outputsToInstall or [ p.outputName ]}") names;
+    };
+  run = name:
+    let found = shell [ name ];
+    in if !found.ok then found
+    else if (package name) ? meta.mainProgram then found // { program = lib.getExe (package name); }
+    else stop [ "${name} doesn't say which of its programs is the main one. To use them: nuxos shell ${name}" ];
+
   add = names:
     let
       each = map addOne names;
@@ -97,12 +123,8 @@ rec {
         in if try (builtins.deepSeq all true) then all else { unknown = [ "NixOS can't tell before other settings are there" ]; });
       more = builtins.filter (setting: changes.${setting} != { }) settings;
       inherit (package name) meta;
-      others = similar (lib.remove name (builtins.attrNames pkgs)) name;
     in
-    if !isPackage name then stop ([ "nixpkgs has no package called ${name}." ] ++
-      (if settings != [ ] then [ "NixOS has a setting with that name:" ] ++ map enableCommand settings
-      else lib.optional (others != [ ]) "Similar: ${lib.concatStringsSep "  " others}"
-        ++ [ "Search: https://search.nixos.org/packages?channel=unstable&query=${name}" ]))
+    if !isPackage name then stop (missing name)
     else if more != [ ] then stop (lib.concatMap (setting:
       [ "The program alone lacks what NixOS's setting ${setting}.enable brings:" ] ++ show changes.${setting}) more
       ++ [ "To set it up:" ] ++ map enableCommand more ++ [ "To add only the program:" "  nuxos add pkgs.${name}" ])
