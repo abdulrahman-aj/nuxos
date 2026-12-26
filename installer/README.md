@@ -57,7 +57,7 @@ The VM tests can't settle these:
 
 ## VM tests
 
-`nix run .#vm-test -- SCENARIO...` installs NuxOS in QEMU guests under OVMF, on file-backed disk images, and judges the result. It prints one PASS or FAIL line per scenario and exits nonzero if any failed. The scenarios are in `test/vm/run.py`, and the command prints them when you name none. On a new clone, in `installer/`:
+`nix run .#vm-test -- SCENARIO...` installs NuxOS in virtual machines and judges the result. Without a name it lists the scenarios, and `--help` explains the options. On a new clone, in `installer/`:
 
 ```sh
 nix build .#iso -o ../result-iso
@@ -67,22 +67,13 @@ test/serve-nuxos.sh ../srv                          # stays up in the background
 nix run .#vm-test -- erase
 ```
 
-- **A scenario** makes its disks, drives the wizard, compares the disks from outside the guest with a copy made before, and boots the installed disk. There it types the passphrase and logs in at the greeter, and most scenarios then run `guest/session-check.sh`. Two things don't depend on the disks or the keyboard, so one scenario each checks them: `erase` runs `nuxos update` and rolls back, and `hibernate` hibernates and resumes. Scenarios about refusals or partitioning stop before `nixos-install`, so they take about a minute. A refusal must leave every disk byte for byte as it was.
-- **The installer under test** is this checkout's. The first run with an ISO (`--iso`, or `../result-iso`) boots it once and saves the live session. Every later run restores that session and imports the checkout's Calamares and jobs into it, so a change to a job, setting or patch needs no new ISO. A change to the live system itself does.
-- **`--release`** boots the ISO from scratch and runs the installer on it. It refuses an ISO that wasn't built from the checkout's commit, and a checkout with uncommitted changes. The scenarios without internet also boot the ISO, because the checkout's installer reaches the guest over the network. They refuse an ISO that holds another installer than the one under test.
-- **GitHub** is the build host in the installed systems the tests start. `test/github.py` answers there for the NuxOS repository, with a `release` branch that has a newer version to update to. `guest/github.sh` leads the guest there at run time, so the ISO and the installed disk hold the real URL and nothing of the tests.
-- **Downloads** come from the build host's own Nix store where it has the path, and else from cache.nixos.org. `test/serve-nuxos.sh` serves the store on port 8420 with the signatures its paths came with, and the test adds that address to the live session's Nix configuration at run time, so signatures stay checked and no ISO holds the address. `iso.nix` refuses to evaluate with any other cache or key than NixOS's. The `erase` and `nvidia` scenarios don't use it: they download only from cache.nixos.org, as users do, and fail if a path came from anywhere else. NVIDIA's own file is the exception.
-- **The small system** is NuxOS's real host template on a NuxOS without the desktop, for work on disks, the boot and `/etc/nixos`. Its installs copy 1.6 GiB instead of 7.0. The verdict says so, and `--release` and the scenarios that need the desktop refuse it. Select it by overriding the pin:
+- **A change to a job, a setting or a patch needs no new ISO,** because the tests bring this checkout's installer into the live session of the one you have. A change to the live system does.
+- **The small system** is NuxOS's real host template on a NuxOS without the desktop, for work on disks, the boot and `/etc/nixos`. Its installs copy 1.6 GiB instead of 7.0. Select it by overriding the pin:
 
   ```sh
   nix run .#vm-test --no-write-lock-file --override-input nuxos \
     "git+file://$(realpath ../srv/nuxos.git)?dir=distro&ref=refs/heads/small" -- two-disks
   ```
-- **`--from-installed`** skips the install. Every finished install leaves its disks in `../vm/installed-SCENARIO` as they were before their first boot, and this option boots those, so fixing a check that runs after the install doesn't cost another install. It refuses disks installed with another ISO, installer, NuxOS pin, disks or install steps, and its verdict names the install it reused. `--release` refuses the option. The disks take about 9 GiB, and a scenario's next install replaces them. No boot changes them: guests write to overlays, which the test reads back through a FUSE mount, so the host needs `fusermount3`.
-- **`--installer PATH`** tests another build of `calamares-nixos`, such as one with a known bug that a scenario must catch.
-- **The wizard is driven by widget name** through the accessibility tree, and each step waits for the page it expects. Only a region of the partition bar is clicked by a computed position, because the bar isn't in the tree.
-- **The installed system is observed without changing its disk.** QEMU passes systemd credentials through SMBIOS that add a root shell on a virtio port and a serial message when the initrd asks for the passphrase.
-- **Sharing a host.** A guest takes 4 GiB of memory, and an install writes about 9 GiB of disk image, or more with NVIDIA's driver. `-j` says how many scenarios run at a time. The ones that install nothing start first. On a host with other VM jobs, set `VM_GATE` to a command that starts each VM when there is room, such as `../distro/bench/vm-gate.sh`: it is run as `$VM_GATE MEMORY_GIB DISK_GIB COMMAND...`. A verdict's time excludes that wait. Images go to `../vm`, which can be a link to another disk.
-- **Evidence** goes to `../out/<time>-<scenario>/`. `verdict.txt` names the installer revision, the ISO and each check. `session.log` holds password hashes, so don't publish it.
-
-The test user is "Test User" (login `testu`) on host `nuxos-test`. Its password and passphrase are fixed in `run.py` and used only in disposable VMs.
+- **What the host needs:** 4 GiB of memory for each guest, about 9 GiB of disk for each install, or more with NVIDIA's driver, and `fusermount3`. Images go to `../vm`, which can be a link to another disk. The last install of each scenario stays there.
+- **On a host with other VM jobs,** set `VM_GATE=../distro/bench/vm-gate.sh`, which starts each VM when there is room.
+- **Evidence** goes to `../out/<time>-<scenario>/`. Its `session.log` holds password hashes, so don't publish it.
