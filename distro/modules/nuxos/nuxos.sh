@@ -32,7 +32,7 @@ edit() {
     open_editor || status=$?
     if cmp -s "$copy" "$dir/last"; then
         ((status == 0)) || { echo "The editor failed. Nothing changed."; return "$status"; }
-        echo "Nothing changed. To apply an earlier edit, run: sudo nixos-rebuild switch"
+        echo "Nothing changed. To apply an earlier edit, run: nuxos apply"
         return
     fi
     echo "Applying the settings. If an update is running, this waits for it."
@@ -73,7 +73,7 @@ edit() {
             if cmp -s "$copy" "$dir/first"; then
                 echo "The edit is undone, but the old settings could not be applied. To try again, run: sudo nixos-rebuild switch"
             else
-                echo "The edit stays in $file. Until it works, other nuxos commands may fail too."
+                echo "The edit stays in $file. To apply it later, run: nuxos apply. Until it works, other nuxos commands may fail too."
             fi
             return 1
             ;;
@@ -96,7 +96,7 @@ list='/^  environment\.systemPackages = with pkgs; \[$/,/^  \]/'
 # What can come next, for Tab: the last word may be there in part. completion.bash and completion.fish ask.
 choices() {
     case $#:${1-} in
-    1:*) printf '%s\n' update rollback add remove enable disable edit run shell ;;
+    1:*) printf '%s\n' update rollback add remove enable disable edit apply run shell ;;
     *:add | *:shell | 2:run) cat "$NUXOS_PACKAGES" ;;
     2:enable) cat "$NUXOS_SETTINGS" ;;
     *:remove) sed -nE "$list s/^    (pkgs\.)?([A-Za-z0-9_.-]+)( *#.*)?\$/\2/p" /etc/nixos/apps.nix ;;
@@ -113,7 +113,7 @@ case ${1-}:$# in
 edit:1 | edit:2) edit "${2-personal.nix}"; exit ;;
 complete:*) choices "${@:2}"; exit ;;
 run:[!1]* | run:1?* | shell:[!1]* | shell:1?*) ;; # as the user
-update:1 | rollback:1 | enable:2 | disable:2 | add:[!1]* | add:1?* | remove:[!1]* | remove:1?*)
+update:1 | rollback:1 | apply:1 | enable:2 | disable:2 | add:[!1]* | add:1?* | remove:[!1]* | remove:1?*)
     ((EUID == 0)) || exec sudo "$0" "$@" ;;
 *)
     echo "usage: nuxos update         update the system and Flatpak apps
@@ -122,7 +122,8 @@ update:1 | rollback:1 | enable:2 | disable:2 | add:[!1]* | add:1?* | remove:[!1]
        nuxos enable NAME    have NixOS set something up, such as docker, and nuxos disable NAME undoes it
        nuxos run NAME [ARGUMENTS]...  start a program without installing it
        nuxos shell NAME...  open a shell that has these programs, until you type exit
-       nuxos edit [FILE]    change personal.nix, or another file in /etc/nixos, and apply it" >&2
+       nuxos edit [FILE]    change personal.nix, or another file in /etc/nixos, and apply it
+       nuxos apply          apply what you changed in /etc/nixos in another way, without an update" >&2
     exit 2
     ;;
 esac
@@ -266,11 +267,11 @@ change_apps() {
     ((status == 0)) || return
     case $command in
     add)
-        explain "add [ $(printf '"%s" ' "$@")]" && confirm "Add to your apps? [Y/n]" y || return
         set -- "${new[@]}"
         # Not an error, because the apps are there, as with other package managers.
         (($#)) || { printf '%s\n' '' "${results[@]}" "Nothing changed."; exit; }
         what=$*
+        explain "add [ $(printf '"%s" ' "$@")]" && confirm "Add to your apps? [Y/n]" y || return
         set -- "${@#pkgs.}"
         insert "$list" '  \];' "${@/#/    }"
         ;;
@@ -316,6 +317,22 @@ change_apps() {
         ;;
     esac
     ((status == 0))
+}
+
+# /etc/nixos as it is. NuxOS stays the same, because only a new input in flake.nix changes the lock.
+apply_settings() {
+    local before
+    if ! { cp "$flake/flake.lock" "$tmp/old" && nix flake lock "$flake" --output-lock-file "$tmp/new"; }; then
+        fail "Settings: not applied, because flake.nix or a new input in it doesn't work. The error is above. Nothing changed."
+        return
+    fi
+    before=$(realpath /run/current-system)
+    build_and_switch Settings applied flake.lock || return 0
+    if [[ $before -ef $tmp/system ]]; then
+        results+=("Settings: applied already. Nothing changed.")
+    else
+        results+=("Settings: applied.")
+    fi
 }
 
 update_system() {
@@ -457,6 +474,11 @@ start() {
 case $1 in
 run | shell) start "$@" ;;
 update | rollback) take_lock ;;
+apply)
+    take_lock
+    installed_runs || exit
+    apply_settings
+    ;;
 *)
     installed_runs || exit
     if change_apps "$@"; then

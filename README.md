@@ -54,8 +54,8 @@ The last lines of the error say what's wrong and where, and `nuxos edit` offers 
 or to undo your edit. Another kernel or graphics driver needs a restart.
 
 The editor is nano unless you set `$EDITOR`. A graphical one needs its option for waiting, such as
-`code --wait`. Without `nuxos edit`, the same takes two commands:
-`sudoedit /etc/nixos/personal.nix` and `sudo nixos-rebuild switch`.
+`code --wait`. If you change files in `/etc/nixos` in another way, or an edit had to wait, such as for the
+internet, `nuxos apply` applies them. It doesn't update NuxOS.
 
 - **More files:** `imports = [ ./work.nix ];` in `personal.nix` also reads `work.nix` beside it. If `/etc/nixos` is a Git repository, `git add` a new file first.
 - **Another flake,** such as Home Manager: run `nuxos edit flake.nix`, name the flake and put its module between the brackets, as below. `nuxos update` then updates it too. If it has only a program, put `{ environment.systemPackages = [ NAME.packages.x86_64-linux.default ]; }` there.

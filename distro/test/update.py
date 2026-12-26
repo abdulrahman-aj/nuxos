@@ -290,7 +290,7 @@ with subtest("Editing the settings: nothing changed, a change, a mistake undone,
         status, out = edit(["{ typo", "{ typo again", "{ } # corrected"], "e e", f"{HOST}/personal.nix")
         assert status == 0 and "Done." in out and settings() == settings(PROFILE) == "{ } # corrected", out
         status, out = edit(["{ typo"])
-        assert status == 1 and "The edit stays" in out and machine.succeed(f"cat {HOST}/personal.nix") == "{ typo\n", out
+        assert status == 1 and "The edit stays" in out and "run: nuxos apply" in out and machine.succeed(f"cat {HOST}/personal.nix") == "{ typo\n", out
         assert edit(["{ }"])[0] == 0 and running() == before
     # An update that finishes while the edit waits for it isn't taken for a part of the edit.
     machine.succeed("rm /tmp/editors; flock /run/nuxos-update.lock sh -c 'until [ -e /tmp/editors ]; do sleep 0.1; done; "
@@ -373,11 +373,30 @@ def apps_stay():
     assert before == (apps(), running())
 
 
+with subtest("Applying what was changed without nuxos edit, which doesn't update NuxOS"):
+    before, flake = state(), machine.succeed(f"cat {HOST}/flake.nix").strip()
+    publish("next")
+    with apps_stay():
+        assert nuxos("apply") == (0, ["Settings: applied already. Nothing changed."])
+        write(f"{HOST}/personal.nix", "{ typo")
+        status, out = nuxos("apply")
+        assert status == 1 and out == ["Settings: not applied, because the new system could not be built. Nothing changed."], out
+        status, out = machine.execute("flock /run/nuxos-update.lock nuxos apply 2>&1")
+        assert status == 1 and "Another nuxos command" in out, out
+    write(f"{HOST}/personal.nix", "{ } # by hand")
+    write(f"{HOST}/flake.nix", flake.replace("{", '{ inputs.other.url = "git://localhost/nuxos.git?ref=release";', 1))
+    assert nuxos("apply") == (0, ["Settings: applied."])
+    assert settings() == settings(PROFILE) == "{ } # by hand" and state() == before, state()
+    assert '"other"' in machine.succeed("cat /run/current-system/etc/nuxos/flake.lock")
+    write(f"{HOST}/personal.nix", "{ }")
+    write(f"{HOST}/flake.nix", flake)
+    assert nuxos("apply")[0] == 0
+
 DOCKER = "  virtualisation.docker.enable = true;"
 
 with subtest("Tab completes what can come next, in Bash and in fish"):
     machine.succeed(f"cp {HOST}/apps.nix /tmp/apps.nix; sed -i '$i {DOCKER}' {HOST}/apps.nix")
-    for typed, completed in {"ro": "rollback", "add git ripgrep-a": "add git ripgrep-all", "remove firef": "remove firefox", "enable openss": "enable openssh",
+    for typed, completed in {"ro": "rollback", "ap": "apply", "add git ripgrep-a": "add git ripgrep-all", "remove firef": "remove firefox", "enable openss": "enable openssh",
                              "disable do": "disable docker", "disable virt": "disable virtualisation.docker", "edit pers": "edit personal.nix", "run ripgrep-a": "run ripgrep-all",
                              "run hello /etc/nuxos-test/ta": "run hello /etc/nuxos-test/tab.exp", "shell ripgrep-a": "shell ripgrep-all"}.items():
         for shell in ("bash", "fish"):
@@ -409,6 +428,8 @@ with subtest("Adding and removing apps changes whole lines of apps.nix, and noth
             status, out = nuxos(command)
             assert status == 1 and says in out[0], (command, out)
 
+    assert changed_apps("add ripgrep vlc", added=["    vlc"]) == ["ripgrep is in your apps already.", "vlc: added."]
+
 with subtest("Setting something up, which replaces the app and takes its group along"):
     with apps_stay():
         status, out = machine.execute(f"su - tester -c '{NUXOS} \"\" add docker'")
@@ -428,8 +449,6 @@ with subtest("Joining a group ends with the setting, also after a formatter, and
     machine.succeed(f"nixfmt {HOST}/apps.nix")
     before = apps()
     assert nuxos("enable docker", "y y")[0] == 0
-    assert changed_apps("add ripgrep vlc", added=["    vlc"]) == ["ripgrep is in your apps already.", "vlc: added."]
-
     machine.succeed(f"nixfmt {HOST}/apps.nix")
     assert "users.groups.docker.members" in "".join(apps())
     assert nuxos("disable docker") == (0, ["virtualisation.docker: disabled."]) and apps() == before, apps()
@@ -540,8 +559,9 @@ with subtest("Going back from a change of the user's own"):
     with nothing_changes():
         assert "already rolled back" in nuxos("rollback")[1][0]
         assert "isn't the installed one, which starts after a restart" in update()[1][0]
-        status, out = machine.execute("su - tester -c 'nuxos edit 2>&1'")
-        assert status == 1 and "change can't be applied now" in out, out
+        for command in ("su - tester -c 'nuxos edit 2>&1'", "nuxos apply 2>&1"):
+            status, out = machine.execute(command)
+            assert status == 1 and "change can't be applied now" in out, out
     restart()
     assert running() == first and state() == before
     write(f"{HOST}/personal.nix", "{ }")
@@ -634,7 +654,7 @@ with subtest("Going back ends where the boot menu of the old system does, also a
         assert machine.succeed(f"cat {PROFILE}/personal.nix").strip() == "{ } # menu=20", limit
 
 with subtest("Anything else prints the usage"), nothing_changes():
-    for args in ("", "upgrade", "update now", "rollback now", "edit one two", "add", "enable", "disable one two", "--help", "add --help", "edit -h", "run --help"):
+    for args in ("", "upgrade", "update now", "rollback now", "apply now", "edit one two", "add", "enable", "disable one two", "--help", "add --help", "edit -h", "run --help"):
         status, out = machine.execute(f"su - tester -c 'nuxos {args} 2>&1'")
         assert status == 2 and out.startswith("usage: nuxos update"), (args, status, out)
     status, out = machine.execute("nuxos edit 2>&1 </dev/null")
