@@ -319,7 +319,7 @@ DOCKER = "  virtualisation.docker.enable = true;"
 with subtest("Tab completes what can come next, in Bash and in fish"):
     machine.succeed(f"cp {HOST}/apps.nix /tmp/apps.nix; sed -i '$i {DOCKER}' {HOST}/apps.nix")
     for typed, completed in {"ro": "rollback", "add git ripgrep-a": "add git ripgrep-all", "remove firef": "remove firefox", "enable openss": "enable openssh",
-                             "disable do": "disable docker", "edit pers": "edit personal.nix", "run ripgrep-a": "run ripgrep-all",
+                             "disable do": "disable docker", "disable virt": "disable virtualisation.docker", "edit pers": "edit personal.nix", "run ripgrep-a": "run ripgrep-all",
                              "run hello /etc/nuxos-test/ta": "run hello /etc/nuxos-test/tab.exp", "shell ripgrep-a": "shell ripgrep-all"}.items():
         for shell in ("bash", "fish"):
             status, out = machine.execute(f"su - tester -c 'expect -f /etc/nuxos-test/tab.exp {shell} \"{typed}\"'")

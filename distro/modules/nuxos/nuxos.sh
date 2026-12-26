@@ -78,7 +78,7 @@ choices() {
     *:add | *:shell | 2:run) cat "$NUXOS_PACKAGES" ;;
     2:enable) cat "$NUXOS_SETTINGS" ;;
     *:remove) sed -nE "$list s/^    (pkgs\.)?([A-Za-z0-9_.-]+)( *#.*)?\$/\2/p" /etc/nixos/apps.nix ;;
-    2:disable) sed -nE 's/^ *([A-Za-z0-9_-]+\.)*([A-Za-z0-9_-]+)\.enable *= *true *;.*/\2/p' /etc/nixos/apps.nix ;;
+    2:disable) sed -nE 's/^ *(([A-Za-z0-9_-]+\.)*([A-Za-z0-9_-]+))\.enable *= *true *;.*/\1\n\3/p' /etc/nixos/apps.nix ;;
     2:edit) (cd /etc/nixos && printf '%s\n' *.nix) ;;
     esac
 }

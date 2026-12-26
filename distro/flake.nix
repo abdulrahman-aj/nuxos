@@ -120,6 +120,7 @@
           assert let wireshark = enable "wireshark"; in wireshark.package == "" && wireshark.group.name == "wireshark";
           assert nixpkgs.lib.hasSuffix "/bin/rg" (run "ripgrep").program;
           assert says "nuxos shell postgresql" (run "postgresql") && (shell [ "postgresql" "unrar" ]).ok;
+          assert nixpkgs.lib.hasSuffix "^dev" (builtins.head (shell [ "glib.dev" ]).build);
           assert broken [ "neovim" "neofetch" "nosuch" ] == [ "neofetch" "nosuch" ];
           pkgs.emptyFile;
         # NVIDIA's driver builds against the newest kernel. If it doesn't, hosts can't update. The old

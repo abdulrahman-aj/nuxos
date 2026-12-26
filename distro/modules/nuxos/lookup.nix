@@ -93,11 +93,11 @@ rec {
 
   # What to build for `nuxos shell` and `nuxos run`, or why that can't start.
   shell = names:
-    let wrong = builtins.filter (name: !isPackage name) names;
+    let wrong = map (lib.removePrefix "pkgs.") (builtins.filter (name: !isPackage name) names);
     in if wrong != [ ] then stop (lib.concatMap missing wrong) else {
       ok = true;
       text = [ ];
-      build = map (name: let p = package name; in "${p.drvPath}^${lib.concatStringsSep "," p.meta.outputsToInstall or [ p.outputName ]}") names;
+      build = map (name: let p = package name; in "${p.drvPath}^${if p.outputSpecified or false then p.outputName else lib.concatStringsSep "," p.meta.outputsToInstall or [ p.outputName ]}") names;
     };
   run = name:
     let found = shell [ name ];
