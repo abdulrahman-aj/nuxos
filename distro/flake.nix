@@ -56,7 +56,8 @@
         in
         {
           # `nuxos` is the stable selector the installer and the docs use. The hostname alias
-          # makes a bare `nixos-rebuild switch` work. After a rename, switch once with `#nuxos`.
+          # makes a bare `nixos-rebuild switch` work, but not after a rename, as long as the running
+          # hostname is still the old one. `nuxos apply` works then, too.
           # `//` rather than one attrset literal, so a host named "nuxos" isn't a duplicate key.
           nixosConfigurations = { nuxos = host; } // { ${host.config.networking.hostName} = host; };
         };
