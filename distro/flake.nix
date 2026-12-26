@@ -92,6 +92,11 @@
             substitute ${etc}/fonts.conf fonts.conf --replace-fail /etc/fonts/conf.d ${etc}/conf.d
             FONTCONFIG_FILE=$PWD/fonts.conf bash ${./test/fonts.sh} && touch $out
           '';
+        # When the notification says that updates have stopped.
+        update-notice = pkgs.runCommand "nuxos-update-notice-test" { nativeBuildInputs = [ pkgs.jq ]; } ''
+          bash ${./test/update-notice.sh} ${host.nixosConfigurations.nuxos.config.systemd.user.services.nuxos-update-notice.serviceConfig.ExecStart}
+          touch $out
+        '';
         # The template's flake, unchanged apart from its nuxos input, builds a system and
         # accepts a package with a proprietary license. A line in personal.nix reaches the system.
         template = let t = host.nixosConfigurations.nuxos; in

@@ -83,8 +83,9 @@ Dux itself checks only for Flatpak updates, so it can say "Up to date" when NuxO
 
 The **Render control** switch in Dux's settings does nothing for now. NuxOS keeps that feature off, because with Niri 26.04 it fills the memory while the screen is locked. Niri's next release fixes that, and the switch then works.
 
-When NuxOS has an update, one notification tells you, and nothing installs by itself. To turn it off, run
-`nuxos edit` and add `systemd.user.timers.nuxos-update-notice.enable = false;`.
+When NuxOS has an update, one notification tells you, and nothing installs by itself. Another tells you if
+its programs have had no updates for 45 days. To turn both off, run `nuxos edit` and add
+`systemd.user.timers.nuxos-update-notice.enable = false;`.
 
 Updates come from the branch `release`. Every Monday GitHub takes `main` with the newest packages
 from nixos-unstable, and moves `release` to it only if every check passes
