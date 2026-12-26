@@ -59,7 +59,7 @@ The editor is nano unless you set `$EDITOR`. A graphical one needs its option fo
 
 - **More files:** `imports = [ ./work.nix ];` in `personal.nix` also reads `work.nix` beside it. If `/etc/nixos` is a Git repository, `git add` a new file first.
 - **Another flake,** such as Home Manager: run `nuxos edit flake.nix`, name the flake and put its module between the brackets, as below. `nuxos update` then updates it too. If it has only a program, put `{ environment.systemPackages = [ NAME.packages.x86_64-linux.default ]; }` there.
-- **A second computer** can share a Git repository with this one. Give each a folder there with its own files, and make its `/etc/nixos` a link to that folder. Both can read a file beside the folders with `imports = [ ../shared.nix ];` in `personal.nix`.
+- **A second computer** can share a Git repository with this one. Clone it as yourself, without `sudo`, give each computer a folder there with its own files, and make its `/etc/nixos` a link to that folder. Both can read a file beside the folders with `imports = [ ../shared.nix ];` in `personal.nix`.
 
 ```nix
 inputs.home-manager.url = "github:nix-community/home-manager";

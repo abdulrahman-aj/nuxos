@@ -431,6 +431,10 @@ with subtest("An update fails because nixpkgs dropped an app: it says which, and
 
 with subtest("A new input in a folder without Git, which Nix copies before it changes the lock"):
     edit_input("newkernel")
+    machine.succeed(f"rm {HOST}/flake.lock")
+    edit_input("newkernel")
+    status, out = edit(["{ typo"], "u", file="flake.nix")
+    assert status == 0 and out.count("error: syntax error") == 1, out
 
 with subtest("/etc/nixos as root's repository, then as a link into the user's"):
     machine.succeed(f"cd {HOST} && git init -q && git add . && git commit -qm host")

@@ -34,11 +34,15 @@ edit() {
         exec {running}<"$update_lock"
         flock "$running"
         installed=$(realpath "$profile") # only now, because an update may just have changed it
+        if [[ $file -ef /etc/nixos/flake.nix ]]; then
+            # A new input goes into the lock first: without Git, Nix builds from a copy made before that, and the
+            # system would keep the old lock. nixos-rebuild shows any error. Without --output-lock-file, Nix would
+            # run `git add` too, and leave root's files in a user's repository.
+            echo "Anything new in flake.nix is downloaded first, which can take a while."
+            sudo nix flake lock "$flake" --output-lock-file "$flake/flake.lock" 2>/dev/null || true
+        fi
         # Without --no-reexec, a mistake would show its long error twice.
-        # A new input in flake.nix goes into the lock first: without Git, Nix builds from a copy made before that,
-        # and the system would keep the old lock. As the owner, because Nix runs `git add` too, and root would
-        # leave its own files in a user's repository.
-        if sudo -u "#$(stat -Lc %u "$flake/flake.lock")" nix flake lock "$flake" && sudo nixos-rebuild switch --no-reexec --flake "$flake#nuxos"; then break; fi
+        if sudo nixos-rebuild switch --no-reexec --flake "$flake#nuxos"; then break; fi
         [[ $profile -ef $installed ]] || partly=true
         exec {running}<&- # an answer may take long, and the editor must not inherit the lock
         if $partly; then
