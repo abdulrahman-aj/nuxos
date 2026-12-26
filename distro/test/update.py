@@ -71,14 +71,22 @@ def save(texts):
     machine.succeed("chown tester /tmp/new-edits; mv /tmp/new-edits /tmp/edits")
 
 
-def edit(texts, answers=""):
+def edit(texts, answers="", file=""):
     """Save TEXTS in the editor, one each time it opens, and give ANSWERS to the questions."""
     machine.succeed("rm -f /tmp/editors")
     save(texts)
-    status, out = machine.execute(f"su - tester -c '{NUXOS} \"{answers}\" edit'")
+    status, out = machine.execute(f"su - tester -c '{NUXOS} \"{answers}\" edit {file}'")
     print(f"NUXOS edit exit={status}\n{out}")
     assert machine.succeed("cat /tmp/editors").split() == ["tester"] * len(texts), "not every edit was opened, or not as the user"
     return status, out.replace("\r", "")
+
+
+def edit_input(system):
+    """Give flake.nix a new input and take it out again. The lock in SYSTEM follows, or a rollback would lose the input."""
+    flake = machine.succeed(f"cat {HOST}/flake.nix").replace("\n", " ")
+    for text in (flake.replace("{", '{ inputs.other.url = "git://localhost/nuxos.git?ref=release";', 1), flake):
+        assert edit([text], file="flake.nix")[0] == 0
+        updated_to(system)
 
 
 def settings(system="/run/current-system"):
@@ -108,7 +116,7 @@ machine.succeed("git config --system user.name t; git config --system user.email
 machine.succeed(f"cp -rL {FARM}/lib {FARM}/nixos /srv/work; mv /srv/work/nixos /srv/work/nixos.nix; chmod -R u+w /srv/work")
 publish("base")
 write(f"{HOST}/personal.nix", "{ }")
-machine.succeed(f"cp -L /etc/nuxos-test/flake.nix {HOST}; cat {FARM}/apps >{HOST}/apps.nix")
+machine.succeed(f"cat /etc/nuxos-test/flake.nix >{HOST}/flake.nix; cat {FARM}/apps >{HOST}/apps.nix")
 machine.wait_for_open_port(9418)
 machine.succeed(f"nix flake lock {HOST}; nix-env -p {PROFILE} --set $(nix build --no-link --print-out-paths {TOPLEVEL})",
                 f"{PROFILE}/bin/switch-to-configuration switch >&2")
@@ -421,6 +429,13 @@ with subtest("An update fails because nixpkgs dropped an app: it says which, and
     assert update()[0] == 0
     updated_to("newkernel")
 
+with subtest("A new input in a folder without Git, which Nix copies before it changes the lock"):
+    edit_input("newkernel")
+    machine.succeed(f"rm {HOST}/flake.lock")
+    edit_input("newkernel")
+    status, out = edit(["{ typo"], "u", file="flake.nix")
+    assert status == 0 and out.count("error: syntax error") == 1, out
+
 with subtest("/etc/nixos as root's repository, then as a link into the user's"):
     machine.succeed(f"cd {HOST} && git init -q && git add . && git commit -qm host")
     publish("base")
@@ -441,6 +456,7 @@ with subtest("/etc/nixos as root's repository, then as a link into the user's"):
     assert edit(["{ }"])[0] == 0
     changed_apps("add vlc", added=["    vlc"])
     updated_to("next")
+    edit_input("next")
     assert machine.succeed(f"find {dotfiles} ! -user tester") == ""
 
 LEFT = "System: not updated, because the newest NuxOS is the version that you went back from."

@@ -8,35 +8,58 @@
   outputs = { self, nixpkgs }:
     let
       pkgs = nixpkgs.legacyPackages.x86_64-linux;
-      # A template's own flake, with its nuxos input pointed at this repo.
-      hostWith = template: nuxos: (import "${template}/flake.nix").outputs { inherit nixpkgs nuxos; };
-      host = hostWith ./templates/host self;
-      # The same host after the user uncomments the example in personal.nix.
-      personal = hostWith (pkgs.runCommand "personal-host" { } ''
+      # The template's own flake, with its nuxos input pointed at this repo, and variants of it.
+      host = (import ./templates/host/flake.nix).outputs { nuxos = self; };
+      hostWith = module: self.lib.host ./templates/host [ module ];
+      # The same host with a lock, after the user uncomments the example in personal.nix.
+      personal = self.lib.host (pkgs.runCommand "personal-host" { } ''
         cp -r --no-preserve=mode ${./templates/host} $out
         sed -i 's/^  # networking/  networking/' $out/personal.nix
-      '') self;
+        cp ${./flake.lock} $out/flake.lock
+      '') [ ];
       # The same host renamed, as the installer does when the user picks a hostname.
-      renamed = hostWith ./templates/host (self // {
-        nixosModules.default = {
-          imports = [ self.nixosModules.default ];
-          networking.hostName = nixpkgs.lib.mkForce "nuxos-test";
-        };
-      });
+      renamed = hostWith { networking.hostName = nixpkgs.lib.mkForce "nuxos-test"; };
       # The same host with what the installer adds for a laptop with an NVIDIA card.
-      nvidia = hostWith ./templates/host (self // {
-        nixosModules.default = {
-          imports = [ self.nixosModules.default ];
-          services.xserver.videoDrivers = [ "nvidia" ];
-          hardware.nvidia.prime = { nvidiaBusId = "PCI:1@0:0:0"; intelBusId = "PCI:0@0:2:0"; };
-        };
-      });
+      nvidia = hostWith {
+        services.xserver.videoDrivers = [ "nvidia" ];
+        hardware.nvidia.prime = { nvidiaBusId = "PCI:1@0:0:0"; intelBusId = "PCI:0@0:2:0"; };
+      };
       # runTest rather than pkgs.testers.runNixOSTest, which makes nixpkgs.config read-only and
       # so rejects the template's allowUnfree.
       runTest = test: nixpkgs.lib.nixos.runTest { imports = [ test ]; hostPkgs = pkgs; };
     in
     {
       nixosModules.default = ./modules/nuxos;
+
+      # The outputs of a machine's flake.nix, from the folder it's in and a list of more modules.
+      # Updates never change that file, so this must keep working for the ones already installed.
+      lib.host = dir: modules:
+        let
+          host = nixpkgs.lib.nixosSystem {
+            # hardware-configuration.nix sets nixpkgs.hostPlatform.
+            modules = [
+              self.nixosModules.default
+              (dir + "/hardware-configuration.nix")
+              (dir + "/configuration.nix")
+              {
+                # The installer mounts the existing ESP at /efi for the boot loader alone and puts
+                # kernels on a separate XBOOTLDR partition at /boot, so a small Windows ESP suffices.
+                boot.loader.efi.efiSysMountPoint = nixpkgs.lib.mkDefault "/efi";
+                boot.loader.systemd-boot.xbootldrMountPoint = nixpkgs.lib.mkDefault "/boot";
+              }
+              # Each system keeps the lock it was built from, so that `nuxos rollback` can put it back.
+              (nixpkgs.lib.optionalAttrs (builtins.pathExists (dir + "/flake.lock")) {
+                environment.etc."nuxos/flake.lock".text = builtins.readFile (dir + "/flake.lock");
+              })
+            ] ++ modules;
+          };
+        in
+        {
+          # `nuxos` is the stable selector the installer and the docs use. The hostname alias
+          # makes a bare `nixos-rebuild switch` work. After a rename, switch once with `#nuxos`.
+          # `//` rather than one attrset literal, so a host named "nuxos" isn't a duplicate key.
+          nixosConfigurations = { nuxos = host; } // { ${host.config.networking.hostName} = host; };
+        };
 
       templates.host = {
         path = ./templates/host;
@@ -98,9 +121,10 @@
           touch $out
         '';
         # The template's flake, unchanged apart from its nuxos input, builds a system and
-        # accepts a package with a proprietary license. A line in personal.nix reaches the system.
+        # accepts a package with a proprietary license. A line in personal.nix and the lock reach the system.
         template = let t = host.nixosConfigurations.nuxos; in
           assert personal.nixosConfigurations.nuxos.config.networking.firewall.allowedTCPPorts == [ 3000 ];
+          assert personal.nixosConfigurations.nuxos.config.environment.etc."nuxos/flake.lock".text == builtins.readFile ./flake.lock;
           builtins.seq t.pkgs.vscode.drvPath t.config.system.build.toplevel;
         # What the commands for apps find out about real names. test/update.nix has the rest.
         lookup =
