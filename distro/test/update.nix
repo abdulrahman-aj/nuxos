@@ -24,6 +24,7 @@
         rm $out/etc && mkdir $out/etc && ln -s $etc/* $out/etc
         rm $out/etc/nuxos && mkdir $out/etc/nuxos && ln -s $etc/nuxos/* $out/etc/nuxos
         printf %s "$lock" >$out/etc/nuxos/flake.lock
+        [[ ! $personal =~ menu=([0-9]+) ]] || { rm $out/etc/nuxos/menu-limit; echo ''${BASH_REMATCH[1]} >$out/etc/nuxos/menu-limit; }
         printf %s "$personal" >$out/personal.nix
         printf %s "$apps" >$out/apps.nix
         echo $1 >$out/from
@@ -38,7 +39,7 @@
       # Only remembers the default, which update.py then starts, unless "/boot is full". A real boot loader would need a disk
       # image with the whole system. test/generations.nix has one.
       boot.loader.external = { enable = true; installHook = pkgs.writeShellScript "boot-loader" "[ ! -e /var/boot-full ] && echo $1 >/var/boot-default"; };
-      boot.loader.systemd-boot.configurationLimit = 10; # `nuxos rollback` goes no further back
+      boot.loader.systemd-boot.configurationLimit = 10;
       virtualisation.writableStoreUseTmpfs = false; # systems built here must survive a restart
       services.flatpak.enable = true;
       services.fwupd.daemonSettings.TestDevices = true; # a webcam with firmware 1.2.2, and 1.2.4 for it

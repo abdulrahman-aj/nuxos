@@ -345,17 +345,22 @@ update_system() {
 
 # Only for the next start, because going back while everything runs could break the session.
 rollback_system() {
-    local link number target='' older=false version
+    local link number limit place=0 target='' older=false version
     if [[ $rolled_back -ef $profile && ! $profile -ef /run/current-system ]]; then
         results+=("System: already rolled back. Restart to use the previous version.")
         return
     fi
     # From the newest: the running version, if it was started from the boot menu. Otherwise the
-    # first one older than the installed version that wasn't left before. Older ones than the boot
-    # menu offers may still exist, but choosing one would start the newest.
-    for link in $(printf '%s\n' "$profile"-*-link | sort -rV | head -n "$NUXOS_MENU"); do
+    # first one older than the installed version that wasn't left before.
+    # The chosen one writes the boot menu, with as many of the newest as its own limit allows. If it's
+    # older than those, it leaves itself out, and the newest starts. Without the file, it isn't NuxOS.
+    for link in $(printf '%s\n' "$profile"-*-link | sort -rV); do
+        limit=$(cat "$link/etc/nuxos/menu-limit" 2>/dev/null) || limit=-1
+        place=$((place + 1))
         if [[ $link -ef $profile ]]; then
             older=true
+        elif ((limit && place > limit)); then
+            continue
         elif [[ $link -ef /run/current-system ]] || { $older && [[ $profile -ef /run/current-system ]] &&
             ! lines "$link" | was_left; }; then
             target=$link number=${link##*system-}
@@ -363,7 +368,7 @@ rollback_system() {
         fi
     done
     if [[ ! $target ]]; then
-        fail "System: not rolled back, because the boot menu has no earlier version that you haven't left before, or lacks the running one. To choose one yourself, start it from the boot menu and run this there."
+        fail "System: not rolled back, because there is no earlier version that you haven't left before, or the one to go back to is too old for its boot menu. To choose another one yourself, start it from the boot menu and run this there."
         return
     fi
     # The new list has the installed version, if it's newer than the target, but not the target.

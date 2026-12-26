@@ -567,12 +567,17 @@ with subtest("After an update that failed on a full /boot, the next one repairs 
     updated_to("next")
     assert edit(["{ } # after the repair"])[0] == 0
 
-with subtest("Going back ends where the boot menu does"), nothing_changes():
-    here, other = running(), SYSTEMS["base"]
-    machine.succeed(f"for _ in $(seq 6); do nix-env -p {PROFILE} --set {other}; nix-env -p {PROFILE} --set {here}; done; "
-                    f"echo {other} >>/var/lib/nuxos/left")
-    status, out = nuxos("rollback")
-    assert status == 1 and "no earlier version" in out[0], out
+with subtest("Going back ends where the boot menu of the old system does, also after its limit was changed"):
+    other = SYSTEMS["base"]
+    machine.succeed(f"echo {other} >>/var/lib/nuxos/left")
+    # Raised, so the system before that is on the running one's menu, but not on its own. Then lowered again.
+    for limit, found in ((20, False), (10, True)):
+        assert edit([f"{{ }} # menu={limit}"])[0] == 0
+        here = running()
+        machine.succeed(f"for _ in $(seq 6); do nix-env -p {PROFILE} --set {other}; nix-env -p {PROFILE} --set {here}; done")
+        status, out = nuxos("rollback")
+        assert ("rolled back to" if found else "no earlier version") in out[0], (limit, out)
+        assert machine.succeed(f"cat {PROFILE}/personal.nix").strip() == "{ } # menu=20", limit
 
 with subtest("Anything else prints the usage"), nothing_changes():
     for args in ("", "upgrade", "update now", "rollback now", "edit one two", "add", "enable", "disable one two", "--help"):
