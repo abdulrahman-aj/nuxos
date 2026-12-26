@@ -5,5 +5,7 @@ select = ["F", "E9"]
 per-file-ignores = { "distro/test/*.py" = ["F401", "F821"] }
 
 [tool.basedpyright]
-typeCheckingMode = "off"
-reportUndefinedVariable = false
+typeCheckingMode = "basic"
+ignore = ["distro/test", "installer/test"]
+reportMissingImports = false # Calamares brings libcalamares
+reportOptionalSubscript = false
