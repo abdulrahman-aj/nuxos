@@ -1,6 +1,5 @@
 # This machine's values, which the installer fills in. Your apps are in apps.nix, and your own settings
-# go in personal.nix; everything else comes from NuxOS (nuxos.nixosModules.default) and
-# hardware-configuration.nix.
+# go in personal.nix; everything else comes from NuxOS and hardware-configuration.nix.
 { lib, ... }:
 let
   hostName = "nuxos";

@@ -1,6 +1,6 @@
 # NuxOS, the distro module (nixosModules.default): what every NuxOS user gets without
-# asking. A host adds only what an installer generates (templates/host): its hardware
-# configuration, identity, users, locale and where the boot loader goes.
+# asking. `lib.host` in flake.nix adds where the boot loader goes, and a host only what an installer
+# generates (templates/host): its hardware configuration, identity, users and locale.
 { lib, ... }:
 {
   imports = [

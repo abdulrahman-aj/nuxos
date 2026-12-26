@@ -120,6 +120,7 @@ def run_job(module_dir, host_flake, gs, machine=MACHINES["no NVIDIA"], free=900,
     check, mod = load(f"{module_dir}/../nuxoscheck"), load(module_dir)
     mod.SYS, mod.MEMINFO = sysfs(*machine[:2]), tempfile.mkstemp()[1]
     check.PCI = f"{mod.SYS}/bus/pci/devices"
+    mod.subprocess = types.SimpleNamespace(getoutput=lambda command: f"{'1a2b3c4d5e' * 4}-dirty")
     stub.globalstorage = GS({"rootMountPoint": root, "nuxosNvidiaDriver": check.nvidia_driver(), **gs})
     with open(mod.MEMINFO, "w") as f:
         f.write(f"MemTotal:       {int(memory * 2**20)} kB\nMemFree:        1000 kB\n")
@@ -166,6 +167,8 @@ def main(module_dir, host_flake):
         values = evaluate(etc)
         for k, v in want.items():
             check(f"value {k}", values.get(k) == v, f"{values.get(k)!r} want {v!r}")
+        with open(f"{etc}/configuration.nix") as f:
+            check("the installer's revision", f.readline() == f"# Written by NuxOS's installer at {'1a2b3c4d5e' * 4}-dirty.\n")
         zone = os.readlink(f"{etc}/../localtime")
         check("time zone", zone == "/etc/zoneinfo/America/Argentina/Buenos_Aires", zone)
         files = sorted(os.listdir(etc))
