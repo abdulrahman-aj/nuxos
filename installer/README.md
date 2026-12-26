@@ -16,7 +16,7 @@ nix run .#vm-test          # lists the VM scenarios; name one or more to run the
 `inputs.nuxos.url` in `flake.nix` names both the NuxOS an ISO installs and the repository installed hosts update from. It is the `release` branch, which only gets versions that passed NuxOS's tests. After changing it, or to install a newer version, run `nix flake update nuxos`.
 
 - **Don't take a changed `flake.lock` from someone else's pull request.** Its `nuxos` entry could name a commit from their fork, and every machine installed from your ISO would run it. Update it yourself.
-- **After an update of NuxOS's nixpkgs,** run `nix build .#checks.x86_64-linux.offline -L`. If it fails, it names the packages that are missing from the ISO, which `offline.nix` should add. Ignore the ones it lists for machines that need the network, such as NVIDIA's driver.
+- **After an update of NuxOS's nixpkgs,** run `nix build .#checks.x86_64-linux.offline -L`. Add the packages that it calls missing from the ISO to `offline.nix`. Ignore the ones it lists for machines that need the network, such as NVIDIA's driver.
 - **To build an ISO with your own changes to `distro/`**, commit them and add `--no-write-lock-file --override-input nuxos "git+file://$(realpath ..)?dir=distro"`. The installed system still follows `release`, so its first `nuxos update` drops your changes. To keep them, push to a fork and change `inputs.nuxos.url`.
 
 ## Where things are
@@ -37,7 +37,9 @@ nix run .#vm-test          # lists the VM scenarios; name one or more to run the
 
 ### Retry and reinstall
 
-An install that fails after it changed the partitions leaves them behind, and Erase has wiped the disk by then. Start the installer again, choose **Replace a partition** and select `nuxos-root`. That also replaces the `nuxos-boot` right before it, if that still has the XBOOTLDR type and is FAT or empty, so the retry gets the same space and leaves nothing behind. Replace needs more than 30.5 GiB for the two together and isn't offered for less. On a small disk that the installer erased, choose Erase again. The same steps reinstall a working NuxOS beside other systems, and delete its data. If only a `nuxos-boot` is left, `nuxoscheck@pre` names the partition to delete.
+An install that fails after it changed the partitions leaves them behind, and Erase has wiped the disk by then. Start the installer again, choose **Replace a partition** and select `nuxos-root`. That also replaces the `nuxos-boot` right before it, if that still has the XBOOTLDR type and is FAT or empty, so the retry gets the same space and leaves nothing behind. Replace also reinstalls a working NuxOS beside other systems, and deletes its data. If only a `nuxos-boot` is left, `nuxoscheck@pre` names the partition to delete.
+
+Replace needs more than 30.5 GiB for the two partitions together and isn't offered for less. If the installer had erased a small disk, choose Erase again.
 
 The install log holds the password hashes of both accounts, so don't post it anywhere.
 
