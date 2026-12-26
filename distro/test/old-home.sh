@@ -17,7 +17,9 @@ mkdir "$HOME" "$STATE_DIRECTORY"
 cp -rL --no-preserve=mode "$old/skel/." "$HOME"
 bash "$here/../modules/nuxos/nuxos-skel.sh" "$new/skel" # the first login after the update
 config=$HOME/.config/niri/config.kdl
-sed -i "s|/etc/nuxos/|$new/|" "$config"
+# This computer's /etc has no NuxOS, so the files, which may include each other, name a copy instead.
+cp -rL --no-preserve=mode "$new" "$tmp/etc"
+find "$HOME" "$tmp/etc" -name '*.kdl' -exec sed -i "s|/etc/nuxos/|$tmp/etc/|" {} +
 "$niri/bin/niri" validate -c "$config"
 
 # Not `dms keybinds show niri`, which also shows the shortcuts in a file that config.kdl doesn't include.

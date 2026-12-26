@@ -4,9 +4,9 @@ let
   nuxos = builtins.getFlake flake;
   inherit ((import "${nuxos}/templates/host/flake.nix").outputs { inherit nuxos; inherit (nuxos.inputs) nixpkgs; }) nixosConfigurations;
   inherit (nixosConfigurations.nuxos) config pkgs;
-  files = pkgs.lib.filterAttrs (name: _: pkgs.lib.hasPrefix "nuxos/" name) config.environment.etc;
+  files = builtins.filter (file: file.enable && pkgs.lib.hasPrefix "nuxos/" file.target) (builtins.attrValues config.environment.etc);
 in
 {
-  etc = pkgs.linkFarm "etc" (builtins.mapAttrs (_: file: file.source) files);
+  etc = pkgs.linkFarm "etc" (map (file: { name = file.target; path = file.source; }) files);
   inherit (pkgs) niri;
 }
