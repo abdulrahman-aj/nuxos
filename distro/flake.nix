@@ -11,10 +11,11 @@
       # The template's own flake, with its nuxos input pointed at this repo, and variants of it.
       host = (import ./templates/host/flake.nix).outputs { nuxos = self; };
       hostWith = module: self.lib.host ./templates/host [ module ];
-      # The same host after the user uncomments the example in personal.nix.
+      # The same host with a lock, after the user uncomments the example in personal.nix.
       personal = self.lib.host (pkgs.runCommand "personal-host" { } ''
         cp -r --no-preserve=mode ${./templates/host} $out
         sed -i 's/^  # networking/  networking/' $out/personal.nix
+        cp ${./flake.lock} $out/flake.lock
       '') [ ];
       # The same host renamed, as the installer does when the user picks a hostname.
       renamed = hostWith { networking.hostName = nixpkgs.lib.mkForce "nuxos-test"; };
@@ -120,9 +121,10 @@
           touch $out
         '';
         # The template's flake, unchanged apart from its nuxos input, builds a system and
-        # accepts a package with a proprietary license. A line in personal.nix reaches the system.
+        # accepts a package with a proprietary license. A line in personal.nix and the lock reach the system.
         template = let t = host.nixosConfigurations.nuxos; in
           assert personal.nixosConfigurations.nuxos.config.networking.firewall.allowedTCPPorts == [ 3000 ];
+          assert personal.nixosConfigurations.nuxos.config.environment.etc."nuxos/flake.lock".text == builtins.readFile ./flake.lock;
           builtins.seq t.pkgs.vscode.drvPath t.config.system.build.toplevel;
         # What the commands for apps find out about real names. test/update.nix has the rest.
         lookup =

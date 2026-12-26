@@ -70,11 +70,11 @@ def save(texts):
     machine.succeed("chown tester /tmp/new-edits; mv /tmp/new-edits /tmp/edits")
 
 
-def edit(texts, answers=""):
+def edit(texts, answers="", file=""):
     """Save TEXTS in the editor, one each time it opens, and give ANSWERS to the questions."""
     machine.succeed("rm -f /tmp/editors")
     save(texts)
-    status, out = machine.execute(f"su - tester -c '{NUXOS} \"{answers}\" edit'")
+    status, out = machine.execute(f"su - tester -c '{NUXOS} \"{answers}\" edit {file}'")
     print(f"NUXOS edit exit={status}\n{out}")
     assert machine.succeed("cat /tmp/editors").split() == ["tester"] * len(texts), "not every edit was opened, or not as the user"
     return status, out.replace("\r", "")
@@ -420,6 +420,12 @@ with subtest("/etc/nixos as root's repository, then as a link into the user's"):
     assert edit(["{ }"])[0] == 0
     changed_apps("add vlc", added=["    vlc"])
     updated_to("next")
+    # A new input in flake.nix, and out again. The new system's lock has it too, or a rollback would lose it.
+    flake = machine.succeed(f"cat {HOST}/flake.nix").replace("\n", " ")
+    other = flake.replace("{", '{ inputs.other.url = "git://localhost/nuxos.git?ref=release";', 1)
+    for text in (other, flake):
+        assert edit([text], file="flake.nix")[0] == 0
+        updated_to("next")
     assert machine.succeed(f"find {dotfiles} ! -user tester") == ""
 
 LEFT = "System: not updated, because the newest NuxOS is the version that you went back from."

@@ -35,7 +35,8 @@ edit() {
         flock "$running"
         installed=$(realpath "$profile") # only now, because an update may just have changed it
         # Without --no-reexec, a mistake would show its long error twice.
-        if sudo nixos-rebuild switch --no-reexec --flake "$flake#nuxos"; then break; fi
+        # The system keeps the lock that is there when Nix reads it, so a new input in flake.nix goes in first.
+        if sudo nix flake lock "$flake" && sudo nixos-rebuild switch --no-reexec --flake "$flake#nuxos"; then break; fi
         [[ $profile -ef $installed ]] || partly=true
         exec {running}<&- # an answer may take long, and the editor must not inherit the lock
         if $partly; then
@@ -120,7 +121,7 @@ build_and_switch() {
     local file new source dir installed switched=true
     # Built from a copy, because each system keeps the lock it finds there. Nix makes the copy,
     # without files that Git doesn't track, and would download a registry for it.
-    # `nuxos` is the name that every host keeps, whatever its hostname (templates/host).
+    # `nuxos` is the name that every host keeps, whatever its hostname (lib.host in flake.nix).
     if ! { nix flake prefetch --flake-registry "" --json "$flake" >"$tmp/flake.json" &&
         source=$(jq -r .storePath "$tmp/flake.json") && dir=$(jq -r '.locked.dir // ""' "$tmp/flake.json") &&
         cp -r "$source" "$tmp/source" && cp --remove-destination "$tmp/new" "$tmp/source/$dir/$3" &&
