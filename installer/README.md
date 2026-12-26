@@ -16,65 +16,30 @@ nix run .#vm-test          # lists the VM scenarios; name one or more to run the
 `inputs.nuxos.url` in `flake.nix` names both the NuxOS an ISO installs and the repository installed hosts update from. It is the `release` branch, which only gets versions that passed NuxOS's tests. After changing it, or to install a newer version, run `nix flake update nuxos`.
 
 - **Don't take a changed `flake.lock` from someone else's pull request.** Its `nuxos` entry could name a commit from their fork, and every machine installed from your ISO would run it. Update it yourself.
+- **After an update of NuxOS's nixpkgs,** run `nix build .#checks.x86_64-linux.offline -L`. It names what an install would then have to download, and that belongs in `offline.nix`.
 - **To build an ISO with your own changes to `distro/`**, commit them and add `--no-write-lock-file --override-input nuxos "git+file://$(realpath ..)?dir=distro"`. The installed system still follows `release`, so its first `nuxos update` drops your changes. To keep them, push to a fork and change `inputs.nuxos.url`.
 
-## What the installer does
+## Where things are
 
-The wizard shows Welcome, Location, Keyboard, Users, Partitions and Summary. The Users page refuses the login names of accounts NuxOS already defines, such as `greeter` and the `nixbld` users; the list comes from evaluating NuxOS's template host. Partitioning supports Erase and Replace only, with LUKS2 required, ext4, no swap partition and no manual mode. Replace accepts only regions of more than 30.5 GiB. On an MBR disk only Erase is offered, because an MBR partition can't have the XBOOTLDR type. The jobs then run in this order:
+- **`iso.nix`** has the wizard's pages, the order of the jobs, and why each Calamares patch is there.
+- **`calamares/`** has the patches and our own jobs. `nuxoscheck` refuses an install that can't work before anything is written, and `nuxosconfig` writes `/etc/nixos`.
+- **`live.nix`** and `live/` are the desktop that the wizard opens in.
+- **`offline.nix`** puts the whole system on the stick. Only machines that get NVIDIA's driver, and guests of VirtualBox or Parallels, need a network.
 
-1. **`nuxoscheck@pre`** stops the install before anything is written, and says what to do instead. It checks these:
-   - **The choices.** The firmware is UEFI, encryption is ticked, the computer name is one NixOS accepts (a DNS label: letters, digits, hyphens and underscores, starting and ending with a letter or digit), the login name doesn't end in `$` and the full name has no colon. A flake check compares its verdicts on names with NixOS's own.
-   - **The disk.** It isn't marked as part of a RAID. The stick doesn't start the RAIDs of the firmware (see The live session), so the wizard shows their disks as ordinary ones. A disk that was taken out of a RAID can keep the mark, and is refused too. The message says that wipefs can remove it. It gives no command, because nothing on the stick can tell such a disk from one that is still in use. The check goes by the one type `lsblk` shows for the whole disk. It misses a DDF RAID, found on some servers, whose first header is damaged, and even an install into free space would then break that RAID. So don't install on a disk you know is in a firmware RAID.
-   - **The disk's size.** It has at least 30 GiB, the limit of the Welcome page, which is content if any one disk is that large, the stick included.
-   - **The planned layout.** The ESP is on NuxOS's own disk, no other XBOOTLDR is on that disk, and nothing else is mounted, such as a `/home` kept from a replaced Linux, which would not be encrypted.
-   - **The free memory.** With too little, the kernel would kill the install after the disk is partitioned. The limit is what an install uses beyond the running desktop at its worst moment, with 260 to 280 MiB to spare. It is 1750 MiB, or 1900 for an NVIDIA card whose driver has to be downloaded. Both were measured in VMs with 4 GB, which have 2500 to 2600 MiB free with the wizard open. The Welcome page itself accepts a computer from 2918 MiB in all, where about 1600 are free, so such a computer can still be refused here. Copying the ISO to RAM from the boot menu takes 3.8 GB, so then an install needs a computer with about 8 GB.
-   - **The connection, only for an NVIDIA card whose driver the install will download.** cache.nixos.org must answer within 20 seconds, and so must one of NVIDIA's two servers for the driver.
-   - **An existing ESP.** Three things can be wrong with it, besides having less than 2 MiB free:
-     - **It isn't FAT.** It is mounted read-only and only as FAT, because even a read-only mount can write to another filesystem.
-     - **It has boot files of another NixOS.** NixOS's boot loader script deletes `EFI/nixos` and `loader/entries/nixos*` from the ESP when kernels are on an XBOOTLDR, so the other NixOS would no longer start.
-     - **It has a system's only boot loader as `EFI/BOOT/BOOTX64.EFI`,** as Limine or `grub-install --removable` leave it. `bootctl install` always replaces that file. That is fine if it is a systemd-boot, Windows's beside Windows's own copy, or the same as an `.efi` file in another system's own directory, `EFI/NAME/`, such as a distribution's shim. A copy anywhere else is only a backup, which the firmware has no entry for.
-2. **`partition`, `mount`** create the layout: the ESP at `/efi` (reused by Replace, else 512 MiB), a 2 GiB FAT32 XBOOTLDR at `/boot` and a LUKS2 root. The ten versions that the boot menu offers take about 740 MB of `/boot` today.
-3. **`nuxoscheck@post`** checks what was mounted: root is LUKS2 on the planned partition, and `/efi` and `/boot` are vfat with `fmask=0077,dmask=0077` and the right partition types.
-4. **`nuxosconfig`** writes `/etc/nixos`. It copies every file of NuxOS's `templates.host` at the pinned revision, with the NuxOS URL filled in in `flake.nix` and the NixOS release that the ISO installs as `system.stateVersion`, plus a prebuilt `flake.lock`. Then it fills the value block of `configuration.nix` from the wizard: hostname, user name, full name, language, formats locale, keyboard layout and keyboard variant. A comment in the first line names the commit that the installer was built from, with `-dirty` if there were changes on top. The console and the disk-unlock prompt follow the keyboard layout and variant. For a layout that can't type Latin letters, such as Arabic, Calamares pairs it with US English, and the installed system gets the same pair: the disk-unlock prompt, the greeter and the session start in US English, and Alt+Shift switches.
-   The time zone stays out of `/etc/nixos`: the job links `/etc/localtime` to it, as `timedatectl` does, so that `timedatectl` can change it later.
-   It adds a swap file as big as the memory, which hibernation needs, unless less than 30 GiB would stay free beside it. NixOS creates the file at the first start. NuxOS's `swap.nix` does the rest, and turns hibernation off on a machine without the file.
-   For an RTX or GTX 16xx card it also adds the line that selects NVIDIA's driver, and on a laptop with two GPUs their bus IDs. NuxOS's `nvidia.nix` does the rest. The driver isn't on the ISO, because NVIDIA's license allows distributing only unmodified files and nixpkgs patches them. The install downloads it, about 0.6 GB. Older NVIDIA cards run on nouveau, the driver that comes with Linux, so they need no network. For a GTX 750, 9xx or 10xx, a comment in `configuration.nix` says that [NuxOS's README](../README.md#nvidia-cards) has the lines for NVIDIA's old driver. The installer doesn't add them, because NuxOS isn't tested with that driver.
-5. **`nixos`** is the stock nixpkgs job with two changes (`calamares/patch-main.sh`). It runs `nixos-generate-config` for `hardware-configuration.nix`, then `nixos-install --flake <root>/etc/nixos#nuxos --no-channel-copy`. The channel would be a copy of the live system's nixpkgs, which a flake host never reads and which took 50 seconds of a VM install. The second change stops the job from overwriting `configuration.nix` with its generated one. The first also has Nix build on the target disk (`calamares/build-on-disk.sh`) instead of in memory, where NVIDIA's driver takes 1.9 GB, and compile each package with at most 4 processes, so that the memory an install needs doesn't grow with the processor.
-6. **`users`** sets the user's and root's password hashes with `usermod` in the target.
+## Installing
 
 ### Before installing
 
-Shut down every system on the machine first; don't hibernate it. Windows' fast startup hibernates too, so turn it off, or hold Shift while you click Shut down. A hibernated system remembers the EFI system partition as it was. Replace changes that partition, and a system that resumes afterwards can damage it.
-
-### Installing without a network
-
-The ISO carries the NuxOS system it installs and what builds the parts that differ between machines, such as the initrd and the locales (`offline.nix`). An install therefore copies from the stick and needs no network, whatever the language and keyboard. With a network, it downloads only a few small generated files. Two kinds of machine do need one: those that get NVIDIA's driver, and guests of VirtualBox or Parallels.
-
-The flake's `offline` check asks Nix what an install would do on six machines with only the stick to copy from. It fails, and names the packages, if one that should need no network would download anything. Run it after every update of NuxOS's nixpkgs, and add what it names to `offline.nix`:
-
-```sh
-nix build .#checks.x86_64-linux.offline -L
-```
-
-### Several disks
-
-NuxOS starts only from the disk it is on: its root, its boot partition and the EFI system partition it uses must share one disk, because systemd-boot looks for the boot partition only on the disk it was started from. The wizard therefore preselects the chosen disk's own ESP, whatever order the disks are listed in, and `nuxoscheck@pre` refuses any other. Three cases follow from that:
-
-- **The disk has an ESP.** Replace shares it. NuxOS adds only its boot loader there.
-- **The disk has none, and another disk does.** The install is refused before anything is written. Choose Erase disk, or first create an ESP on the disk with GParted (FAT32, at least 100 MiB, flags `boot` and `esp`).
-- **The disk is to be erased.** It gets its own ESP, and no other disk is touched.
-
-The USB stick the installer runs from is never offered.
+- **Shut down every system on the machine first;** don't hibernate it. Windows' fast startup hibernates too, so turn it off, or hold Shift while you click Shut down. A hibernated system remembers the EFI system partition as it was. Replace changes that partition, and a system that resumes afterwards can damage it.
+- **Until you press Install,** the stick by itself writes nothing to the machine's disks, not even to those of a Linux that crashed or hibernates.
+- **Don't install on a disk that you know is in a firmware RAID.** The installer refuses the ones it recognizes, by the one type that `lsblk` shows for the whole disk. It misses a DDF RAID, found on some servers, whose first header is damaged. Even an install into free space would then break that RAID.
+- **With a keyboard layout that can't type Latin letters,** such as Arabic, the installed system starts in US English, also where you unlock the disk. Alt+Shift switches.
 
 ### Retry and reinstall
 
 If an install fails halfway, start the installer again, choose **Replace a partition** and select `nuxos-root`. That also replaces the `nuxos-boot` right before it, if that still has the XBOOTLDR type and is FAT or empty, so the retry gets the same space and leaves nothing behind. The same steps reinstall a working NuxOS beside other systems, and delete its data. If only a `nuxos-boot` is left, `nuxoscheck@pre` names the partition to delete.
 
-### Passwords
-
-No password or hash enters the flake repository. The template sets none, and the `users` job writes the real hash to `/etc/shadow` after `nixos-install`. NixOS keeps it because `users.mutableUsers` stays true. The VM runs check that `/etc/nixos` holds no hashes and that the shadow hash survives `nixos-rebuild switch`.
-
-The Calamares log does hold both accounts' hashes, because the `users` job logs its `usermod -p` arguments. The log stays on the live system, and the branding's log upload is off (`uploadServer` type `none`), so a failed install doesn't offer to publish it.
+The install log holds the password hashes of both accounts, so don't post it anywhere.
 
 ## Design choices
 
