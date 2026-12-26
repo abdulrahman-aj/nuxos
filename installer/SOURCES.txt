@@ -1,0 +1,10 @@
+NuxOS contains free software under the GNU GPL and other licenses. LICENSES has the texts of the
+common ones.
+
+For at least three years after we last hand out this ISO, we give anyone who asks the complete
+source code of this software on a USB stick, for no more than the cost of the stick and postage.
+Ask at https://github.com/abdulrahman-aj/nuxos/issues, but don't write your postal address there,
+because the page is public. Name the commit that this ISO was built from:
+@commit@
+
+You may copy this ISO for others free of charge. Keep this file with it.

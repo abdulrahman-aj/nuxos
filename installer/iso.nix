@@ -138,6 +138,12 @@ in
   # The whole repository: the flake is in its distro/ directory, and nuxos.outPath points there.
   isoImage.storeContents = [ nuxos.sourceInfo.outPath ];
 
+  # Whoever hands out the ISO owes the source of the GPL programs in it, or a written offer.
+  isoImage.contents = [
+    { source = pkgs.replaceVars ./SOURCES.txt { commit = revision; }; target = "/SOURCES.txt"; }
+    { source = "${pkgs.spdx-license-list-data.text}/text"; target = "/LICENSES"; }
+  ];
+
   # nixpkgs' default level 19 takes far longer to compress for an ISO about a tenth smaller.
   isoImage.squashfsCompression = "zstd -Xcompression-level 6";
 

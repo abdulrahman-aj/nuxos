@@ -48,6 +48,8 @@
         swapDevices = [ { device = "/swapfile"; size = 1024; options = [ "nofail" ]; } ];
         # For its driver. A machine without an NPU doesn't copy it.
         hardware.cpu.intel.npu.enable = true;
+        # The template allows proprietary packages, and the ISO may not hand them out.
+        nixpkgs.config = nixpkgs.lib.mkForce { allowUnfree = false; };
       }]; };
       # Accounts NuxOS defines besides the template's user (root, greeter, nixbld*, ...). A
       # login with one of these names fails evaluation, so the Users page refuses them.

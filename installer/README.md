@@ -18,6 +18,18 @@ nix run .#vm-test          # lists the VM scenarios; name one or more to run the
 - **Don't take a changed `flake.lock` from someone else's pull request.** Its `nuxos` entry could name a commit from their fork, and every machine installed from your ISO would run it. Update it yourself.
 - **To build an ISO with your own changes to `distro/`**, commit them and add `--no-write-lock-file --override-input nuxos "git+file://$(realpath ..)?dir=distro"`. The installed system still follows `release`, so its first `nuxos update` drops your changes. To keep them, push to a fork and change `inputs.nuxos.url`.
 
+## Giving someone the ISO
+
+Whoever hands out a built ISO, to a friend too, owes the source of the GPL programs on it. `SOURCES.txt` on the ISO offers it in writing, for three years, so keep the sources of every ISO you hand out:
+
+1. **Build it** with `nix build .#iso` from a commit that is pushed, without other changes, and tag that commit. `SOURCES.txt` names it.
+2. **Keep its sources** before you give it away: run `./keep-sources.sh DIRECTORY` on that commit. The first ISO's are about 19 GB. Later ones can share the directory and add only what is new.
+3. **Write the stick,** and add a printed copy of the ISO's `SOURCES.txt`, because Windows probably won't show the files on such a stick.
+4. **Take no money for it.** The MBROLA voices on it may not be sold.
+5. **Note the tag and the date.** Three years after you last gave that ISO to someone, the sources that no newer one needs may go.
+
+If someone asks, copy the directory to a stick for them. In it, `grep StorePath: *.narinfo` lists the sources, and `nix copy --from file://DIRECTORY PATH` puts one into `/nix/store`.
+
 ## What the installer does
 
 The wizard shows Welcome, Location, Keyboard, Users, Partitions and Summary. The Users page refuses the login names of accounts NuxOS already defines, such as `greeter` and the `nixbld` users; the list comes from evaluating NuxOS's template host. Partitioning supports Erase and Replace only, with LUKS2 required, ext4, no swap partition and no manual mode. Replace accepts only regions of more than 30.5 GiB. On an MBR disk only Erase is offered, because an MBR partition can't have the XBOOTLDR type. The jobs then run in this order:
