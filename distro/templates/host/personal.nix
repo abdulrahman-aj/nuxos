@@ -1,5 +1,5 @@
 # Your own system settings. NuxOS updates never touch this file.
-# After a change, run: sudo nixos-rebuild switch
+# To change it and apply the change, run: nuxos edit
 { pkgs, ... }:
 {
   # programs.steam.enable = true;

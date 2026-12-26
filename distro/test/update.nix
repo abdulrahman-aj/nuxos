@@ -1,5 +1,5 @@
-# `nuxos update` and `nuxos rollback` as an ordinary user, against a NuxOS repository served inside
-# the VM. It needs no network, so `nix flake check` runs it.
+# `nuxos update`, `nuxos rollback` and `nuxos edit` as an ordinary user, against a NuxOS repository
+# served inside the VM. It needs no network, so `nix flake check` runs it.
 {
   name = "nuxos-update";
   nodes.machine = { config, lib, pkgs, ... }:
@@ -26,6 +26,7 @@
         printf %s "$lock" >$out/etc/nuxos/flake.lock
         printf %s "$personal" >$out/personal.nix
         echo $1 >$out/from
+        [[ $personal != *badswitch* ]] || sed -i '2i echo activation broke >\&2; exit 1' $out/activate
       '';
     in
     {
@@ -45,6 +46,15 @@
       security.sudo.extraConfig = "Defaults timestamp_timeout=0";
       environment.systemPackages = with pkgs; [ expect git jq ];
       environment.etc."nuxos-test/update.exp".source = ./guest/update.exp;
+      # An editor that waits for /tmp/edits, and replaces the file with the next line of that. It fails
+      # after a line that ends in FAIL, and doesn't save one that is only that.
+      environment.variables.EDITOR = lib.mkForce (pkgs.writeShellScript "editor" ''
+        id -un >>/tmp/editors
+        until [ -e /tmp/edits ]; do sleep 0.1; done
+        line=$(head -n1 /tmp/edits) && sed -i 1d /tmp/edits
+        [[ $line == FAIL ]] || echo "$line" >"$1"
+        [[ $line != *FAIL ]]
+      '');
       services.gitDaemon = { enable = true; basePath = "/srv"; exportAll = true; };
       systemd.tmpfiles.rules = [ "d /srv 0755 root root" ];
       system.build.testSystems = pkgs.linkFarm "systems" {
@@ -64,7 +74,7 @@
             builder = builtins.appendContext "${withLock}" { "${withLock}".path = true; };
             args = [ nuxos.system ];
             lock = builtins.readFile ./flake.lock;
-            personal = builtins.readFile ./personal.nix;
+            personal = builtins.seq (import ./personal.nix) (builtins.readFile ./personal.nix);
           }; };
         }
       '';
