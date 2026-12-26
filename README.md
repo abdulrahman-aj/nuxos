@@ -35,6 +35,8 @@ Some things need more than the app: a service, a group or an open port. For thes
 change before it asks. When you `nuxos add` something that needs this, it tells you.
 
 - **Where it's written:** each of these is one line in `/etc/nixos/apps.nix`, a file that you can also change yourself with `nuxos edit apps.nix`. The apps NuxOS comes with, such as Firefox, are lines there too.
+- **Without installing:** `nuxos run cowsay hello` starts a program once, and `nuxos shell nodejs python3` opens a shell that has these until you type `exit`. Neither needs a password.
+- **Tab** completes the names of apps and settings, in Bash and in fish. To get fish: `nuxos enable fish`.
 - **If something fails,** the file and your system stay as they were. If the new system got installed but couldn't be switched to, it says so.
 - **For developers:** `nuxos add nodejs gcc gnumake` is a start. `npm install -g` and the installers of coding agents then work as on other distros.
 - **Apps from Flathub** come from Bazaar instead, which doesn't touch that file.

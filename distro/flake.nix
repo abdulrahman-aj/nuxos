@@ -105,7 +105,7 @@
         # What the commands for apps find out about real names. test/update.nix has the rest.
         lookup =
           let
-            inherit (import ./modules/nuxos/lookup.nix host.nixosConfigurations.nuxos) add enable broken;
+            inherit (import ./modules/nuxos/lookup.nix host.nixosConfigurations.nuxos) add enable broken run shell;
             says = part: answer: nixpkgs.lib.any (nixpkgs.lib.hasInfix part) answer.text;
           in
           assert (add [ "git" ]).ok;
@@ -118,6 +118,8 @@
           assert let podman = enable "podman"; in says "groups: podman" podman && podman.group == { };
           # Its setting brings only the terminal version, so a wireshark in the list stays.
           assert let wireshark = enable "wireshark"; in wireshark.package == "" && wireshark.group.name == "wireshark";
+          assert nixpkgs.lib.hasSuffix "/bin/rg" (run "ripgrep").program;
+          assert says "nuxos shell postgresql" (run "postgresql") && (shell [ "postgresql" "unrar" ]).ok;
           assert broken [ "neovim" "neofetch" "nosuch" ] == [ "neofetch" "nosuch" ];
           pkgs.emptyFile;
         # NVIDIA's driver builds against the newest kernel. If it doesn't, hosts can't update. The old
