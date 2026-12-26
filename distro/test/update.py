@@ -419,11 +419,16 @@ with subtest("Switching to a system with a new app fails: apps.nix goes with the
 with subtest("An update fails because nixpkgs dropped an app: it says which, and removing that works offline"):
     changed_apps("add oldapp", added=["    oldapp"])
     publish("newkernel", removed="oldapp")
+    # After fetching, Git tidies up Nix's cache now and then. Here it always does, and slowly, which mustn't hold up the next command.
+    write("/etc/gc-hooks/pre-auto-gc", "#!/bin/sh\nsleep 5")
+    machine.succeed("chmod +x /etc/gc-hooks/pre-auto-gc; cp /etc/gitconfig /tmp/gitconfig; git config --system core.hooksPath /etc/gc-hooks; "
+                    "git config --system maintenance.strategy gc; git config --system gc.autoPackLimit 1; git config --system fetch.unpackLimit 1")
     with apps_stay():
         status, out = update()
         assert status == 1 and "could not be built. Nothing changed." in out[0] and "Run: nuxos remove oldapp, then" in out[1], out
     machine.succeed("systemctl stop git-daemon")
     changed_apps("remove oldapp", took=["    oldapp"])
+    machine.succeed("cat /tmp/gitconfig >/etc/gitconfig")
     machine.succeed("systemctl start git-daemon")
     machine.wait_for_open_port(9418)
     assert update()[0] == 0

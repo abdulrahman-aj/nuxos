@@ -114,6 +114,8 @@ esac
 take_lock() {
     exec {running}>"$update_lock"
     flock --nonblock "$running" || { echo "Another nuxos command is changing the system." >&2; exit 1; }
+    # Nix fetches with Git, which would tidy up its cache in the background and keep the lock open meanwhile.
+    export GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=maintenance.autoDetach GIT_CONFIG_VALUE_0=false
 }
 
 left=/var/lib/nuxos/left # what the user went back from: NuxOS revisions and systems, one on each line
