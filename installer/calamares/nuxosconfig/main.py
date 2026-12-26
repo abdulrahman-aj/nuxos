@@ -1,4 +1,4 @@
-"""nuxosconfig: write the NuxOS host flake to the target's /etc/nixos.
+"""nuxosconfig: write the NuxOS host flake to the target's /etc/nixos, and set its time zone.
 
 Runs after mounting and before the stock nixos job. Copies the ISO's
 host flake (host/default.nix), and fills in the values of the `let` block in its
@@ -49,8 +49,6 @@ def wizard_values(gs):
     values = {"userName": username, "fullName": gs.value("fullname") or username}
     if gs.value("hostname"):
         values["hostName"] = gs.value("hostname")
-    if gs.value("locationRegion") and gs.value("locationZone"):
-        values["timeZone"] = gs.value("locationRegion") + "/" + gs.value("locationZone")
     # Entries read "de_DE.UTF-8/UTF-8". The locale page sets every LC_* to the one formats
     # locale ("numbers and dates") it shows.
     locale_conf = gs.value("localeConf") or {}
@@ -147,5 +145,8 @@ def run():
         os.chmod(os.path.join(etc, name), 0o644)
     with open(os.path.join(etc, "configuration.nix"), "w") as f:
         f.write(config)
+    if gs.value("locationRegion") and gs.value("locationZone"):
+        # As timedatectl does it. The link leads nowhere until nixos-install makes /etc/zoneinfo.
+        os.symlink(f"/etc/zoneinfo/{gs.value('locationRegion')}/{gs.value('locationZone')}", os.path.join(root, "etc/localtime"))
     libcalamares.utils.debug(f"nuxosconfig: wrote {etc}")
     return None

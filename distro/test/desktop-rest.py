@@ -1,5 +1,6 @@
 # The rest of the desktop suite: does the same home work after a reboot and a rebuild (switch to a
 # changed generation)?
+machine.succeed("timedatectl set-timezone Asia/Tokyo")
 machine.shutdown()
 machine.start()
 machine.wait_for_unit("multi-user.target")
@@ -18,4 +19,6 @@ answer = lock_answer(*user("dms ipc call lock isLocked"))
 after = dux()
 record("rebuild: a changed system switches, and Dux keeps running", "pass" if before and (status, hello, answer, after) == (0, 0, False, before) else "fail",
        f"switch exit={status} hello exit={hello} locked={answer} Dux {before} -> {after} {out[-2000:]}")
+zone = machine.succeed("timedatectl show -P Timezone").strip()
+record("rebuild: the time zone set with timedatectl stays after a restart and a rebuild", "pass" if zone == "Asia/Tokyo" else "fail", zone)
 no_failed_units("rebuild")

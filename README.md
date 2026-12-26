@@ -33,7 +33,8 @@ without touching that list.
 
 `nuxos edit` opens `/etc/nixos/personal.nix`, the file for your own system settings, and applies your
 change when you close the editor. The file starts with only an example, and updates never touch it. This machine's
-values, such as its name and time zone, are in `configuration.nix` beside it.
+values, such as its name and language, are in `configuration.nix` beside it. The time zone is in neither
+file: change it with `timedatectl set-timezone Asia/Tokyo`.
 
 With a mistake in it, a change usually doesn't build, and then nothing changes in the running system.
 The last lines of the error say what's wrong and where, and `nuxos edit` offers to open the file again
