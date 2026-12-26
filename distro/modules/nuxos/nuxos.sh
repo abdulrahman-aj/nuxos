@@ -24,10 +24,11 @@ edit() {
     dir=$(mktemp -d)
     copy=$dir/copy/${file##*/} # with its name, for the editor's colors
     tee "$dir/first" "$dir/last" <"$file" | install -Dm600 /dev/stdin "$copy" # last is what the file should have now
-    # Not local, because the trap runs outside. It keeps a text that isn't in the file, whatever the reason. Only
-    # the one from the start may go, unless undoing the edit failed and the file should still have another.
-    trap 'if cmp -s "$copy" "$file" || { cmp -s "$copy" "$dir/first" && cmp -s "$copy" "$dir/last"; }; then rm -rf "$dir"
-        else echo "$file does not have your text now. It is kept in $copy"; fi' EXIT
+    # Not local, because the trap runs outside. It tells where a text is that isn't in the file, whatever the reason.
+    # The folder stays, and /tmp loses it by age: an editor may save beside the copy, under a name that the user
+    # chose, or after somebody closed the terminal.
+    trap 'cmp -s "$copy" "$file" || { cmp -s "$copy" "$dir/first" && cmp -s "$copy" "$dir/last"; } ||
+        echo "$file does not have your text now. It is kept in $copy"' EXIT
     open_editor || status=$?
     if cmp -s "$copy" "$dir/last"; then
         ((status == 0)) || { echo "The editor failed. Nothing changed."; return "$status"; }
