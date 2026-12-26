@@ -37,16 +37,15 @@ nix run .#vm-test          # lists the VM scenarios; name one or more to run the
 
 ### Retry and reinstall
 
-If an install fails halfway, start the installer again, choose **Replace a partition** and select `nuxos-root`. That also replaces the `nuxos-boot` right before it, if that still has the XBOOTLDR type and is FAT or empty, so the retry gets the same space and leaves nothing behind. The same steps reinstall a working NuxOS beside other systems, and delete its data. If only a `nuxos-boot` is left, `nuxoscheck@pre` names the partition to delete.
+An install that fails after it changed the partitions leaves them behind, and Erase has wiped the disk by then. Start the installer again, choose **Replace a partition** and select `nuxos-root`. That also replaces the `nuxos-boot` right before it, if that still has the XBOOTLDR type and is FAT or empty, so the retry gets the same space and leaves nothing behind. The same steps reinstall a working NuxOS beside other systems, and delete its data. If only a `nuxos-boot` is left, `nuxoscheck@pre` names the partition to delete.
 
 The install log holds the password hashes of both accounts, so don't post it anywhere.
 
 ## Known issues
 
-- **NVIDIA is untested on hardware,** both NVIDIA's driver and nouveau. The `nvidia` VM test installs the driver for a made-up RTX 3060 and starts from that, but without a card nothing loads it. The live session doesn't use the card at all: it keeps the firmware's picture, so there is one resolution and usually one monitor. On a machine with both an RTX and an older card, the older one gets no driver, because NVIDIA's doesn't support it.
-- **systemd-boot takes over the firmware's fallback loader.** `bootctl install` replaces `EFI/Boot/bootx64.efi` on a shared ESP with systemd-boot, as other distributions' boot loaders do. `nuxoscheck@pre` refuses if that was a system's only boot loader. `EFI/Microsoft` is untouched and the boot menu lists Windows Boot Manager. A machine that boots Windows only through the fallback path, such as one whose firmware lost its entries, gets systemd-boot's menu instead. The boot loader writes about 0.4 MB to the ESP in all, mostly two 200 KB copies of systemd-boot. The VM tests allow that one changed file, and only when its new bytes are the installed systemd-boot.
+- **NVIDIA is untested on hardware,** both NVIDIA's driver and nouveau. The live session doesn't use the card at all: it keeps the firmware's picture, so there is one resolution and usually one monitor. On a machine with both an RTX and an older card, the older one gets no driver, because NVIDIA's doesn't support it.
+- **systemd-boot takes over the firmware's fallback loader,** `EFI/Boot/bootx64.efi`, on an EFI system partition that NuxOS shares. A machine that boots Windows only through it, such as one whose firmware lost its entries, gets systemd-boot's menu instead, which lists Windows.
 - **Another systemd-boot's menu settings are lost.** A distribution that shares its ESP with NuxOS and also uses systemd-boot keeps its menu entries, but NuxOS replaces its `loader.conf`, which sets the default entry and the timeout.
-- **A failed install leaves partitions behind.** A failure after the `partition` job leaves what that job made. In Replace, that is a `nuxos-boot` and a `nuxos-root` that is either unformatted or an encrypted, partly installed system, and partitions other than the one selected keep their bytes. In Erase, the disk has already been wiped. "Retry and reinstall" above says how to go on.
 - **The summary's warning is plain text.** It lists "Deleting partition /dev/…" for an occupied Replace, and "Erase disk /dev/…" for Erase, without naming the operating systems on them.
 
 ## Not tested yet
