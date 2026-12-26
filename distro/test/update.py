@@ -295,10 +295,10 @@ with subtest("Editing the settings: nothing changed, a change, a mistake undone,
         assert edit(["{ }"])[0] == 0 and running() == before
     # An update that finishes while the edit waits for it isn't taken for a part of the edit.
     machine.succeed("rm /tmp/editors; flock /run/nuxos-update.lock sh -c 'until [ -e /tmp/editors ]; do sleep 0.1; done; "
-                    f"sleep 3; nix-env -p {PROFILE} --set {SYSTEMS['next']}' >&2 &")
+                    f"sleep 3; nix-env -p {PROFILE} --set {SYSTEMS['next']}; {PROFILE}/bin/switch-to-configuration switch' >&2 &")
     status, out = edit(["{ typo"], "u")
     assert status == 0 and "The edit is undone." in out and machine.succeed(f"readlink -f {PROFILE}").strip() == SYSTEMS["next"], out
-    machine.succeed(f"nix-env -p {PROFILE} --set {before}")
+    machine.succeed(f"nix-env -p {PROFILE} --set {before}; {before}/bin/switch-to-configuration switch >&2")
     # The boot menu can't be written, neither for the edit nor for the old settings.
     machine.succeed("touch /var/boot-full")
     status, out = edit(["{ } # boot full"], "u")
@@ -513,6 +513,8 @@ with subtest("An update fails because nixpkgs dropped an app: it says which, and
 with subtest("A new input in a folder without Git, which Nix copies before it changes the lock"):
     edit_input("newkernel")
     machine.succeed(f"rm {HOST}/flake.lock")
+    assert edit(["{ typo"], "u")[0] == 0 and state()[2] == released()  # a whole lock, though the build failed
+    machine.succeed(f"rm {HOST}/flake.lock")
     edit_input("newkernel")
     status, out = edit(["{ typo"], "u", file="flake.nix")
     assert status == 0 and out.count("error: syntax error") == 1, out
@@ -573,10 +575,18 @@ with subtest("Going back from a change of the user's own"):
     # Meanwhile an `add` waits for its answer, and must not cancel the rollback when it gets a yes.
     machine.succeed(f"mkfifo /tmp/answer; (exec 3<>/tmp/answer; {AS_SUDO} nuxos add oldapp <&3 >/tmp/add-out 2>&1) >&2 &")
     machine.wait_until_succeeds("grep 'The app oldapp' /tmp/add-out", timeout=60)
+    # And so does an edit, whose text must not get lost.
+    machine.succeed(f"rm -f /tmp/editors /tmp/edits /tmp/first-status; (su - tester -c '{NUXOS} \"\" edit' >/tmp/first 2>&1 && echo 0 || echo $?) >/tmp/first-status &")
+    machine.wait_until_succeeds("test -e /tmp/editors", timeout=60)
     status, out = nuxos("rollback")
     assert status == 0 and "System: rolled back to the version installed on 20" in out[0] and "NuxOS itself stays the same" in out[1] and "stay as they are" in out[2], out
     machine.succeed("echo y >/tmp/answer")
     machine.wait_until_succeeds("grep \"can't be applied now\" /tmp/add-out", timeout=60)
+    save(["{ } # during the rollback"])
+    machine.wait_until_succeeds("test -s /tmp/first-status", timeout=60)
+    out = machine.succeed("cat /tmp/first-status /tmp/first").replace("\r", "")
+    assert out.startswith("1\n") and "can't be applied now" in out and settings(HOST) == "{ } # broken", out
+    assert machine.succeed(f"cat {out.rsplit('kept in ', 1)[1]}") == "{ } # during the rollback\n"
     assert "    oldapp" not in apps() and machine.succeed(f"readlink -f {PROFILE}").strip() == first
     with nothing_changes():
         assert "already rolled back" in nuxos("rollback")[1][0]

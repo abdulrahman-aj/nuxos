@@ -36,7 +36,7 @@ edit() {
     echo "Applying the settings. If an update is running, this waits for it."
     while true; do
         sudo "$0" apply-edit "$1" "$file" "$dir" && return
-        cmp -s "$copy" "$dir/last" || return 1 # not written: no password, or changed elsewhere, as already said
+        cmp -s "$copy" "$file" || return 1 # not written, and the reason is above
         read -rp "Edit again (e), undo the edit (u), or leave it for later (Enter)? " answer
         case $answer in
         e) open_editor || true ;; # it may have saved something
@@ -56,10 +56,14 @@ edit() {
 # The part of `edit` that runs as root: one process, so that nobody gets in between writing the file and applying it.
 apply_edit() { # NAME FILE DIR, as in `edit`
     take_lock
-    file=$2
-    still "$1" "$3/last" || { rm "$3/last"; exit 1; }
-    cp "$3/copy/${file##*/}" "$file" # into the file, which keeps its owner and links
-    cp "$file" "$3/last"
+    file=$2 copy=$3/copy/${2##*/}
+    still "$1" "$3/last" || exit
+    # The guard again, because a rollback may have run while the editor was open. Undoing only puts the text back,
+    # and after this edit's own failed switch, the installed version may not be the running one.
+    cmp -s "$copy" "$3/first" || [[ -e $3/partly ]] || installed_runs || exit
+    stage "$file" "$copy"
+    cp "$copy" "$3/last"
+    mv "$staged" "$file"
     if cmp -s "$file" "$3/first"; then
         echo "The edit is undone."
         [[ -e $3/partly ]] || exit 0 # otherwise the system has to go back too
@@ -314,9 +318,10 @@ change_apps() {
 # /etc/nixos as it is. NuxOS stays the same, because only a new or changed input in flake.nix changes the lock.
 apply_settings() {
     local before
-    # Without a lock, such as in a new clone, every input is a new one.
-    [[ -e $lock ]] || { echo '{"nodes":{"root":{}},"root":"root","version":7}' >"$lock" && chown --reference="$flake" "$lock"; }
-    if ! { cp "$flake/flake.lock" "$tmp/old" && nix flake lock "$flake" --reference-lock-file "$tmp/old" --output-lock-file "$tmp/new"; }; then
+    # Without a lock, such as in a new clone, every input is a new one. The lock then stays, even if the build fails.
+    if ! { if [[ -e $lock ]]; then cp "$lock" "$tmp/old"; else echo '{"nodes":{"root":{}},"root":"root","version":7}' >"$tmp/old"; fi &&
+        nix flake lock "$flake" --reference-lock-file "$tmp/old" --output-lock-file "$tmp/new" &&
+        { [[ -e $lock ]] || { stage "$flake/flake.nix" "$tmp/new" && mv "$staged" "$lock" && cp "$tmp/new" "$tmp/old"; }; }; }; then
         fail "Settings: not applied, because flake.nix, flake.lock or a new input doesn't work. The error is above. Nothing changed."
         return
     fi
