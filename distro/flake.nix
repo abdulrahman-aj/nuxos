@@ -14,7 +14,7 @@
       # The same host after the user uncomments the example in personal.nix.
       personal = hostWith (pkgs.runCommand "personal-host" { } ''
         cp -r --no-preserve=mode ${./templates/host} $out
-        sed -i 's/^  # programs/  programs/' $out/personal.nix
+        sed -i 's/^  # networking/  networking/' $out/personal.nix
       '') self;
       # The same host renamed, as the installer does when the user picks a hostname.
       renamed = hostWith ./templates/host (self // {
@@ -95,8 +95,24 @@
         # The template's flake, unchanged apart from its nuxos input, builds a system and
         # accepts a package with a proprietary license. A line in personal.nix reaches the system.
         template = let t = host.nixosConfigurations.nuxos; in
-          assert personal.nixosConfigurations.nuxos.config.programs.steam.enable;
+          assert personal.nixosConfigurations.nuxos.config.networking.firewall.allowedTCPPorts == [ 3000 ];
           builtins.seq t.pkgs.vscode.drvPath t.config.system.build.toplevel;
+        # What the commands for apps find out about real names. test/update.nix has the rest.
+        lookup =
+          let
+            inherit (import ./modules/nuxos/lookup.nix host.nixosConfigurations.nuxos) add enable broken;
+            says = part: answer: nixpkgs.lib.any (nixpkgs.lib.hasInfix part) answer.text;
+          in
+          assert (add [ "git" ]).ok;
+          assert let docker = add [ "docker" ]; in !docker.ok && says "nuxos enable docker" docker;
+          assert says "nuxos enable services.openssh" (enable "ssh");
+          assert says "nuxos enable hardware.bluetooth" (enable "bluetooth");
+          assert says "open TCP ports: 22" (enable "openssh");
+          assert let steam = enable "steam"; in steam.package == "steam" && says "32-bit" steam && steam.group == { };
+          # Its setting brings only the terminal version, so a wireshark in the list stays.
+          assert let wireshark = enable "wireshark"; in wireshark.package == "" && wireshark.group.name == "wireshark";
+          assert broken [ "neovim" "neofetch" "nosuch" ] == [ "neofetch" "nosuch" ];
+          pkgs.emptyFile;
         # NVIDIA's driver builds against the newest kernel. If it doesn't, hosts can't update. The old
         # driver for GTX 10xx and before isn't checked, so that it can't hold up everyone's updates.
         nvidia = nvidia.nixosConfigurations.nuxos.config.system.build.toplevel;

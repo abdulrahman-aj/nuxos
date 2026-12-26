@@ -1,20 +1,23 @@
-# nuxos: change this machine's settings, update NuxOS, or undo an update. update.nix checks it
+# nuxos: add apps, change this machine's settings, update NuxOS, or undo an update. update.nix checks it
 # with shellcheck and puts `set -euo pipefail` in front.
 profile=/nix/var/nix/profiles/system
 update_lock=/run/nuxos-update.lock
+
+# Applying a change would switch to the installed version, which may be the one that somebody just
+# left through the boot menu.
+installed_runs() {
+    [[ ! $profile -ef /run/current-system ]] || return 0
+    echo "A change can't be applied now, because the running version isn't the installed one. Wait for a running update, or restart. If that doesn't help, run: nuxos update
+If you started an older version from the boot menu and want to stay on it, run: nuxos rollback" >&2
+    return 1
+}
 
 # As the user, whose editor it is. The steps that need root ask sudo, which remembers the password
 # for a few minutes.
 edit() {
     local file flake installed answer partly=false
     ((EUID)) || { echo "Run this without sudo. It asks for the password itself." >&2; return 1; }
-    # Applying a change would switch to the installed version, which may be the one that somebody
-    # just left through the boot menu.
-    if [[ ! $profile -ef /run/current-system ]]; then
-        echo "A change can't be applied now, because the running version isn't the installed one. Wait for a running update, or restart. If that doesn't help, run: nuxos update
-If you started an older version from the boot menu and want to stay on it, run: nuxos rollback" >&2
-        return 1
-    fi
+    installed_runs
     file=$(realpath -e "/etc/nixos/$1")
     flake=$(dirname "$(realpath /etc/nixos/flake.nix)")
     before=$(mktemp) # not local: the trap runs outside
@@ -27,6 +30,7 @@ If you started an older version from the boot menu and want to stay on it, run: 
     fi
     echo "Applying the settings. If an update is running, this waits for it."
     while true; do
+        sudo -v || true # a question for the password shouldn't hold the lock
         exec {running}<"$update_lock"
         flock "$running"
         installed=$(realpath "$profile") # only now, because an update may just have changed it
@@ -47,7 +51,14 @@ If you started an older version from the boot menu and want to stay on it, run: 
             echo "The edit is undone."
             $partly || return 0 # otherwise the system has to go back too
             ;;
-        *) echo "The edit stays in $file. Until it works, nuxos update may fail too."; return 1 ;;
+        *)
+            if cmp -s "$file" "$before"; then
+                echo "The edit is undone, but the old settings could not be applied. To try again, run: sudo nixos-rebuild switch"
+            else
+                echo "The edit stays in $file. Until it works, nuxos update may fail too."
+            fi
+            return 1
+            ;;
         esac
     done
     echo "Done. The settings in $flake are applied."
@@ -56,30 +67,33 @@ If you started an older version from the boot menu and want to stay on it, run: 
 # that fails may have saved something, so `edit` goes on with what's in the file.
 open_editor() { if [[ -w $1 ]]; then ${VISUAL:-${EDITOR:-nano}} "$1"; else sudoedit "$1"; fi || true; }
 
-# An update starts this again as root, so sudo asks for the password once, and leaves root only for
-# the caller's own Flatpak apps.
-case $#:${1-} in
-1:update | 1:rollback) ((EUID == 0)) || exec sudo "$0" "$1" ;;
-1:edit | 2:edit) edit "${2-personal.nix}"; exit ;;
+# Everything else starts this again as root, so sudo asks for the password once. An update leaves
+# root only for the caller's own Flatpak apps.
+case ${1-}:$# in
+edit:1 | edit:2) edit "${2-personal.nix}"; exit ;;
+update:1 | rollback:1 | enable:2 | disable:2 | add:[!1]* | add:1?* | remove:[!1]* | remove:1?*)
+    ((EUID == 0)) || exec sudo "$0" "$@" ;;
 *)
     echo "usage: nuxos update         update the system and Flatpak apps
        nuxos rollback       go back to the version before, or stay on one started from the boot menu
+       nuxos add NAME...    add apps and other programs, and nuxos remove NAME... takes them out
+       nuxos enable NAME    have NixOS set something up, such as docker, and nuxos disable NAME undoes it
        nuxos edit [FILE]    change personal.nix, or another file in /etc/nixos, and apply it" >&2
     exit 2
     ;;
 esac
 
 # Dux's update button and a terminal can start two at once.
-exec {running}>"$update_lock"
-if ! flock --nonblock "$running"; then
-    echo "Another nuxos command is changing the system." >&2
-    exit 1
-fi
+take_lock() {
+    exec {running}>"$update_lock"
+    flock --nonblock "$running" || { echo "Another nuxos command is changing the system." >&2; exit 1; }
+}
 
 left=/var/lib/nuxos/left # what the user went back from: NuxOS revisions and systems, one on each line
 rolled_back=/run/nuxos-rolled-back # the system that `nuxos rollback` chose for the next start
 tmp=$(mktemp -d)
 staged=
+copy= # of $flake with a change, for Nix
 trap 'rm -rf "$tmp" "$left.new" ${staged:+"$staged"}' EXIT
 trap 'exit 130' INT # or Ctrl+C would stop one step and start the next
 trap 'exit 129' HUP # or a closed terminal could leave the files above behind
@@ -91,8 +105,8 @@ fail() { status=1 results+=("$1"); }
 flake=$(dirname "$(realpath /etc/nixos/flake.nix)")
 lock=$(realpath "$flake/flake.lock")
 
-# Beside the old lock, with its owner, to be renamed later: a full disk stops everything here.
-stage_lock() { staged=$(mktemp "$lock.XXXXXX") && cp -p --attributes-only "$lock" "$staged" && cat "$1" >"$staged"; }
+# stage FILE NEW: beside FILE, with its owner, to be renamed later: a full disk stops everything here.
+stage() { staged=$(mktemp "$1.XXXXXX") && cp -p --attributes-only "$1" "$staged" && cat "$2" >"$staged"; }
 
 # The NuxOS revision that a lock names. Nothing if the host's input has no revision or another name.
 revision() { jq -r '.nodes[.nodes[.root].inputs.nuxos].locked.rev // empty' "$1" 2>/dev/null || true; }
@@ -100,16 +114,159 @@ revision() { jq -r '.nodes[.nodes[.root].inputs.nuxos].locked.rev // empty' "$1"
 lines() { realpath "$1" && revision "$1/etc/nuxos/flake.lock"; }
 was_left() { grep -qsxFf - "$left"; } # any of the lines it reads
 
+# build_and_switch WHAT DONE NAME: to the system with $tmp/new instead of $tmp/old as NAME in $flake.
+# The messages say that WHAT is or isn't DONE.
+build_and_switch() {
+    local file new source dir installed switched=true
+    # Built from a copy, because each system keeps the lock it finds there. Nix makes the copy,
+    # without files that Git doesn't track, and would download a registry for it.
+    # `nuxos` is the name that every host keeps, whatever its hostname (templates/host).
+    if ! { nix flake prefetch --flake-registry "" --json "$flake" >"$tmp/flake.json" &&
+        source=$(jq -r .storePath "$tmp/flake.json") && dir=$(jq -r '.locked.dir // ""' "$tmp/flake.json") &&
+        cp -r "$source" "$tmp/source" && cp --remove-destination "$tmp/new" "$tmp/source/$dir/$3" &&
+        copy="path:$tmp/source?dir=$dir" &&
+        nix build "$copy#nixosConfigurations.nuxos.config.system.build.toplevel" --out-link "$tmp/system" --no-write-lock-file; }; then
+        fail "$1: not $2, because the new system could not be built. Nothing changed."
+        return 1
+    fi
+    if ! cmp "$flake/$3" "$tmp/old"; then
+        fail "$1: not $2, because $flake/$3 was edited meanwhile. Run this again."
+        return 1
+    fi
+    file=$(realpath "$flake/$3")
+    if ! stage "$file" "$tmp/new"; then
+        fail "$1: not $2, because $file could not be written. Nothing changed."
+        return 1
+    fi
+    new=$(realpath "$tmp/system")
+    # The file goes with the installed system, also when switching fails: with the old lock and the
+    # new system, the next nixos-rebuild would quietly go back. So Ctrl+C or a closed terminal
+    # can't stop this part.
+    trap '' INT HUP
+    if [[ $(realpath /run/current-system "$profile" | uniq) != "$new" ]]; then
+        nixos-rebuild switch --store-path "$new" --diff || switched=false
+    fi
+    installed=$(realpath "$profile")
+    if [[ $installed == "$new" ]]; then mv "$staged" "$file"; fi
+    trap 'exit 130' INT
+    trap 'exit 129' HUP
+    $switched && return
+    if [[ $installed != "$new" ]]; then
+        fail "$1: not $2, because the new system could not be installed. The error is above. Nothing changed."
+    else
+        fail "$1: $2 in the installed system, but switching to it failed. The error is above. The boot menu still has the previous system."
+    fi
+    return 1
+}
+
+# lookup FLAKE CALL: what lookup.nix says about FLAKE's system, or else Nix's reason, without the
+# trace and without its ways around an insecure package.
+lookup() {
+    nix eval --json --no-write-lock-file "$1#nixosConfigurations.nuxos" \
+        --apply "system: (($(<"$NUXOS_LOOKUP")) system).$2" >"$tmp/answer" 2>"$tmp/error" && return
+    awk '/^ *error:/ { text = "" } /You can install it anyway/ { exit } { text = text $0 "\n" } END { printf "%s", text }' "$tmp/error" >&2
+    return 1
+}
+# The same for an answer with a text, which it prints. Fails if there is nothing to go on with.
+explain() { lookup "$flake" "$1" && jq -r '.text[]' "$tmp/answer" && jq -e .ok "$tmp/answer" >/dev/null; }
+
+confirm() { # QUESTION DEFAULT. Without a terminal, it's a no.
+    local answer
+    read -rp "$1 " answer || { echo; return 1; }
+    [[ ${answer:-$2} == [Yy]* ]]
+}
+
+# In apps.nix as the template has it, an app is a line of the list, and a setting a line with two
+# spaces. What a person writes in another way isn't touched.
+list='/^  environment\.systemPackages = with pkgs; \[$/,/^  \]/'
+app() { local name=${1#pkgs.}; echo "^    (pkgs\.)?${name//./\\.}( *#.*)?\$"; }
+in_list() { sed -n "$list p" "$tmp/old" | grep -qE "$(app "$1")"; }
+drop() { sed -Ei "$list { /$(app "$1")/d }" "$tmp/new"; }
+settings() { sed -nE "s/^  (([A-Za-z0-9_.-]+\.)?${1//./\\.})\.enable = true;.*/\1/p" "$tmp/old"; }
+insert() { # ADDRESS CLOSING LINE...: before the line CLOSING
+    local lines
+    lines=$(printf '\\n%s' "${@:3}")
+    sed -i "$1 s/^$2\$/${lines#\\n}\n&/" "$tmp/new"
+    ! cmp -s "$tmp/old" "$tmp/new" ||
+        fail "$flake/apps.nix isn't written as expected. To add this yourself, run: nuxos edit apps.nix${lines//\\n/$'\n'}"
+}
+
+# Asks, and makes the change in $tmp/new. Fails if there is nothing to build.
+change_apps() {
+    local command=$1 name line package group
+    set -- "${@%.enable}" # as the options are written
+    shift
+    what=$* note= # for the messages
+    cp "$flake/apps.nix" "$tmp/old" && cp "$tmp/old" "$tmp/new" || return
+    for name; do
+        if [[ ! $name =~ ^[A-Za-z0-9_-]+(\.[A-Za-z0-9_-]+)*$ ]]; then
+            fail "$name can't be a name."
+        elif [[ $command == add ]]; then
+            ! in_list "$name" || fail "$name is in your apps already."
+        elif [[ $command == remove ]]; then
+            if in_list "$name"; then
+                drop "$name"
+            elif [[ $(settings "$name") ]]; then
+                fail "$name is a setting. To turn it off: nuxos disable $name"
+            else
+                fail "$name has no line in your list of apps. To look for it: nuxos edit apps.nix"
+            fi
+        fi
+    done
+    ((status == 0)) || return
+    case $command in
+    add)
+        explain "add [ $(printf '"%s" ' "$@")]" && confirm "Add to your apps? [Y/n]" y || return
+        set -- "${@#pkgs.}"
+        insert "$list" '  \];' "${@/#/    }"
+        ;;
+    enable)
+        explain "enable \"$1\"" || return
+        { read -r what; read -r package; read -r group; } < <(jq -r '.setting, .package, .group.name // ""' "$tmp/answer")
+        if [[ $package ]] && in_list "$package"; then
+            echo "Takes $package out of your list of apps, because this brings its own copy."
+        else
+            package=
+        fi
+        confirm "Enable it? [y/N]" n || return
+        line="  $what.enable = true;"
+        if [[ $group && ${SUDO_USER-} ]]; then
+            echo "NixOS says: $(jq -r .group.says "$tmp/answer")"
+            echo "Members need no sudo for that, from their next login on. Every program you run then has the same right, which for some groups, such as docker, is as good as root."
+            # On the same line, so that it goes away with the setting.
+            ! confirm "Join the group $group? [y/N]" n || line+=" users.groups.$group.members = [ \"$SUDO_USER\" ];"
+        fi
+        insert '$' '}' "$line${package:+ # instead of the app $package}"
+        [[ ! $package ]] || drop "$package" # last, because insert looks for a difference
+        ;;
+    disable)
+        what=$(settings "$1")
+        if [[ $what == *$'\n'* ]]; then
+            fail "Several settings have that name. Run one of these:"$'\n'"  nuxos disable ${what//$'\n'/$'\n'  nuxos disable }"
+        elif [[ $what ]]; then
+            package=$(sed -n "s/^  ${what//./\\.}\.enable = .*# instead of the app //p" "$tmp/old")
+            [[ ! $package ]] || note=" That took $package away too, which was one of your apps before. To get it back, run: nuxos add pkgs.$package"
+            sed -Ei "/^  ${what//./\\.}\.enable = true;( users\.groups\.[^ ]+ = \[ \"[^\"]*\" \];)?( *#.*)?$/d" "$tmp/new"
+        elif in_list "$1"; then
+            fail "$1 is one of your apps. To take it out: nuxos remove $1"
+        else
+            explain "disable \"$1\"" || return
+        fi
+        ;;
+    esac
+    ((status == 0))
+}
+
 update_system() {
-    local old new before installed changed latest locked source dir switched=true
+    local new before changed latest locked name
     # Up to the switch, everything works on a copy of the lock. The empty cache is for being
     # offline: Nix would take a cached version for the latest, with only a warning.
-    if ! { cp "$flake/flake.lock" "$tmp/old.lock" &&
-        XDG_CACHE_HOME=$tmp/cache nix flake update --flake "$flake" --output-lock-file "$tmp/new.lock"; }; then
+    if ! { cp "$flake/flake.lock" "$tmp/old" &&
+        XDG_CACHE_HOME=$tmp/cache nix flake update --flake "$flake" --output-lock-file "$tmp/new"; }; then
         fail "System: not updated, because the new version could not be downloaded. Nothing changed."
         return
     fi
-    latest=$(revision "$tmp/new.lock") locked=$(revision "$tmp/old.lock")
+    latest=$(revision "$tmp/new") locked=$(revision "$tmp/old")
     if [[ $latest != "$locked" ]] && was_left <<<"$latest"; then
         results+=("System: not updated, because the newest NuxOS is the version that you went back from. The next one installs as usual.")
         return
@@ -123,55 +280,29 @@ update_system() {
             "If you started an older version from the boot menu and want to stay on it, run: nuxos rollback")
         return
     fi
-    # Built from a copy with the new lock, because each system keeps the lock it finds there. Nix
-    # makes the copy, without files that Git doesn't track, and would download a registry for it.
-    # `nuxos` is the name that every host keeps, whatever its hostname (templates/host).
-    if ! { nix flake prefetch --flake-registry "" --json "$flake" >"$tmp/flake.json" &&
-        source=$(jq -r .storePath "$tmp/flake.json") && dir=$(jq -r '.locked.dir // ""' "$tmp/flake.json") &&
-        cp -r "$source" "$tmp/source" && cp --remove-destination "$tmp/new.lock" "$tmp/source/$dir/flake.lock" &&
-        nix build "path:$tmp/source?dir=$dir#nixosConfigurations.nuxos.config.system.build.toplevel" \
-            --out-link "$tmp/system" --no-write-lock-file; }; then
-        fail "System: not updated, because the new version could not be built. Nothing changed."
+    before=$(realpath /run/current-system "$profile" | uniq)
+    if ! build_and_switch System updated flake.lock; then
+        # An app may be the reason, which only this version of nixpkgs no longer has.
+        if [[ $copy && ! -e $tmp/system ]] && cp "$flake/apps.nix" "$tmp/old" &&
+            lookup "$copy" "broken [ $(sed -nE "$list s/^    (pkgs\.)?([A-Za-z0-9_.-]+)( *#.*)?\$/\"\2\"/p" "$tmp/old" | tr '\n' ' ')]" 2>/dev/null; then
+            for name in $(jq -r '.[]' "$tmp/answer"); do
+                results+=("nixpkgs removed $name or marked it insecure. Run: nuxos remove $name, then update again.")
+            done
+        fi
         return
     fi
-    if ! cmp "$flake/flake.lock" "$tmp/old.lock"; then
-        fail "System: not updated, because $flake/flake.lock was edited meanwhile. Run this again."
-        return
-    fi
-    if ! stage_lock "$tmp/new.lock"; then
-        fail "System: not updated, because $lock could not be written. Nothing changed."
-        return
-    fi
-    old=$(realpath /run/current-system)
     new=$(realpath "$tmp/system")
-    before=$(realpath /run/current-system /nix/var/nix/profiles/system | uniq)
-    # The lock goes with the installed system, also when switching fails: with the old lock and the
-    # new system, the next nixos-rebuild would quietly go back. So Ctrl+C or a closed terminal
-    # can't stop this part.
-    trap '' INT HUP
-    if [[ $before != "$new" ]]; then
-        nixos-rebuild switch --store-path "$new" --diff || switched=false
-    fi
-    installed=$(realpath /nix/var/nix/profiles/system)
-    if [[ $installed == "$new" ]]; then mv "$staged" "$lock"; fi
-    trap 'exit 130' INT
-    trap 'exit 129' HUP
-
     if [[ $before == "$new" ]]; then
         results+=("System: already up to date.")
-    elif $switched; then
-        changed=$(nix store diff-closures "$old" "$new" | grep -c →) || true # grep fails on 0
-        results+=("System: updated. Packages changed, listed above: $changed.")
-    elif [[ $installed != "$new" ]]; then
-        fail "System: not updated, because the new version could not be installed. The error is above. Nothing changed."
     else
-        fail "System: the new version is installed, but switching to it failed. The error is above. The boot menu still has the previous version."
+        changed=$(nix store diff-closures "${before%%$'\n'*}" "$new" | grep -c →) || true # grep fails on 0
+        results+=("System: updated. Packages changed, listed above: $changed.")
     fi
 }
 
 # Only for the next start, because going back while everything runs could break the session.
 rollback_system() {
-    local link number target='' older=false
+    local link number target='' older=false version
     if [[ $rolled_back -ef $profile && ! $profile -ef /run/current-system ]]; then
         results+=("System: already rolled back. Restart to use the previous version.")
         return
@@ -192,12 +323,13 @@ rollback_system() {
         return
     fi
     # The new list has the installed version, if it's newer than the target, but not the target.
-    if ! { stage_lock "$target/etc/nuxos/flake.lock" && install -d "${left%/*}" && touch "$left" &&
+    if ! { stage "$lock" "$target/etc/nuxos/flake.lock" && install -d "${left%/*}" && touch "$left" &&
         { cat "$left" && { ! $older || lines "$profile"; }; } |
         awk 'NR == FNR { seen[$0]++; next } !seen[$0]++' <(lines "$target") - >"$left.new" && chmod a+r "$left.new"; }; then
         fail "System: not rolled back. The error is above. Nothing changed."
         return
     fi
+    version=$(revision "$profile/etc/nuxos/flake.lock")
     # The profile goes last: if this is cut off before, running it again does the same.
     trap '' INT HUP
     if ! { "$target/bin/switch-to-configuration" boot && mv "$left.new" "$left" && mv "$staged" "$lock" &&
@@ -208,6 +340,9 @@ rollback_system() {
         results+=("System: the running version stays, also after a restart.")
     else
         results+=("System: rolled back to the version installed on $(date -d "@$(stat -c %Y "$target")" +%F). Restart to use it.")
+        if [[ $version && $version == "$(revision "$lock")" ]]; then
+            results+=("NuxOS itself stays the same, because the last change was your own. To go further back, restart and run: nuxos rollback")
+        fi
     fi
     results+=("Your own settings in /etc/nixos, Flatpak apps and firmware stay as they are.")
 }
@@ -226,8 +361,20 @@ try_flatpaks() {
     "${@:2}" flatpak remote-ls "$1" --updates && "${@:2}" flatpak update "$1" --assumeyes --noninteractive
 }
 
-if [[ $1 == rollback ]]; then
-    rollback_system
+case $1 in
+update | rollback) take_lock ;;
+*)
+    installed_runs || exit
+    if change_apps "$@"; then
+        take_lock
+        ! build_and_switch "$what" "${1%e}ed" apps.nix || results+=("$what: ${1%e}ed.$note")
+    else
+        fail "Nothing changed."
+    fi
+    ;;
+esac
+[[ $1 != rollback ]] || rollback_system
+if [[ $1 != update ]]; then
     printf '%s\n' '' "${results[@]}"
     exit "$status"
 fi

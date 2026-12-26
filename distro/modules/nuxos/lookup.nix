@@ -1,0 +1,155 @@
+# What `nuxos add`, `enable`, `disable` and `update` ask about names. nuxos.sh applies it to a host's
+# system with `nix eval`. NuxOS has no list of programs: all of this comes from nixpkgs itself.
+system:
+let
+  inherit (system) pkgs options config;
+  inherit (pkgs) lib;
+  path = lib.splitString ".";
+  last = name: lib.last (path name);
+  # false instead of an error that Nix can catch, such as for a removed option
+  try = value: let tried = builtins.tryEval value; in tried.success && tried.value;
+
+  package = name: lib.attrByPath (path name) null pkgs;
+  isPackage = name: lib.isDerivation (package name);
+
+  # A setting is an option that ends in `.enable`, named here without that.
+  option = name: lib.attrByPath (path name ++ [ "enable" ]) null options;
+  isSetting = name: try (lib.isOption (option name));
+  isOn = name: try (lib.getAttrFromPath (path name ++ [ "enable" ]) config);
+  settingsNamed = name: builtins.filter isSetting
+    (if lib.hasInfix "." name then [ name ] else map (group: "${group}.${name}") [ "programs" "services" "virtualisation" ]);
+  allSettings =
+    let
+      walk = prefix: set: lib.concatMap (name:
+        let found = builtins.tryEval (visit (prefix ++ [ name ]) set.${name});
+        in lib.optionals found.success found.value) (builtins.attrNames set);
+      visit = at: value:
+        if lib.isOption value then lib.optional (lib.last at == "enable" && value.visible or true != false) (lib.concatStringsSep "." (lib.init at))
+        else lib.optionals (lib.isAttrs value) (walk at value);
+    in
+    walk [ ] (removeAttrs options [ "_module" ]);
+
+  # The shortest of NAMES that contain NAME, or else those that are two typos away.
+  similar = names: name:
+    let
+      containing = builtins.filter (other: lib.hasInfix (lib.toLower name) (lib.toLower other)) names;
+      near = builtins.filter (other: lib.strings.levenshteinAtMost 2 name (last other)) names;
+      # In its last part first: `ssh` means services.openssh, not an option of something with SSH.
+      rank = other: (if lib.hasInfix (lib.toLower name) (lib.toLower (last other)) then 0 else 1000) + builtins.stringLength other;
+    in
+    lib.take 6 (lib.sortOn rank (if containing != [ ] then containing else near));
+
+  # What a setting brings, as the system with it minus the system without it.
+  brings = name:
+    let
+      facts = on:
+        let
+          c = (system.extendModules { modules = [ (lib.setAttrByPath (path name ++ [ "enable" ]) (lib.mkForce on)) ]; }).config;
+          names = lib.concatMap builtins.attrNames;
+          ports = kind: map toString c.networking.firewall."allowed${kind}Ports"
+            ++ map (range: "${toString range.from}-${toString range.to}") c.networking.firewall."allowed${kind}PortRanges";
+        in
+        {
+          "open TCP ports" = ports "TCP";
+          "open UDP ports" = ports "UDP";
+          "services" = names (with c.systemd; [ services sockets user.services user.sockets ]);
+          "groups" = names [ c.users.groups ];
+          "programs with extra rights" = names [ c.security.wrappers ];
+          "rules for devices" = map lib.getName c.services.udev.packages;
+          "kernel modules" = c.boot.kernelModules;
+          "graphics" = lib.optional c.hardware.graphics.enable32Bit "32-bit";
+          "login shells" = map baseNameOf c.environment.shells;
+          "programs" = map lib.getName c.environment.systemPackages;
+        };
+      off = facts false;
+      times = item: lib.count (other: other == item);
+    in
+    # By count, because a package can be in the list already.
+    lib.filterAttrs (_: items: items != [ ]) (lib.mapAttrs (kind: items:
+      builtins.filter (item: times item items > times item off.${kind}) (lib.unique items)) (facts true));
+  # Ports first, then the rest by name.
+  show = changes: map (kind: "  ${kind}: ${lib.concatStringsSep ", " changes.${kind}}")
+    (lib.sortOn (kind: if lib.hasPrefix "open" kind then "" else kind) (builtins.attrNames changes));
+
+  # Whether the system already has the program that the package NAME is.
+  isThere = programs: name: try (isPackage name) && lib.elem (lib.getName (package name)) programs;
+  installed = map lib.getName config.environment.systemPackages;
+
+  stop = text: { inherit text; ok = false; };
+  enableCommand = name: "  nuxos enable ${if lib.length (settingsNamed (last name)) == 1 then last name else name}";
+in
+rec {
+  add = names:
+    let
+      each = map addOne names;
+      stopped = builtins.filter (one: !one.ok) each;
+    in
+    { ok = stopped == [ ]; text = lib.concatMap (one: one.text) (if stopped != [ ] then stopped else each); };
+
+  # A removed or insecure package ends the evaluation with Nix's own reason.
+  addOne = asked:
+    let
+      name = lib.removePrefix "pkgs." asked;
+      # A setting that is on doesn't matter: `add wireshark` then brings the graphical version.
+      settings = builtins.filter (setting: !isOn setting) (lib.optionals (!lib.hasInfix "." asked) (settingsNamed name));
+      changes = lib.genAttrs settings (setting:
+        let all = removeAttrs (brings setting) [ "programs" ];
+        in if try (builtins.deepSeq all true) then all else { unknown = [ "NixOS can't tell before other settings are there" ]; });
+      more = builtins.filter (setting: changes.${setting} != { }) settings;
+      inherit (package name) meta;
+    in
+    if !isPackage name then stop ([ "nixpkgs has no package called ${name}." ] ++
+      (if settings != [ ] then [ "NixOS has a setting with that name:" ] ++ map enableCommand settings
+      else [ "Similar: ${lib.concatStringsSep "  " (similar (lib.remove name (builtins.attrNames pkgs)) name)}"
+        "Search: https://search.nixos.org/packages?channel=unstable&query=${name}" ]))
+    else if more != [ ] then stop (lib.concatMap (setting:
+      [ "The program alone lacks what NixOS's setting ${setting}.enable brings:" ] ++ show changes.${setting}) more
+      ++ [ "To set it up:" ] ++ map enableCommand more ++ [ "To add only the program:" "  nuxos add pkgs.${name}" ])
+    else builtins.seq (package name).drvPath {
+      ok = true;
+      text = [ "${name}: ${meta.description or "no description"}" ]
+        ++ lib.optional (meta ? mainProgram) "  starts with: ${meta.mainProgram}"
+        ++ lib.optional (isThere installed name) "  The system has it already. This adds another copy, which may be the one that starts.";
+    };
+
+  enable = name:
+    let
+      found = settingsNamed name;
+      setting = lib.head found;
+      changes = brings setting;
+      bare = last setting;
+      # One to join: new, not an account's own, and named as a group in the setting's description.
+      description = lib.replaceStrings [ "\n" "e.g. " "{command}" ] [ " " "such as " "" ] (let text = (option setting).description or ""; in text.text or text);
+      sentence = group: lib.findFirst (part: builtins.match ".*(^|[^a-z])(${group}[^a-z]{1,3}group|groups? [^a-z]?${group}([^a-z-]|$)).*" part != null)
+        null (lib.splitString ". " description);
+      group = lib.findFirst (group: !config.users.users ? ${group} && sentence group != null) null (changes.groups or [ ]);
+    in
+    if found == [ ] then stop ([ "NixOS has no setting called ${name}. Similar:" ] ++ map (other: "  nuxos enable ${other}") (similar allSettings name)
+      ++ lib.optional (try (isPackage name)) "To add the program: nuxos add ${name}")
+    else if lib.length found > 1 then stop ([ "NixOS has several settings called ${name}:" ] ++ map (other: "  nuxos enable ${other}") found)
+    else if isOn setting then stop [ "${setting}.enable is already on." ]
+    else {
+      ok = true;
+      inherit setting;
+      package = if isThere (changes.programs or [ ]) bare then bare else ""; # its own line would be a second copy
+      group = lib.optionalAttrs (group != null) { name = group; says = sentence group; };
+      text = [ "Adds: ${setting}.enable = true;" "Brings:" ] ++ show changes
+        ++ lib.optional (!(changes ? programs) && try (isPackage bare) && !isThere installed bare)
+          "It adds no program. For that: nuxos add ${bare}"
+        ++ [ "More: https://wiki.nixos.org/w/index.php?search=${bare}" ];
+    };
+
+  # For a name that has no line in apps.nix.
+  disable = name:
+    let
+      found = if isSetting name then [ name ] else builtins.filter (setting: last setting == name) allSettings;
+      on = builtins.filter isOn found;
+      off = setting: "  ${setting}.enable = ${if (option setting).highestPrio > 100 then "false" else "lib.mkForce false"};";
+    in
+    stop (if on != [ ] then [ "This is on, but not because of a line that `nuxos enable` wrote. To turn it off, run `nuxos edit` and add:" ] ++ map off on
+    else if found != [ ] then map (setting: "${setting}.enable is already off.") found
+    else [ "NixOS has no setting called ${name}." ]);
+
+  # The packages that no longer evaluate: removed, insecure or renamed.
+  broken = builtins.filter (name: !try (isPackage name && builtins.seq (package name).drvPath true));
+}
