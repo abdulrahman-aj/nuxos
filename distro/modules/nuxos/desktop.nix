@@ -102,6 +102,12 @@ in
     };
   };
 
+  # At login and after each switch, so that Dux's launcher shows a new app at once and drops a removed one.
+  # Dux doesn't notice a new /run/current-system, but looks at all apps again when this folder changes.
+  # It only watches the folder if it's there when Dux starts.
+  system.userActivationScripts.nuxos-launcher = "mkdir -p ~/.local/share/applications && touch ~/.local/share/applications";
+  systemd.user.services.nixos-activation.before = [ "niri.service" ];
+
   # Qt settings for Qt apps: user services and, through niri.service, everything Niri
   # spawns get them from the user manager (environment.d). Not
   # sessionVariables: those go through PAM into the greeter too, where Qt's gtk3 theme asks
