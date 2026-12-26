@@ -12,7 +12,7 @@
         grep -rlIZ --exclude-dir=specialisation ${base} $out | xargs -0 sed -i "s|${base}|$out|g"
         ${change}
       '';
-      # What the host template adds to a system: its lock, here with personal.nix and apps.nix too.
+      # What `lib.host` in flake.nix adds to a system: its lock, here with personal.nix and apps.nix too.
       withLock = pkgs.writeShellScript "with-lock" ''
         PATH=${lib.makeBinPath (with pkgs; [ coreutils gnugrep gnused findutils ])}
         [[ $apps != *nobuild* ]] || exit 1
