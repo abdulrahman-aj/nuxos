@@ -144,6 +144,7 @@
           assert let wireshark = enable "wireshark"; in wireshark.package == "" && wireshark.group.name == "wireshark";
           assert nixpkgs.lib.hasSuffix "/bin/rg" (run "ripgrep").program;
           assert says "nuxos shell postgresql" (run "postgresql") && (shell [ "postgresql" "unrar" ]).ok;
+          assert says "python3Packages.NAME" (run "python3Packages") && says "python313Packages.NAME" (add [ "python313Packages" ]);
           assert nixpkgs.lib.hasSuffix "^dev" (builtins.head (shell [ "glib.dev" ]).build);
           assert broken [ "neovim" "neofetch" "nosuch" ] == [ "neofetch" "nosuch" ];
           pkgs.emptyFile;

@@ -12,29 +12,41 @@ If you started an older version from the boot menu and want to stay on it, run: 
     return 1
 }
 
-# As the user, whose editor it is. The steps that need root ask sudo, which remembers the password
-# for a few minutes.
+# As the user, whose editor it is. It gets a copy, because the file may change while it's open, such as
+# by `nuxos add`. The steps that need root ask sudo, which remembers the password for a few minutes.
 edit() {
-    local file flake edited installed answer partly=false
+    local flake installed answer='' status=0 partly=false
     ((EUID)) || { echo "Run this without sudo. It asks for the password itself." >&2; return 1; }
     installed_runs
     file=$(realpath -e "/etc/nixos/$1")
     flake=$(dirname "$(realpath /etc/nixos/flake.nix)")
-    before=$(mktemp) # not local: the trap runs outside
-    trap 'rm "$before"' EXIT
-    cp "$file" "$before"
-    open_editor "$file"
-    if cmp -s "$file" "$before"; then
+    dir=$(mktemp -d)
+    copy=$dir/${file##*/} # with its name, for the editor's colors
+    tee "$dir/.first" "$dir/.last" <"$file" >"$copy" # .last is what the file should have now
+    # Not local, because the trap runs outside. It keeps a text that isn't in the file, whatever the reason.
+    trap 'if cmp -s "$copy" "$dir/.last"; then rm -rf "$dir"; else echo "Not written to $file. The text is in $copy"; fi' EXIT
+    open_editor || status=$?
+    if cmp -s "$copy" "$dir/.last"; then
+        ((status == 0)) || { echo "The editor failed. Nothing changed."; return "$status"; }
         echo "Nothing changed. To apply an earlier edit, run: sudo nixos-rebuild switch"
         return
     fi
     echo "Applying the settings. If an update is running, this waits for it."
     while true; do
-        edited=$(<"$file")
-        sudo -v || true # a question for the password shouldn't hold the lock
+        sudo -v || return # a question for the password shouldn't hold the lock
         exec {running}<"$update_lock"
         flock "$running"
         installed=$(realpath "$profile") # only now, because an update may just have changed it
+        if ! cmp -s "$file" "$dir/.last"; then
+            echo "$file was changed elsewhere meanwhile, so it stays as it is now. To go on, run nuxos edit again."
+            return 1
+        fi
+        sudo cp "$copy" "$file" || return # into the file, which keeps its owner and links
+        cp "$copy" "$dir/.last"
+        if [[ $answer == u ]]; then
+            echo "The edit is undone."
+            $partly || return 0 # otherwise the system has to go back too
+        fi
         if [[ $file -ef /etc/nixos/flake.nix ]]; then
             # A new input goes into the lock first: without Git, Nix builds from a copy made before that, and the
             # system would keep the old lock. nixos-rebuild shows any error. Without --output-lock-file, Nix would
@@ -52,24 +64,14 @@ edit() {
             echo "Not applied, and this changed nothing in the running system. The last lines of the error say why."
         fi
         read -rp "Edit again (e), undo the edit (u), or leave it for later (Enter)? " answer
-        # The password first, because the file may change while sudo waits for it.
-        [[ $answer != [eu] ]] || sudo -v || true
-        if [[ $(<"$file") != "$edited" ]]; then
-            echo "$file was changed elsewhere meanwhile, so it stays as it is now. To go on, run nuxos edit again."
-            return 1
-        fi
         case $answer in
-        e) open_editor "$file" ;;
-        u)
-            sudo cp "$before" "$file" || { trap - EXIT; echo "$file could not be written. Its old text is in $before"; return 1; }
-            echo "The edit is undone."
-            $partly || return 0 # otherwise the system has to go back too
-            ;;
+        e) open_editor || true ;; # it may have saved something
+        u) cp "$dir/.first" "$copy" ;;
         *)
-            if cmp -s "$file" "$before"; then
+            if cmp -s "$file" "$dir/.first"; then
                 echo "The edit is undone, but the old settings could not be applied. To try again, run: sudo nixos-rebuild switch"
             else
-                echo "The edit stays in $file. Until it works, nuxos update may fail too."
+                echo "The edit stays in $file. Until it works, other nuxos commands may fail too."
             fi
             return 1
             ;;
@@ -77,9 +79,7 @@ edit() {
     done
     echo "Done. The settings in $flake are applied."
 }
-# sudoedit refuses a file in a folder that the user can write to, such as their dotfiles. An editor
-# that fails may have saved something, so `edit` goes on with what's in the file.
-open_editor() { if [[ -w $1 ]]; then ${VISUAL:-${EDITOR:-nano}} "$1"; else sudoedit "$1"; fi || true; }
+open_editor() { sh -c "${VISUAL:-${EDITOR:-nano}} \"\$1\"" editor "$copy"; } # the shell splits off its arguments
 
 # In apps.nix as the template has it, an app is a line of the list, and a setting a line with two
 # spaces. What a person writes in another way isn't touched, but `settings` finds it, to say so.
@@ -96,6 +96,8 @@ choices() {
     2:edit) (cd /etc/nixos && printf '%s\n' *.nix) ;;
     esac
 }
+
+[[ ${2-} != @(-h|--help) || $1 == complete ]] || set -- help
 
 # Everything else starts this again as root, so sudo asks for the password once. An update leaves
 # root only for the caller's own Flatpak apps.
@@ -227,8 +229,10 @@ insert() { # ADDRESS CLOSING LINE...: before the line CLOSING
 
 # Asks, and makes the change in $tmp/new. Fails if there is nothing to build.
 change_apps() {
-    local command=$1 name lines package group
+    local command=$1 name names lines package group
     shift
+    mapfile -t names < <(printf '%s\n' "$@" | awk '{ name = $0; sub(/^pkgs\./, "", name) } !seen[name]++') # each once
+    set -- "${names[@]}"
     [[ $command != *able ]] || set -- "${1%.enable}" # as the options are written
     what=$* note= # for the messages
     cp "$flake/apps.nix" "$tmp/old" && cp "$tmp/old" "$tmp/new" || return

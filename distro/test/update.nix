@@ -51,15 +51,16 @@
       programs.fish = { enable = true; generateCompletions = false; }; # as `nuxos enable fish` does, without those from manuals
       environment.etc."nuxos-test/update.exp".source = ./guest/update.exp;
       environment.etc."nuxos-test/tab.exp".source = ./guest/tab.exp;
-      # An editor that waits for /tmp/edits, and replaces the file with the next line of that. It fails
-      # after a line that ends in FAIL, and doesn't save one that is only that.
-      environment.variables.EDITOR = lib.mkForce (pkgs.writeShellScript "editor" ''
+      # An editor that waits for /tmp/edits, and saves the next line of that as a new file, as some do. It
+      # fails after a line that ends in FAIL, and doesn't save one that is only that.
+      environment.variables.EDITOR = lib.mkForce ("${pkgs.writeShellScript "editor" ''
+        [[ $1 == --wait && $2 == *.nix ]] || exit
         id -un >>/tmp/editors
-        until [ -e /tmp/edits ]; do sleep 0.1; done
+        until [ -s /tmp/edits ]; do sleep 0.1; done
         line=$(head -n1 /tmp/edits) && sed -i 1d /tmp/edits
-        [[ $line == FAIL ]] || echo "$line" >"$1"
+        [[ $line == FAIL ]] || { echo "$line" >"$2.new" && mv "$2.new" "$2"; }
         [[ $line != *FAIL ]]
-      '');
+      ''} --wait");
       services.gitDaemon = { enable = true; basePath = "/srv"; exportAll = true; };
       systemd.tmpfiles.rules = [ "d /srv 0755 root root" ];
       system.build.testSystems = pkgs.linkFarm "systems" {
