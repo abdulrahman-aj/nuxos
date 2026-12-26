@@ -1,0 +1,9 @@
+# For editors. The files in distro/test are joined, and the test driver gives them more names, such as
+# `machine`. It runs Ruff on the result when it builds a test, so a name that doesn't exist fails there.
+[tool.ruff.lint]
+select = ["F", "E9"]
+per-file-ignores = { "distro/test/*.py" = ["F401", "F821"] }
+
+[tool.basedpyright]
+typeCheckingMode = "off"
+reportUndefinedVariable = false
