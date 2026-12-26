@@ -35,6 +35,13 @@ edit() {
         exec {running}<"$update_lock"
         flock "$running"
         installed=$(realpath "$profile") # only now, because an update may just have changed it
+        if [[ $file -ef /etc/nixos/flake.nix ]]; then
+            # A new input goes into the lock first: without Git, Nix builds from a copy made before that, and the
+            # system would keep the old lock. nixos-rebuild shows any error. Without --output-lock-file, Nix would
+            # run `git add` too, and leave root's files in a user's repository.
+            echo "Anything new in flake.nix is downloaded first, which can take a while."
+            sudo nix flake lock "$flake" --output-lock-file "$flake/flake.lock" 2>/dev/null || true
+        fi
         # Without --no-reexec, a mistake would show its long error twice.
         if sudo nixos-rebuild switch --no-reexec --flake "$flake#nuxos"; then break; fi
         [[ $profile -ef $installed ]] || partly=true
@@ -147,7 +154,7 @@ build_and_switch() {
     local file new source dir installed switched=true
     # Built from a copy, because each system keeps the lock it finds there. Nix makes the copy,
     # without files that Git doesn't track, and would download a registry for it.
-    # `nuxos` is the name that every host keeps, whatever its hostname (templates/host).
+    # `nuxos` is the name that every host keeps, whatever its hostname (lib.host in flake.nix).
     if ! { nix flake prefetch --flake-registry "" --json "$flake" >"$tmp/flake.json" &&
         source=$(jq -r .storePath "$tmp/flake.json") && dir=$(jq -r '.locked.dir // ""' "$tmp/flake.json") &&
         cp -r "$source" "$tmp/source" && cp --remove-destination "$tmp/new" "$tmp/source/$dir/$3" &&
