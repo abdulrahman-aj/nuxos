@@ -34,7 +34,8 @@ else
     # Releases come every week. A clock that no time server has set could be months ahead.
     ((age > 45)) && [[ $(timedatectl show -P NTPSynchronized) == yes ]] || exit 0
     news="$latest is old" title="NuxOS has had no program updates for $age days"
-    text="Programs such as the browser may be missing security fixes. To see why there are no updates, look at $url"
+    # Dux shows two lines of about 55 letters.
+    text="Programs such as the browser may lack security fixes. To see why: $url"
 fi
 
 announced=$STATE_DIRECTORY/announced-release
