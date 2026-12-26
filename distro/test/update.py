@@ -274,6 +274,8 @@ with subtest("Editing the settings: nothing changed, a change, a mistake undone,
     with nothing_changes():
         status, out = edit(["{ }"])
         assert status == 0 and "Nothing changed." in out and running() == before, out
+        status, out = edit(["FAIL"])
+        assert status == 1 and "The editor failed. Nothing changed." in out, out
         status, out = edit(["{ typo"], "u")
         assert status == 0 and "error: syntax error" in out and "changed nothing in the running system" in out, out
         assert machine.succeed(f"cat {HOST}/personal.nix") == "{ }\n" and running() == before
@@ -284,7 +286,7 @@ with subtest("Editing the settings: nothing changed, a change, a mistake undone,
         status, out = edit(["{ } # saved, then FAIL"])
         assert status == 0 and settings() == "{ } # saved, then FAIL", out
         assert edit(["{ }"])[0] == 0 and running() == before
-        status, out = edit(["{ typo", "{ typo again", "{ } # corrected"], "e e")
+        status, out = edit(["{ typo", "{ typo again", "{ } # corrected"], "e e", f"{HOST}/personal.nix")
         assert status == 0 and "Done." in out and settings() == settings(PROFILE) == "{ } # corrected", out
         status, out = edit(["{ typo"])
         assert status == 1 and "The edit stays" in out and machine.succeed(f"cat {HOST}/personal.nix") == "{ typo\n", out
@@ -314,6 +316,32 @@ with subtest("Editing the settings: nothing changed, a change, a mistake undone,
     assert out.startswith("1\n") and "was changed elsewhere" in out, out
     assert machine.succeed(f"cat {HOST}/personal.nix") == "{ } # corrected\n"
     assert edit(["{ }"])[0] == 0 and running() == before
+    # Somebody else changes the file: that stays, and so does the user's text. While the editor is open, the first
+    # time and after "Edit again", also if it saves the same text once more, and before "leave it for later".
+    for answers, saved, last in (("", [], "{ } # mine"), ("e", ["{ typo"], "{ } # mine"), ("e", ["{ typo"], "{ typo"), ("", ["{ typo"], None)):
+        machine.succeed("rm -f /tmp/editors /tmp/edits /tmp/first /tmp/first-status")
+        if saved:
+            save(saved)
+        if last is None:
+            machine.succeed("touch /tmp/hold-answer")
+        machine.succeed(f"(su - tester -c '{NUXOS} \"{answers}\" edit' >/tmp/first 2>&1 && echo 0 || echo $?) >/tmp/first-status &")
+        machine.wait_until_succeeds("grep 'Edit again' /tmp/first" if last is None else f"test $(wc -l </tmp/editors) = {len(saved) + 1}", timeout=60)
+        write(f"{HOST}/personal.nix", "{ } # elsewhere")
+        if last is None:
+            machine.succeed("rm /tmp/hold-answer")
+        else:
+            save([last])
+        machine.wait_until_succeeds("test -s /tmp/first-status", timeout=60)
+        out = machine.succeed("cat /tmp/first-status /tmp/first").replace("\r", "")
+        assert out.startswith("1\n") and "was changed elsewhere" in out and "The edit stays" not in out, out
+        assert machine.succeed(f"cat {HOST}/personal.nix") == "{ } # elsewhere\n" and running() == before
+        assert machine.succeed(f"cat {out.rsplit('kept in ', 1)[1]}") == f"{last or saved[0]}\n", out
+        write(f"{HOST}/personal.nix", "{ }")
+    # No password, here because there is no terminal to ask in.
+    save(["{ } # no password"])
+    status, out = machine.execute("su - tester -c 'nuxos edit 2>&1'")
+    assert status == 1 and machine.succeed(f"cat {HOST}/personal.nix") == "{ }\n", out
+    assert machine.succeed(f"cat {out.rsplit('kept in ', 1)[1]}") == "{ } # no password\n"
     # It builds, but switching to it fails, so undoing it has to switch back.
     status, out = edit(["{ } # badswitch"], "u")
     assert status == 0 and "Not fully applied." in out and "The edit is undone." in out and "Done." in out, out
@@ -365,7 +393,8 @@ with subtest("A program runs without being installed, and without a password"), 
         assert as_user(f"nuxos {command}") == (1, "") and says in machine.succeed("cat /tmp/errors"), command
 
 with subtest("Adding and removing apps changes whole lines of apps.nix, and nothing without a yes"):
-    changed_apps("add vlc ripgrep", added=["    vlc", "    ripgrep"])
+    out = changed_apps("add vlc ripgrep pkgs.vlc", added=["    vlc", "    ripgrep"])
+    assert out == ["vlc ripgrep: added."] and apps().count("    vlc") == 1, (out, apps())
     # What a person wrote: names that contain another one, and a comment.
     machine.succeed(f"sed -i 's/^    vlc$/    # vlc plays DVDs too\\n    vlc # mine/; s/^    firefox$/&\\n    pkgs.neovim/' {HOST}/apps.nix")
     changed_apps("remove vlc", took=["    vlc # mine"])
@@ -601,7 +630,7 @@ with subtest("Going back ends where the boot menu of the old system does, also a
         assert machine.succeed(f"cat {PROFILE}/personal.nix").strip() == "{ } # menu=20", limit
 
 with subtest("Anything else prints the usage"), nothing_changes():
-    for args in ("", "upgrade", "update now", "rollback now", "edit one two", "add", "enable", "disable one two", "--help"):
+    for args in ("", "upgrade", "update now", "rollback now", "edit one two", "add", "enable", "disable one two", "--help", "add --help", "edit -h", "run --help"):
         status, out = machine.execute(f"su - tester -c 'nuxos {args} 2>&1'")
         assert status == 2 and out.startswith("usage: nuxos update"), (args, status, out)
     status, out = machine.execute("nuxos edit 2>&1 </dev/null")
