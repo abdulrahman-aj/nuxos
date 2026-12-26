@@ -18,6 +18,7 @@ edit() {
     local flake installed answer='' status=0 partly=false
     ((EUID)) || { echo "Run this without sudo. It asks for the password itself." >&2; return 1; }
     installed_runs
+    set -- "${1#/etc/nixos/}"
     file=$(realpath -e "/etc/nixos/$1")
     flake=$(dirname "$(realpath /etc/nixos/flake.nix)")
     dir=$(mktemp -d)
@@ -173,7 +174,7 @@ build_and_switch() {
         fail "$1: not $2, because the new system could not be built. Nothing changed."
         return 1
     fi
-    if ! cmp "$flake/$3" "$tmp/old"; then
+    if ! cmp -s "$flake/$3" "$tmp/old"; then
         fail "$1: not $2, because $flake/$3 was edited meanwhile. Run this again."
         return 1
     fi

@@ -286,7 +286,7 @@ with subtest("Editing the settings: nothing changed, a change, a mistake undone,
         status, out = edit(["{ } # saved, then FAIL"])
         assert status == 0 and settings() == "{ } # saved, then FAIL", out
         assert edit(["{ }"])[0] == 0 and running() == before
-        status, out = edit(["{ typo", "{ typo again", "{ } # corrected"], "e e")
+        status, out = edit(["{ typo", "{ typo again", "{ } # corrected"], "e e", f"{HOST}/personal.nix")
         assert status == 0 and "Done." in out and settings() == settings(PROFILE) == "{ } # corrected", out
         status, out = edit(["{ typo"])
         assert status == 1 and "The edit stays" in out and machine.succeed(f"cat {HOST}/personal.nix") == "{ typo\n", out
