@@ -237,7 +237,7 @@ insert() { # ADDRESS CLOSING LINE...: before the line CLOSING
 
 # Asks, and makes the change in $tmp/new. Fails if there is nothing to build.
 change_apps() {
-    local command=$1 name names lines package group
+    local command=$1 name names new=() lines package group
     shift
     mapfile -t names < <(printf '%s\n' "$@" | awk '{ name = $0; sub(/^pkgs\./, "", name) } !seen[name]++') # each once
     set -- "${names[@]}"
@@ -252,7 +252,7 @@ change_apps() {
         if [[ ! $name =~ $a_name ]]; then
             fail "$name can't be a name."
         elif [[ $command == add ]]; then
-            ! in_list "$name" || fail "$name is in your apps already."
+            if in_list "$name"; then results+=("$name is in your apps already."); else new+=("$name"); fi
         elif [[ $command == remove ]]; then
             if in_list "$name"; then
                 drop "$name"
@@ -267,6 +267,10 @@ change_apps() {
     case $command in
     add)
         explain "add [ $(printf '"%s" ' "$@")]" && confirm "Add to your apps? [Y/n]" y || return
+        set -- "${new[@]}"
+        # Not an error, because the apps are there, as with other package managers.
+        (($#)) || { printf '%s\n' '' "${results[@]}" "Nothing changed."; exit; }
+        what=$*
         set -- "${@#pkgs.}"
         insert "$list" '  \];' "${@/#/    }"
         ;;

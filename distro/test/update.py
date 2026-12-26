@@ -402,7 +402,8 @@ with subtest("Adding and removing apps changes whole lines of apps.nix, and noth
     with apps_stay():
         assert nuxos("add vlc", "n") == (1, ["Nothing changed."])
         assert machine.execute("nuxos add vlc </dev/null")[0] == 1  # no answer isn't a yes
-        for command, says in {"add ripgrep": "ripgrep is in your apps already.", "remove vlc": "vlc has no line in your list",
+        assert nuxos("add ripgrep") == (0, ["ripgrep is in your apps already.", "Nothing changed."])
+        for command, says in {"remove vlc": "vlc has no line in your list",
                               "remove firefox.enable": "firefox.enable has no line in your list",
                               "disable ripgrep": "nuxos remove ripgrep"}.items():
             status, out = nuxos(command)
@@ -427,6 +428,8 @@ with subtest("Joining a group ends with the setting, also after a formatter, and
     machine.succeed(f"nixfmt {HOST}/apps.nix")
     before = apps()
     assert nuxos("enable docker", "y y")[0] == 0
+    assert changed_apps("add ripgrep vlc", added=["    vlc"]) == ["ripgrep is in your apps already.", "vlc: added."]
+
     machine.succeed(f"nixfmt {HOST}/apps.nix")
     assert "users.groups.docker.members" in "".join(apps())
     assert nuxos("disable docker") == (0, ["virtualisation.docker: disabled."]) and apps() == before, apps()
