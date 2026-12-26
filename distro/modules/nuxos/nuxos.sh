@@ -1,7 +1,6 @@
 # nuxos: add apps, change this machine's settings, update NuxOS, or undo an update. update.nix checks it
 # with shellcheck and puts `set -euo pipefail` in front.
 profile=/nix/var/nix/profiles/system
-update_lock=/run/nuxos-update.lock
 
 # Applying a change would switch to the installed version, which may be the one that somebody just
 # left through the boot menu.
@@ -13,14 +12,13 @@ If you started an older version from the boot menu and want to stay on it, run: 
 }
 
 # As the user, whose editor it is. It gets a copy, because the file may change while it's open, such as
-# by `nuxos add`. The steps that need root ask sudo, which remembers the password for a few minutes.
+# by `nuxos add`. apply_edit does what needs root.
 edit() {
-    local flake git installed answer='' status=0 partly=false
+    local answer='' status=0
     ((EUID)) || { echo "Run this without sudo. It asks for the password itself." >&2; return 1; }
     installed_runs
     set -- "${1#/etc/nixos/}"
     file=$(realpath -e "/etc/nixos/$1")
-    flake=$(dirname "$(realpath /etc/nixos/flake.nix)")
     dir=$(mktemp -d)
     copy=$dir/copy/${file##*/} # with its name, for the editor's colors
     tee "$dir/first" "$dir/last" <"$file" | install -Dm600 /dev/stdin "$copy" # last is what the file should have now
@@ -37,38 +35,8 @@ edit() {
     fi
     echo "Applying the settings. If an update is running, this waits for it."
     while true; do
-        sudo -v || return # a question for the password shouldn't hold the lock
-        exec {running}<"$update_lock"
-        flock "$running"
-        installed=$(realpath "$profile") # only now, because an update may just have changed it
-        still "$1" "$dir/last" || return
-        sudo cp "$copy" "$file" || return # into the file, which keeps its owner and links
-        cp "$copy" "$dir/last"
-        if [[ $answer == u ]]; then
-            echo "The edit is undone."
-            $partly || return 0 # otherwise the system has to go back too
-        fi
-        # Git may not track the lock, or even ignore it. Nix would then take the newest NuxOS, write that into the lock
-        # and add it to Git, as root. A lock that Git has stays, because adding it would end a merge conflict.
-        git=(sudo -u "#$(stat -c %u "$flake")" git -C "$flake")
-        "${git[@]}" ls-files --error-unmatch flake.lock &>/dev/null ||
-            "${git[@]}" add --force --intent-to-add flake.lock 2>/dev/null || true
-        if [[ $file -ef /etc/nixos/flake.nix ]]; then
-            # A new input goes into the lock first: without Git, Nix builds from a copy made before that, and the
-            # system would keep the old lock. nixos-rebuild shows any error. Without --output-lock-file, Nix would
-            # run `git add` too, and leave root's files in a user's repository.
-            echo "Anything new in flake.nix is downloaded first, which can take a while."
-            sudo nix flake lock "$flake" --output-lock-file "$flake/flake.lock" 2>/dev/null || true
-        fi
-        # Without --no-reexec, a mistake would show its long error twice.
-        if sudo nixos-rebuild switch --no-reexec --flake "$flake#nuxos"; then break; fi
-        [[ $profile -ef $installed ]] || partly=true
-        exec {running}<&- # an answer may take long, and the editor must not inherit the lock
-        if $partly; then
-            echo "Not fully applied. The error is above, and the system may already use some of the new settings."
-        else
-            echo "Not applied, and this changed nothing in the running system. The last lines of the error say why."
-        fi
+        sudo "$0" apply-edit "$1" "$file" "$dir" && return
+        cmp -s "$copy" "$dir/last" || return 1 # not written: no password, or changed elsewhere, as already said
         read -rp "Edit again (e), undo the edit (u), or leave it for later (Enter)? " answer
         case $answer in
         e) open_editor || true ;; # it may have saved something
@@ -84,7 +52,20 @@ edit() {
             ;;
         esac
     done
-    echo "Done. The settings in $flake are applied."
+}
+# The part of `edit` that runs as root: one process, so that nobody gets in between writing the file and applying it.
+apply_edit() { # NAME FILE DIR, as in `edit`
+    take_lock
+    file=$2
+    still "$1" "$3/last" || { rm "$3/last"; exit 1; }
+    cp "$3/copy/${file##*/}" "$file" # into the file, which keeps its owner and links
+    cp "$file" "$3/last"
+    if cmp -s "$file" "$3/first"; then
+        echo "The edit is undone."
+        [[ -e $3/partly ]] || exit 0 # otherwise the system has to go back too
+    fi
+    apply_settings
+    ((status == 0)) || [[ ! $profile -ef $tmp/system ]] || touch "$3/partly"
 }
 # still NAME TEXT: whether /etc/nixos/NAME is the same file as at the start, and has the text in TEXT.
 still() {
@@ -116,6 +97,7 @@ choices() {
 # root only for the caller's own Flatpak apps.
 case ${1-}:$# in
 edit:1 | edit:2) edit "${2-personal.nix}"; exit ;;
+apply-edit:4) ;; # only for `edit`, which runs it as root
 complete:*) choices "${@:2}"; exit ;;
 run:[!1]* | run:1?* | shell:[!1]* | shell:1?*) ;; # as the user
 update:1 | rollback:1 | apply:1 | enable:2 | disable:2 | add:[!1]* | add:1?* | remove:[!1]* | remove:1?*)
@@ -134,9 +116,9 @@ update:1 | rollback:1 | apply:1 | enable:2 | disable:2 | add:[!1]* | add:1?* | r
 esac
 
 # Dux's update button and a terminal can start two at once.
-take_lock() {
-    exec {running}>"$update_lock"
-    flock --nonblock "$running" || { echo "Another nuxos command is changing the system." >&2; exit 1; }
+take_lock() { # [--nonblock]
+    exec {running}>/run/nuxos-update.lock
+    flock "$@" "$running" || { echo "Another nuxos command is changing the system." >&2; exit 1; }
     # Nix fetches with Git, which would tidy up its cache in the background and keep the lock open meanwhile.
     export GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=maintenance.autoDetach GIT_CONFIG_VALUE_0=false
 }
@@ -169,7 +151,7 @@ was_left() { grep -qsxFf - "$left"; } # any of the lines it reads
 # build_and_switch WHAT DONE NAME: to the system with $tmp/new instead of $tmp/old as NAME in $flake.
 # The messages say that WHAT is or isn't DONE.
 build_and_switch() {
-    local file new source dir installed switched=true
+    local file new source dir unseen installed switched=true
     # Built from a copy, because each system keeps the lock it finds there. Nix makes the copy,
     # without files that Git doesn't track, and would download a registry for it. The lock always
     # has to be there, or Nix would take the newest NuxOS.
@@ -181,6 +163,9 @@ build_and_switch() {
         copy="path:$tmp/source?dir=$dir" &&
         nix build "$copy#nixosConfigurations.nuxos.config.system.build.toplevel" --out-link "$tmp/system" --no-write-lock-file; }; then
         fail "$1: not $2, because the new system could not be built. Nothing changed."
+        # From a copy, Nix can't tell that a file is missing because of Git.
+        unseen=$(git -C "$flake" ls-files --others -- '*.nix' 2>/dev/null | paste -sd ' ') || true
+        [[ ! $unseen ]] || results+=("Nix sees only files that Git tracks, so not: $unseen. If the system needs that, run git add with it first.")
         return 1
     fi
     if ! cmp -s "$flake/$3" "$tmp/old"; then
@@ -329,13 +314,15 @@ change_apps() {
 # /etc/nixos as it is. NuxOS stays the same, because only a new or changed input in flake.nix changes the lock.
 apply_settings() {
     local before
+    # Without a lock, such as in a new clone, every input is a new one.
+    [[ -e $lock ]] || { echo '{"nodes":{"root":{}},"root":"root","version":7}' >"$lock" && chown --reference="$flake" "$lock"; }
     if ! { cp "$flake/flake.lock" "$tmp/old" && nix flake lock "$flake" --reference-lock-file "$tmp/old" --output-lock-file "$tmp/new"; }; then
-        fail "Settings: not applied, because flake.nix or a new input in it doesn't work. The error is above. Nothing changed."
+        fail "Settings: not applied, because flake.nix, flake.lock or a new input doesn't work. The error is above. Nothing changed."
         return
     fi
-    before=$(realpath /run/current-system)
+    before=$(realpath /run/current-system "$profile" | uniq)
     build_and_switch Settings applied flake.lock || return 0
-    if [[ $before -ef $tmp/system ]]; then
+    if [[ $before == "$(realpath "$tmp/system")" ]]; then
         results+=("Settings: applied already. Nothing changed.")
     else
         results+=("Settings: applied.")
@@ -480,16 +467,17 @@ start() {
 
 case $1 in
 run | shell) start "$@" ;;
-update | rollback) take_lock ;;
+update | rollback) take_lock --nonblock ;;
+apply-edit) apply_edit "${@:2}" ;;
 apply)
-    take_lock
+    take_lock --nonblock
     installed_runs || exit
     apply_settings
     ;;
 *)
     installed_runs || exit
     if change_apps "$@"; then
-        take_lock
+        take_lock --nonblock
         installed_runs || exit # again, because a rollback may have run during the question
         ! build_and_switch "$what" "${1%e}ed" apps.nix || results+=("$what: ${1%e}ed.$note")
     else

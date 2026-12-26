@@ -78,6 +78,7 @@ def edit(texts, answers="", file=""):
     status, out = machine.execute(f"su - tester -c '{NUXOS} \"{answers}\" edit {file}'")
     print(f"NUXOS edit exit={status}\n{out}")
     assert machine.succeed("cat /tmp/editors").split() == ["tester"] * len(texts), "not every edit was opened, or not as the user"
+    assert out.count("password for") <= len(texts) + answers.count("u"), "asked for the password more than once at a time"
     return status, out.replace("\r", "")
 
 
@@ -278,7 +279,7 @@ with subtest("Editing the settings: nothing changed, a change, a mistake undone,
         status, out = edit(["FAIL"])
         assert status == 1 and "The editor failed. Nothing changed." in out, out
         status, out = edit(["{ typo"], "u")
-        assert status == 0 and "error: syntax error" in out and "changed nothing in the running system" in out, out
+        assert status == 0 and "error: syntax error" in out and "Settings: not applied" in out and "Nothing changed." in out, out
         assert machine.succeed(f"cat {HOST}/personal.nix") == "{ }\n" and running() == before
         # Undoing goes back to the text before the first edit, also after an editor that failed.
         for second in ("{ typo again", "FAIL"):
@@ -288,7 +289,7 @@ with subtest("Editing the settings: nothing changed, a change, a mistake undone,
         assert status == 0 and settings() == "{ } # saved, then FAIL", out
         assert edit(["{ }"])[0] == 0 and running() == before
         status, out = edit(["{ typo", "{ typo again", "{ } # corrected"], "e e", f"{HOST}/personal.nix")
-        assert status == 0 and "Done." in out and settings() == settings(PROFILE) == "{ } # corrected", out
+        assert status == 0 and out.count("Settings: applied.") == 1 and settings() == settings(PROFILE) == "{ } # corrected", out
         status, out = edit(["{ typo"])
         assert status == 1 and "The edit stays" in out and "run: nuxos apply" in out and machine.succeed(f"cat {HOST}/personal.nix") == "{ typo\n", out
         assert edit(["{ }"])[0] == 0 and running() == before
@@ -296,7 +297,7 @@ with subtest("Editing the settings: nothing changed, a change, a mistake undone,
     machine.succeed("rm /tmp/editors; flock /run/nuxos-update.lock sh -c 'until [ -e /tmp/editors ]; do sleep 0.1; done; "
                     f"sleep 3; nix-env -p {PROFILE} --set {SYSTEMS['next']}' >&2 &")
     status, out = edit(["{ typo"], "u")
-    assert status == 0 and "changed nothing in the running system" in out, out
+    assert status == 0 and "The edit is undone." in out and machine.succeed(f"readlink -f {PROFILE}").strip() == SYSTEMS["next"], out
     machine.succeed(f"nix-env -p {PROFILE} --set {before}")
     # The boot menu can't be written, neither for the edit nor for the old settings.
     machine.succeed("touch /var/boot-full")
@@ -345,7 +346,7 @@ with subtest("Editing the settings: nothing changed, a change, a mistake undone,
     assert machine.succeed(f"cat {out.rsplit('kept in ', 1)[1]}") == "{ } # no password\n"
     # It builds, but switching to it fails, so undoing it has to switch back.
     status, out = edit(["{ } # badswitch"], "u")
-    assert status == 0 and "Not fully applied." in out and "The edit is undone." in out and "Done." in out, out
+    assert status == 0 and "switching to it failed" in out and "The edit is undone." in out and "Settings: applied." in out, out
     assert running() == before == machine.succeed(f"readlink -f {PROFILE}").strip()
 
 
@@ -542,6 +543,7 @@ with subtest("/etc/nixos as root's repository, then as a link into the user's"):
     publish("base", removed="oldapp")
     machine.succeed("rm -r /root/.cache/nix")  # it remembers for an hour which one is the newest
     before, file = state(), machine.succeed(f"ls -i {HOST}/flake.lock")
+    in_git = machine.succeed(f"su - tester -c 'git -C {dotfiles} status --porcelain'")
     write(f"{HOST}/personal.nix", "{ } # by hand")
     assert nuxos("apply") == (0, ["Settings: applied."]) and state() == before, state()
     assert machine.succeed(f"ls -i {HOST}/flake.lock") == file, "replaced the lock with the same one"
@@ -550,6 +552,12 @@ with subtest("/etc/nixos as root's repository, then as a link into the user's"):
     assert state() == before, state()
     assert edit(["{ }"])[0] == 0 and settings() == "{ }" and state() == before, state()
     machine.succeed(f"cmp /run/current-system/etc/nuxos/flake.lock {HOST}/flake.lock")  # or a rollback to it would fail
+    assert machine.succeed(f"su - tester -c 'git -C {dotfiles} status --porcelain'") == in_git, "changed the user's Git index"
+    machine.succeed(f"su - tester -c 'echo {{ }} >{dotfiles}/nixos/work.nix'")
+    status, out = edit(["import ./work.nix"], "u")
+    assert status == 0 and "only files that Git tracks, so not: work.nix." in out, out
+    # Below, a plain nixos-rebuild needs the lock in Git.
+    machine.succeed(f"su - tester -c 'cd {dotfiles} && rm nixos/work.nix .gitignore && git add nixos/flake.lock'")
     assert machine.succeed(f"find {dotfiles} ! -user tester") == ""
 
 LEFT = "System: not updated, because the newest NuxOS is the version that you went back from."
