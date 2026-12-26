@@ -429,6 +429,7 @@ with subtest("Adding and removing apps changes whole lines of apps.nix, and noth
             assert status == 1 and says in out[0], (command, out)
 
     assert changed_apps("add ripgrep vlc", added=["    vlc"]) == ["ripgrep is in your apps already.", "vlc: added."]
+    changed_apps("remove vlc", took=["    vlc"])
 
 with subtest("Setting something up, which replaces the app and takes its group along"):
     with apps_stay():
