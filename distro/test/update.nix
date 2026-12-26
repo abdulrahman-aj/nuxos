@@ -87,7 +87,7 @@
             system = "x86_64-linux";
             builder = builtins.appendContext "${withLock}" { "${withLock}".path = true; };
             args = [ nuxos.system ];
-            lock = builtins.readFile ./flake.lock;
+            lock = if builtins.pathExists ./flake.lock then builtins.readFile ./flake.lock else "";
             personal = builtins.seq (import ./personal.nix) (builtins.readFile ./personal.nix);
             apps = builtins.deepSeq (map (app: app.drvPath) config.environment.systemPackages) (builtins.readFile ./apps.nix);
           }; }) ]; };
