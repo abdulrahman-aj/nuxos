@@ -1,10 +1,12 @@
 """Checks that disks.damage() accepts what an install does beside Windows, and reports each
 kind of loss it is there to catch."""
+import errno
 import os
 import shutil
 import subprocess
 import sys
 import tempfile
+from unittest import mock
 
 import disks
 
@@ -60,6 +62,27 @@ def main():
         change()
         ok = disks.identical(before, after) == want
         print(f"{'ok  ' if ok else 'FAIL'} identical, {name}")
+        failed += not ok
+
+    def raises(what, *args):
+        try:
+            what(*args)
+            return False
+        except OSError:
+            return True
+
+    def refuse(fd, pos, whence):
+        raise OSError(errno.EINVAL, "Invalid argument")
+
+    disks.make("blank", f"{tmp}/blank")
+    with open(after, "r+b") as f:  # its copy at the end of the disk stays
+        f.write(bytes(disks.MIB))
+    with mock.patch("os.lseek", refuse):
+        refused = raises(disks.same_bytes, before, after, 0, disks.SIZE)
+    for name, ok in [("a refused seek isn't the end of the data", refused),
+                     ("a partition table that can't be read is an error", raises(disks.table, after)),
+                     ("a blank disk has no partitions", disks.table(f"{tmp}/blank") == [])]:
+        print(f"{'ok  ' if ok else 'FAIL'} {name}")
         failed += not ok
     shutil.rmtree(tmp)
     sys.exit(1 if failed else 0)

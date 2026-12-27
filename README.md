@@ -2,8 +2,9 @@
 
 NuxOS is a NixOS-based distribution with the Niri compositor and the Dux shell. It succeeds
 [arch-niri-dux](https://github.com/abdulrahman-aj/arch-niri-dux). It isn't released yet. It's
-tested in virtual machines, and so far it has run on only one real computer, with an AMD
-graphics card. NVIDIA cards are untested.
+tested in virtual machines, and has never been installed on a real computer. NVIDIA cards are untested.
+
+The name comes from Nix and Dux. NuxOS is an independent project, not affiliated with NixOS or Dux.
 
 - `distro/` is the system itself: the NixOS module, the template of a machine's `/etc/nixos`, and their tests.
 - `installer/` is the graphical installer that boots from a USB stick ([its README](installer/README.md)).
@@ -26,20 +27,45 @@ the NuxOS that `installer/flake.nix` pins, without your changes to `distro/`.
 
 ## Apps
 
-The apps NuxOS comes with, such as Firefox, are a list in `/etc/nixos/configuration.nix`. Open it
-with `sudoedit /etc/nixos/configuration.nix`, delete or add a line, then run
-`sudo nixos-rebuild switch`. Bazaar installs apps from Flathub without touching that list.
+`nuxos add vlc` puts an app on your computer, and `nuxos remove vlc` takes it off again. The names are those of
+[nixpkgs](https://search.nixos.org/packages), and terminal tools work the same way. If a name is wrong, you see similar ones.
 
-That file also holds this machine's values, such as its name and time zone. Your own system settings
-go in `/etc/nixos/personal.nix`, which starts empty and which updates never touch.
+Some things need more than the app: a service, a group or an open port. For these, `nuxos enable docker` or
+`nuxos enable steam` has NixOS set everything up, and `nuxos disable docker` undoes it. It shows what will
+change before it asks. When you `nuxos add` something that needs this, it tells you.
 
-## Terminal tools
+- **Where it's written:** each of these is one line in `/etc/nixos/apps.nix`, a file that you can also change yourself with `nuxos edit apps.nix`. The apps NuxOS comes with, such as Firefox, are lines there too.
+- **Without installing:** `nuxos run cowsay hello` starts a program once, and `nuxos shell nodejs python3` opens a shell that has these until you type `exit`. Neither needs a password.
+- **Tab** completes the names of apps and settings, in Bash and in fish. To get fish: `nuxos enable fish`.
+- **If something fails,** the file and your system stay as they were. If the new system got installed but couldn't be switched to, it says so.
+- **For developers:** `nuxos add nodejs gcc gnumake` is a start. `npm install -g` and the installers of coding agents then work as on other distros.
+- **Apps from Flathub** come from Bazaar instead, which doesn't touch that file.
+- **`nix profile add` works too,** but `nuxos update` doesn't update those programs, and they win over the system's copy of the same one.
 
-- **For your account, without a rebuild:** `nix profile add nixpkgs#ripgrep`
-- **Written down with the system:** add `ripgrep` to the same list as the apps, then rebuild.
+## Settings
 
-Developers can start with `nix profile add nixpkgs#nodejs nixpkgs#gcc nixpkgs#gnumake`.
-`npm install -g` and the installers of coding agents then work as on other distros.
+`nuxos edit` opens `/etc/nixos/personal.nix`, the file for your own system settings, and applies your
+change when you close the editor. The file starts with only an example, and updates never touch it. This machine's
+values, such as its name and language, are in `configuration.nix` beside it. The time zone is in neither
+file: change it with `timedatectl set-timezone Asia/Tokyo`.
+
+With a mistake in it, a change usually doesn't build, and then nothing changes in the running system.
+The last lines of the error say what's wrong and where, and `nuxos edit` offers to open the file again
+or to undo your edit. Another kernel or graphics driver needs a restart.
+
+The editor is nano unless you set `$EDITOR`. A graphical one needs its option for waiting, such as
+`code --wait`. If you change files in `/etc/nixos` in another way, or an edit had to wait, such as for the
+internet, `nuxos apply` applies them. It doesn't update NuxOS.
+
+- **More files:** `imports = [ ./work.nix ];` in `personal.nix` also reads `work.nix` beside it. If `/etc/nixos` is a Git repository, `git add` a new file first.
+- **Another flake,** such as Home Manager: run `nuxos edit flake.nix`, name the flake and put its module between the brackets, as below. `nuxos update` then updates it too. If it has only a program, put `{ environment.systemPackages = [ NAME.packages.x86_64-linux.default ]; }` there.
+- **A second computer** can share a Git repository with this one. Clone it as yourself, without `sudo`, give each computer a folder there with its own files, and make its `/etc/nixos` a link to that folder. Both can read a file beside the folders with `imports = [ ../shared.nix ];` in `personal.nix`.
+
+```nix
+inputs.home-manager.url = "github:nix-community/home-manager";
+inputs.home-manager.inputs.nixpkgs.follows = "nixpkgs";
+outputs = { nuxos, home-manager, ... }: nuxos.lib.host ./. [ home-manager.nixosModules.home-manager ];
+```
 
 ## Updating
 
@@ -50,8 +76,9 @@ If a new version misbehaves, run `nuxos rollback` and restart. If it doesn't eve
 one in the boot menu, and run `nuxos rollback` there so that it stays. `nuxos update` then waits for
 something newer than the version you left.
 
-Only the system goes back. Flatpak apps, firmware and your own files stay as they are, also your settings
-in `/etc/nixos`. If a change there was the problem, undo it, or the next update or rebuild brings it back.
+Only the system goes back, by one change: an update, or an app or setting of yours. It says so if NuxOS itself stays
+the same. Flatpak apps, firmware and your own files stay as they are, also your settings in `/etc/nixos`. If a
+change there was the problem, undo it, or the next update or rebuild brings it back.
 
 If a start fails without saying why, press `e` in the boot menu and add `plymouth.enable=0` at the end
 of the line. The messages then show what fails.
@@ -61,12 +88,16 @@ yes), and have your recovery key at hand if Windows on the same computer uses Bi
 installs when the computer restarts, so restart before you update or rebuild NixOS again, because both
 may delete the waiting files.
 
+If `nuxos update` itself is ever broken, `sudo nix flake update --flake /etc/nixos` and then
+`sudo nixos-rebuild switch` update the system too.
+
 Dux itself checks only for Flatpak updates, so it can say "Up to date" when NuxOS isn't.
 
 The **Render control** switch in Dux's settings does nothing for now. NuxOS keeps that feature off, because with Niri 26.04 it fills the memory while the screen is locked. Niri's next release fixes that, and the switch then works.
 
-When NuxOS has an update, one notification tells you, and nothing installs by itself. To turn it off, add
-`systemd.user.timers.nuxos-update-notice.enable = false;` to `/etc/nixos/personal.nix` and rebuild.
+When NuxOS has an update, one notification tells you, and nothing installs by itself. Another tells you if
+its programs have had no updates for 45 days. To turn both off, run `nuxos edit` and add
+`systemd.user.timers.nuxos-update-notice.enable = false;`.
 
 Updates come from the branch `release`. Every Monday GitHub takes `main` with the newest packages
 from nixos-unstable, and moves `release` to it only if every check passes
@@ -127,6 +158,10 @@ These need an x86-64 Linux with KVM, a graphics card (`/dev/dri/renderD128`) and
 - **`make suites SUITE=desktop`** runs one VM suite, and `make suites` all of them. Logs and screenshots go to `out/`.
 - **`make dev-vm ARGS=start`** keeps a machine running to try one change after another. `distro/bench/dev-vm.sh` explains the rest.
 - **The installer** has its own tests, described in [its README](installer/README.md).
+
+To try your checkout on an installed NuxOS, run `sudo nixos-rebuild switch --override-input nuxos "git+file:///path/to/nuxos?dir=distro"`.
+That switches to it without pushing or changing `flake.lock`. New files need `git add` first. The next
+`nuxos update` goes back to the released version.
 
 GitHub runs the quick checks and the `desktop` suite on every pull request, but nothing for one that only changes the installer or the docs.
 

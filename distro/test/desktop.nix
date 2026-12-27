@@ -14,7 +14,10 @@
     '';
     environment.etc."nuxos-test/niri-overrides.kdl".source = ./fixture/niri-overrides.kdl;
     # Stands in for an ordinary `nixos-rebuild switch` to a changed system.
-    specialisation.rebuilt.configuration.environment.systemPackages = [ pkgs.hello ];
+    specialisation.rebuilt.configuration.environment.systemPackages = [
+      pkgs.hello
+      (pkgs.makeDesktopItem { name = "zebra"; desktopName = "Zebra"; exec = "touch /tmp/zebra-started"; })
+    ];
   };
   extraPythonPackages = p: [ p.pillow ];
   # QMPSession.send is annotated dict[str, str]; input-send-event needs nested lists.

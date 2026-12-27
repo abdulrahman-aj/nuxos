@@ -1,4 +1,4 @@
-"""nuxosconfig: write the NuxOS host flake to the target's /etc/nixos.
+"""nuxosconfig: write the NuxOS host flake to the target's /etc/nixos, and set its time zone.
 
 Runs after mounting and before the stock nixos job. Copies the ISO's
 host flake (host/default.nix), and fills in the values of the `let` block in its
@@ -15,6 +15,7 @@ import math
 import os
 import re
 import shutil
+import subprocess
 
 import libcalamares
 
@@ -49,8 +50,6 @@ def wizard_values(gs):
     values = {"userName": username, "fullName": gs.value("fullname") or username}
     if gs.value("hostname"):
         values["hostName"] = gs.value("hostname")
-    if gs.value("locationRegion") and gs.value("locationZone"):
-        values["timeZone"] = gs.value("locationRegion") + "/" + gs.value("locationZone")
     # Entries read "de_DE.UTF-8/UTF-8". The locale page sets every LC_* to the one formats
     # locale ("numbers and dates") it shows.
     locale_conf = gs.value("localeConf") or {}
@@ -139,6 +138,11 @@ def run():
         config = append(render(template, wizard_values(gs)), swap_settings(root) + nvidia_settings(gs.value("nuxosNvidiaDriver")))
     except ValueError as e:
         return ("Could not write the NuxOS configuration", str(e))
+    # Asked here instead of written into this job's settings, which would then change with every commit,
+    # and the VM tests would take each commit for another installer. An ISO can have none.
+    revision = subprocess.getoutput("nixos-version --configuration-revision")
+    if re.fullmatch("[0-9a-f]{40}(-dirty)?", revision):
+        config = f"# Written by NuxOS's installer at {revision}.\n" + config
 
     etc = os.path.join(root, "etc/nixos")
     os.makedirs(etc, mode=0o755, exist_ok=True)
@@ -147,5 +151,8 @@ def run():
         os.chmod(os.path.join(etc, name), 0o644)
     with open(os.path.join(etc, "configuration.nix"), "w") as f:
         f.write(config)
+    if gs.value("locationRegion") and gs.value("locationZone"):
+        # As timedatectl does it. The link leads nowhere until nixos-install makes /etc/zoneinfo.
+        os.symlink(f"/etc/zoneinfo/{gs.value('locationRegion')}/{gs.value('locationZone')}", os.path.join(root, "etc/localtime"))
     libcalamares.utils.debug(f"nuxosconfig: wrote {etc}")
     return None

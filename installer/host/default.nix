@@ -32,6 +32,8 @@ assert lib.assertMsg (!(nuxosLock.nodes ? nuxos)) "NuxOS's own lock has a node n
 pkgs.runCommand "nuxos-host-flake" { } ''
   cp -r --no-preserve=mode ${nuxos}/templates/host $out
   substituteInPlace $out/flake.nix --replace-fail @nuxosUrl@ ${lib.escapeShellArg (builtins.flakeRefToString original)}
+  # The pinned NuxOS still sets the time zone there. Delete this once flake.lock has a newer one.
+  sed -i /timeZone/d $out/configuration.nix
   sed -i 's/system\.stateVersion = ".*"/system.stateVersion = "${release}"/' $out/configuration.nix
   grep -qF 'system.stateVersion = "${release}";' $out/configuration.nix
   cp ${pkgs.writeText "flake.lock" (builtins.toJSON lock)} $out/flake.lock

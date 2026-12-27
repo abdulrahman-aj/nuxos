@@ -17,7 +17,7 @@ let
   };
 in
 {
-  imports = [ "${nuxos}/modules/nuxos/desktop.nix" ];
+  imports = map (name: "${nuxos}/modules/nuxos/${name}.nix") [ "desktop" "fonts" ];
 
   # The installed system's kernel, whose modules and firmware are on the stick anyway. ZFS often
   # doesn't build for the newest one.

@@ -120,6 +120,7 @@ def run_job(module_dir, host_flake, gs, machine=MACHINES["no NVIDIA"], free=900,
     check, mod = load(f"{module_dir}/../nuxoscheck"), load(module_dir)
     mod.SYS, mod.MEMINFO = sysfs(*machine[:2]), tempfile.mkstemp()[1]
     check.PCI = f"{mod.SYS}/bus/pci/devices"
+    mod.subprocess = types.SimpleNamespace(getoutput=lambda command: f"{'1a2b3c4d5e' * 4}-dirty")
     stub.globalstorage = GS({"rootMountPoint": root, "nuxosNvidiaDriver": check.nvidia_driver(), **gs})
     with open(mod.MEMINFO, "w") as f:
         f.write(f"MemTotal:       {int(memory * 2**20)} kB\nMemFree:        1000 kB\n")
@@ -136,7 +137,7 @@ def evaluate(path):
            # Password attributes the file sets, other than the "!" lock marker.
            secrets = builtins.filter (a: u ? ${{a}} && u.${{a}} != "!")
              [ "password" "initialPassword" "hashedPassword" "initialHashedPassword" ];
-           tz = c.time.timeZone; locale = c.i18n.defaultLocale; formats = c.i18n.extraLocaleSettings;
+           tz = c ? time; locale = c.i18n.defaultLocale; formats = c.i18n.extraLocaleSettings;
            kb = c.services.xserver.xkb.layout; variant = c.services.xserver.xkb.variant;
            options = c.services.xserver.xkb.options;
            swap = c.swapDevices or [ ];
@@ -160,12 +161,16 @@ def main(module_dir, host_flake):
     lc = ["LC_ADDRESS", "LC_IDENTIFICATION", "LC_MEASUREMENT", "LC_MONETARY", "LC_NAME",
           "LC_NUMERIC", "LC_PAPER", "LC_TELEPHONE", "LC_TIME"]
     want = {"user": "testu", "full": FULL_NAME, "secrets": [], "host": "nux-test-pc",
-            "tz": "America/Argentina/Buenos_Aires", "locale": "de_DE.UTF-8",
+            "tz": False, "locale": "de_DE.UTF-8",
             "formats": {k: "ar_JO.UTF-8" for k in lc}, "kb": "de", "variant": "nodeadkeys", "options": ""}
     if got is None:
         values = evaluate(etc)
         for k, v in want.items():
             check(f"value {k}", values.get(k) == v, f"{values.get(k)!r} want {v!r}")
+        with open(f"{etc}/configuration.nix") as f:
+            check("the installer's revision", f.readline() == f"# Written by NuxOS's installer at {'1a2b3c4d5e' * 4}-dirty.\n")
+        zone = os.readlink(f"{etc}/../localtime")
+        check("time zone", zone == "/etc/zoneinfo/America/Argentina/Buenos_Aires", zone)
         files = sorted(os.listdir(etc))
         check("files", files == sorted(os.listdir(host_flake)) and "personal.nix" in files, files)
         for f in files:

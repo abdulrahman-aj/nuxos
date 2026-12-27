@@ -11,6 +11,7 @@
 #             hostname edit, the flake has #nuxos and the new name, both the same system, which
 #             builds. The password check then switches to #nuxos without the edit
 #   password  no password hash in /etc/nixos; the shadow hash survives a switch
+#   zone      the time zone from the wizard is still set after that switch
 #   failed    no unit failed this boot (journal and systemctl, system and user)
 set -uo pipefail
 cd "$(mktemp -d)" || exit 1
@@ -97,6 +98,12 @@ echo "shadow hash after switch:  $after"
 [[ $rc == 0 ]] || why+=" switch rc=$rc;"
 [[ $before == "$after" ]] || why+=" the switch changed the shadow hash;"
 verdict password "$why"
+
+why=
+zone=$(timedatectl show -P Timezone)
+echo "time zone: $zone"
+[[ $zone == */* ]] || why+=" not one of the wizard's;" # the default is UTC, which the wizard never proposes
+verdict zone "$why"
 
 why=
 journal=$(journalctl -b -q -o cat --no-pager MESSAGE_ID=d9b373ed55a64feb8242e02dbe79a49c)
