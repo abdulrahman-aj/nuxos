@@ -287,7 +287,8 @@ change_apps() {
             # The comment has `disable` take it out too. On the setting's own line, a formatter would split them.
             ! confirm "Join the group $group? [y/N]" n || lines+=("  users.groups.$group.members = [ \"$SUDO_USER\" ]; # with $what")
         fi
-        insert '$' '}' "${lines[@]}"
+        # Blank lines may follow. In a UTF-8 locale, grep would also skip a line that isn't valid UTF-8.
+        insert "$(LC_ALL=C grep -an '[^[:space:]]' "$tmp/new" | tail -n1 | cut -d: -f1)" '}' "${lines[@]}"
         [[ ! $package ]] || drop "$package" # last, because insert looks for a difference
         ;;
     disable)
