@@ -15,7 +15,7 @@ On an x86-64 Linux desktop with KVM and Nix with flakes enabled, `make try` buil
 machine, as a new user finds it. The terminal shows the password and the keys that give the window Super.
 
 - **The `nuxos` commands work.** `nuxos update` takes your checkout as it is now. Restarting closes the window, and the next `make try` starts with your checkout again, so `nuxos rollback` doesn't last.
-- **Your changes stay** in `~/.local/share/nuxos/try`: the disk, and in `nixos` the machine's `/etc/nixos`. `make try-fresh` deletes both and starts over.
+- **Your changes stay** in `~/.local/share/nuxos/try`: the disk, and in `nixos` the machine's `/etc/nixos`. `make try-fresh` deletes both and starts over, which also helps if the machine no longer starts after a garbage collection.
 - **Memory:** the machine gets 3 or 4 GiB, and doesn't start with less than 4 GiB free. The installer needs 4, so 5 free.
 - **The clipboard** is shared, for text only. Suspend is off, because the screen would stay black.
 
