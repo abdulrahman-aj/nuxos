@@ -439,6 +439,7 @@ with subtest("Setting something up, which replaces the app and takes its group a
     changed_apps("add pkgs.docker", added=["    docker"])
     with apps_stay():
         assert nuxos("enable docker") == (1, ["Nothing changed."])  # Enter is a no
+    machine.succeed(f"printf '\\n  \\n' >>{HOST}/apps.nix")  # blank lines at the end don't matter
     # Enter isn't a yes to the group either.
     changed_apps("enable docker", "y", took=["    docker"], added=[f"{DOCKER} # instead of the app docker"])
     with apps_stay():

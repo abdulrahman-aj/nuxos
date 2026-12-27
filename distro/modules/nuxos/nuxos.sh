@@ -18,7 +18,10 @@ edit() {
     ((EUID)) || { echo "Run this without sudo. It asks for the password itself." >&2; return 1; }
     installed_runs
     set -- "${1#/etc/nixos/}"
-    file=$(realpath -e "/etc/nixos/$1")
+    file=$(realpath -e "/etc/nixos/$1" 2>/dev/null) || {
+        echo "There is no /etc/nixos/$1. To make it, run: echo '{ }' $([[ -w /etc/nixos ]] && echo ">" || echo "| sudo tee ")/etc/nixos/$1" >&2
+        return 1
+    }
     dir=$(mktemp -d)
     copy=$dir/copy/${file##*/} # with its name, for the editor's colors
     tee "$dir/first" "$dir/last" <"$file" | install -Dm600 /dev/stdin "$copy" # last is what the file should have now
@@ -287,7 +290,7 @@ change_apps() {
             # The comment has `disable` take it out too. On the setting's own line, a formatter would split them.
             ! confirm "Join the group $group? [y/N]" n || lines+=("  users.groups.$group.members = [ \"$SUDO_USER\" ]; # with $what")
         fi
-        insert '$' '}' "${lines[@]}"
+        insert "$(grep -n '[^[:space:]]' "$tmp/new" | tail -n1 | cut -d: -f1)" '}' "${lines[@]}" # blank lines may follow
         [[ ! $package ]] || drop "$package" # last, because insert looks for a difference
         ;;
     disable)
