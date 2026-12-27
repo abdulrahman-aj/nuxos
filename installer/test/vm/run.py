@@ -62,16 +62,19 @@ def short(f):
 @scenario
 def erase(t):
     """Erase a blank disk, downloading only from cache.nixos.org as users do. Then update to a
-    NuxOS that changes the system, and roll back."""
+    NuxOS that changes the system, start the version before from the boot menu, and stay on it."""
     t.make("blank")
     t.install(erase=True, upstream=True)
     t.boot()
-    first = t.system()
+    first, lock = t.system(), t.lock()
     t.session(update=True)  # its last steps update the lock and switch
     t.boot("updated")
     t.check("the updated system starts by default", t.system() != first and t.newer(), t.system())
     t.boot("rolled-back", entry=1)
     t.check("the boot menu starts the previous generation", t.system() == first and not t.newer(), t.system())
+    rc, out = t.vm.shell("nuxos rollback")
+    t.boot("after-rollback")
+    t.check("after nuxos rollback it starts by default, with its flake.lock", rc == 0 and t.system() == first and t.lock() == lock, out)
 
 
 @scenario
@@ -809,6 +812,9 @@ class Test:
 
     def system(self):
         return self.vm.shell("readlink -f /run/current-system")[1].strip()
+
+    def lock(self):
+        return self.vm.shell("cat /etc/nixos/flake.lock")[1]
 
     def newer(self):
         """Whether the fixture's newer NuxOS runs (test/serve-nuxos.sh)."""

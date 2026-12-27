@@ -3,7 +3,7 @@
 #
 # The stick's contents have to exist, so the first run downloads or builds them, as building the
 # ISO does. It doesn't build the ISO.
-{ pkgs, host, storeContents }:
+{ pkgs, nix, host, storeContents }:
 let
   inherit (pkgs) lib;
   # What the installer writes for a machine: the answers from the wizard, and the settings
@@ -48,7 +48,7 @@ let
     (host.extendModules { modules = [ disk ] ++ m.modules; }).config.system.build.toplevel.drvPath;
 in
 pkgs.runCommand "offline-installs" {
-  nativeBuildInputs = [ pkgs.nix pkgs.python3 ];
+  nativeBuildInputs = [ nix pkgs.python3 ];
   machines = builtins.toJSON (lib.mapAttrs (_: m: { drv = drv m; needsNetwork = m.needsNetwork or null; }) machines);
   stick = pkgs.closureInfo { rootPaths = storeContents; };
 } ''
