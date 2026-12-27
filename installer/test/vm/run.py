@@ -316,6 +316,8 @@ def keyboard_change(t):
         t.find("label", page)
     t.pick(1, "Albanian")  # Arabic is in sight then, and paging to it would try other layouts
     time.sleep(2)
+    offered = [n["name"] for n in t.ui() if n["role"] == "list item"]
+    t.check("no layout is offered that can't be installed", not any("custom" in name for name in offered), offered)
     arabic, forward = t.find("list item", "Arabic"), t.find("button", "Next")
     for spot in (arabic, forward):
         t.vm.click(spot["x"], spot["y"])
@@ -810,11 +812,17 @@ class Test:
         self.vm.stop()
         self.undamaged()
 
+    def output(self, command):
+        rc, out = self.vm.shell(command)
+        if rc:
+            raise Failed(f"{command}: {out}")
+        return out
+
     def system(self):
-        return self.vm.shell("readlink -f /run/current-system")[1].strip()
+        return self.output("readlink -e /run/current-system").strip()
 
     def lock(self):
-        return self.vm.shell("cat /etc/nixos/flake.lock")[1]
+        return self.output("cat /etc/nixos/flake.lock")
 
     def newer(self):
         """Whether the fixture's newer NuxOS runs (test/serve-nuxos.sh)."""
