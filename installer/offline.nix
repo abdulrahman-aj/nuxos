@@ -9,7 +9,7 @@
     # What builds the parts that differ between machines: the initrd, /etc, units, users and
     # locales. An update of NuxOS's nixpkgs can change what is needed here:
     # the flake's `offline` check then names what is missing.
-    stdenv lndir texinfo libxslt.bin kmod.dev python3Minimal
+    stdenv lndir texinfo libxslt.bin kmod.dev python3Minimal ckbcomp
     shellcheck-minimal libcap-text-verifier microcode-amd microcode-intel
     # Any locale but English (US) is compiled from glibc's source.
     glibc.src linuxHeaders bison
