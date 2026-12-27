@@ -9,6 +9,43 @@ The name comes from Nix and Dux. NuxOS is an independent project, not affiliated
 - `distro/` is the system itself: the NixOS module, the template of a machine's `/etc/nixos`, and their tests.
 - `installer/` is the graphical installer that boots from a USB stick ([its README](installer/README.md)).
 
+## Installing
+
+You need:
+
+- **A computer** with an x86-64 processor, UEFI and 4 GB of memory. With an NVIDIA RTX or GTX 16xx card it
+  also needs internet during the install.
+- **A disk to erase,** of at least 30 GiB, or 31 GiB of unallocated space beside another system. The installer
+  doesn't shrink partitions, but Windows' Disk Management does.
+- **A USB stick** of 8 GB or more, which gets erased, and a backup of what's on the computer.
+
+Then, in this order:
+
+1. **Get the ISO.** There is no download yet. On x86-64 Linux with Nix and flakes enabled,
+   `nix build "github:abdulrahman-aj/nuxos?dir=installer#iso"` builds it into `result/iso/`.
+2. **Write it to the stick** with [balenaEtcher](https://etcher.balena.io), on Linux or Windows. In Rufus, choose
+   DD mode: a stick that isn't an exact copy of the ISO may not start.
+3. **If Windows on the computer uses BitLocker or device encryption,** save its
+   [recovery key](https://support.microsoft.com/en-us/windows/security/encryption/back-up-your-bitlocker-recovery-key)
+   outside the computer. Then run `manage-bde -protectors -disable C:` in a terminal as administrator, or Windows can
+   ask for the key after the next steps. This lasts until Windows starts again, so install NuxOS first. Keep the key
+   at hand afterwards too: NuxOS is untested beside a real Windows.
+4. **Shut down every system on the computer,** and don't hibernate any. In Windows, run `shutdown /s /t 0`, because
+   its Start menu's Shut down can hibernate too. A system that resumes after the install can damage the partition
+   that they all start from.
+5. **Turn off Secure Boot** in the firmware's settings, which often open with F2, F12 or Esc while the computer
+   starts. Neither the stick nor the installed NuxOS starts with it on, so leave it off.
+6. **Start from the stick** and follow the installer. By itself it writes nothing to the disks until you press
+   Install. If an install fails, see [Retry and reinstall](installer/README.md#retry-and-reinstall).
+
+### First shortcuts
+
+Super is the Windows key. **Super+Space** opens the launcher, **Super+T** a terminal, and **Super+Shift+/** the list
+of all shortcuts. **Super+Q** closes a window, and **Super+Left** and **Super+Right** go to the one beside it.
+
+With a keyboard layout that can't type Latin letters, such as Arabic, NuxOS starts in US English, also where you
+unlock the disk. Alt+Shift switches.
+
 ## Trying it in a window
 
 On an x86-64 Linux desktop with KVM and Nix with flakes enabled, `make try` builds this checkout and opens it in a virtual

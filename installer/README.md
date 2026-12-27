@@ -1,6 +1,6 @@
 # NuxOS installer
 
-A graphical Calamares ISO that installs NuxOS from a flake. The installed system boots into the Dux desktop and rebuilds from `/etc/nixos` with `nixos-rebuild switch --flake /etc/nixos#nuxos`. It isn't released yet: see Not tested yet.
+A graphical Calamares ISO that installs NuxOS from a flake. What to do before an install is in [Installing](../README.md#installing). The installed system boots into the Dux desktop and rebuilds from `/etc/nixos` with `nixos-rebuild switch --flake /etc/nixos#nuxos`. It isn't released yet: see Not tested yet.
 
 ## Build and check
 
@@ -26,16 +26,7 @@ nix run .#vm-test          # lists the VM scenarios; name one or more to run the
 - **`live.nix`** and `live/` are the desktop that the wizard opens in.
 - **`offline.nix`** puts the whole system on the stick. Only machines that get NVIDIA's driver, and guests of VirtualBox or Parallels, need a network.
 
-## Installing
-
-### Before installing
-
-- **Shut down every system on the machine first;** don't hibernate it. Windows' fast startup hibernates too, so turn it off, or hold Shift while you click Shut down. A hibernated system remembers the EFI system partition (ESP) as it was. Replace changes that partition, and a system that resumes afterwards can damage it.
-- **Until you press Install,** the stick by itself writes nothing to the machine's disks, not even to those of a Linux that crashed or hibernates.
-- **Don't install on a disk that you know is in a firmware RAID.** The installer refuses the ones it recognizes, by the one type that `lsblk` shows for the whole disk. It misses a DDF RAID, found on some servers, whose first header is damaged. Even an install into free space would then break that RAID.
-- **With a keyboard layout that can't type Latin letters,** such as Arabic, the installed system starts in US English, also where you unlock the disk. Alt+Shift switches.
-
-### Retry and reinstall
+## Retry and reinstall
 
 An install that fails after it changed the partitions leaves them behind, and Erase has wiped the disk by then. Start the installer again, choose **Replace a partition** and select `nuxos-root`. That also replaces the `nuxos-boot` right before it, if that still has the XBOOTLDR type and is FAT or empty, so the retry gets the same space and leaves nothing behind. Replace also reinstalls a working NuxOS beside other systems, and deletes its data. If only a `nuxos-boot` is left, `nuxoscheck@pre` names the partition to delete.
 
@@ -45,6 +36,7 @@ The install log holds the password hashes of both accounts, so don't post it any
 
 ## Known issues
 
+- **A damaged firmware RAID can be missed.** The installer refuses the disks of firmware RAIDs that it recognizes, by the one type that `lsblk` shows for the whole disk. It misses a DDF RAID, found on some servers, whose first header is damaged. Even an install into free space would then break that RAID, so don't install on a disk that you know is in one.
 - **NVIDIA is untested on hardware,** both NVIDIA's driver and nouveau. The live session doesn't use the card at all: it keeps the firmware's picture, so there is one resolution and usually one monitor. On a machine with both an RTX and an older card, the older one gets no driver, because NVIDIA's doesn't support it.
 - **systemd-boot takes over the firmware's fallback loader,** `EFI/Boot/bootx64.efi`, on an EFI system partition that NuxOS shares. A machine that boots Windows only through it, such as one whose firmware lost its entries, gets systemd-boot's menu instead, which lists Windows.
 - **Another systemd-boot's menu settings are lost.** A distribution that shares its ESP with NuxOS and also uses systemd-boot keeps its menu entries, but NuxOS replaces its `loader.conf`, which sets the default entry and the timeout.
