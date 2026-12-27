@@ -13,10 +13,10 @@ The name comes from Nix and Dux. NuxOS is an independent project, not affiliated
 
 You need:
 
-- **A computer** with an x86-64 processor, UEFI and 4 GB of memory. With an NVIDIA RTX or GTX 16xx card it
-  also needs internet during the install.
-- **A disk to erase,** of at least 30 GiB, or 31 GiB of unallocated space beside another system. The installer
-  doesn't shrink partitions, but Windows' Disk Management does.
+- **A computer** with an x86-64 processor, UEFI and 4 GB of memory. If the installer sets up NVIDIA's driver
+  ([for which cards](#nvidia-cards)), it also needs internet.
+- **A disk** that isn't in a firmware RAID: at least 30 GiB to erase, or 31 GiB of unallocated space beside another
+  system. The installer doesn't shrink partitions.
 - **A USB stick** of 8 GB or more, which gets erased, and a backup of what's on the computer.
 
 Then, in this order:
@@ -25,18 +25,22 @@ Then, in this order:
    `nix build "github:abdulrahman-aj/nuxos?dir=installer#iso"` builds it into `result/iso/`.
 2. **Write it to the stick** with [balenaEtcher](https://etcher.balena.io), on Linux or Windows. In Rufus, choose
    DD mode: a stick that isn't an exact copy of the ISO may not start.
-3. **If Windows on the computer uses BitLocker or device encryption,** save its
-   [recovery key](https://support.microsoft.com/en-us/windows/security/encryption/back-up-your-bitlocker-recovery-key)
-   outside the computer. Then run `manage-bde -protectors -disable C:` in a terminal as administrator, or Windows can
-   ask for the key after the next steps. This lasts until Windows starts again, so install NuxOS first. Keep the key
-   at hand afterwards too: NuxOS is untested beside a real Windows.
-4. **Shut down every system on the computer,** and don't hibernate any. In Windows, run `shutdown /s /t 0`, because
+3. **If Windows on the computer uses BitLocker or device encryption,** write down its
+   [recovery key](https://support.microsoft.com/en-us/windows/security/encryption/find-your-bitlocker-recovery-key).
+   Then run `manage-bde -protectors -disable C:` in a terminal as administrator, or Windows can ask for the key after
+   the next steps. This lasts until Windows starts again, so install NuxOS first.
+4. **To make room on Windows' disk,** shrink its partition in Disk Management.
+5. **Shut down every system on the computer,** and don't hibernate any. In Windows, run `shutdown /s /t 0`, because
    its Start menu's Shut down can hibernate too. A system that resumes after the install can damage the partition
    that they all start from.
-5. **Turn off Secure Boot** in the firmware's settings, which often open with F2, F12 or Esc while the computer
+6. **Turn off Secure Boot** in the firmware's settings, which often open with F2, F12 or Esc while the computer
    starts. Neither the stick nor the installed NuxOS starts with it on, so leave it off.
-6. **Start from the stick** and follow the installer. By itself it writes nothing to the disks until you press
-   Install. If an install fails, see [Retry and reinstall](installer/README.md#retry-and-reinstall).
+7. **Start from the stick** and follow the installer. Beside another system, choose **Replace a partition**, then the
+   unallocated space. If that choice is missing, as on an MBR disk, stop: **Erase disk** deletes everything on it.
+   Check what the summary deletes before you press Install. If an install fails, see
+   [Retry and reinstall](installer/README.md#retry-and-reinstall).
+8. **Start Windows once** if you did step 3, which turns its protection on again. Keep the key at hand: NuxOS is
+   untested beside a real Windows.
 
 ### First shortcuts
 
@@ -167,10 +171,11 @@ To get a file back: `install -m644 /etc/nuxos/skel/FILE ~/FILE`, with a path fro
 
 ## NVIDIA cards
 
-The installer sets up NVIDIA's driver for RTX and GTX 16xx cards, with the line
-`services.xserver.videoDrivers = [ "nvidia" ];` in `/etc/nixos/configuration.nix`. Before you put in
-such a card, add that line. Before you replace one with any other card, delete it. If you added the
-lines below for an older card, delete those too. Then run `sudo nixos-rebuild boot` and shut down.
+The installer sets up NVIDIA's driver for RTX and GTX 16xx cards, and for others of the Turing generation
+or newer, such as the MX450, with the line `services.xserver.videoDrivers = [ "nvidia" ];` in
+`/etc/nixos/configuration.nix`. Before you put in such a card, add that line. Before you replace one with
+any other card, delete it. If you added the lines below for an older card, delete those too. Then run
+`sudo nixos-rebuild boot` and shut down.
 
 Every other NVIDIA card runs on nouveau, the basic driver that comes with Linux. For a GTX 750, 9xx or
 10xx, NVIDIA has a faster one. To use it, add these lines to `/etc/nixos/personal.nix`, run
