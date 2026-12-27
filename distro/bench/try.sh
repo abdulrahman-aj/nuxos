@@ -41,7 +41,7 @@ if [[ ! $installer ]]; then
     export TRY_NIXOS=$dir/nixos TRY_NUXOS=${here%/*}
     if [[ ! -e $TRY_NIXOS ]]; then
         new=$(nix build --no-link --print-out-paths "path:$TRY_NUXOS#try-nixos")
-        cp -r --no-preserve=mode "$new" "$TRY_NIXOS"
+        (umask 022; cp -r --no-preserve=mode "$new" "$TRY_NIXOS") # the VM's user may be another one than the host's
     fi
     # The VM has this checkout in /nuxos. Here, Nix finds what the lock names in its store.
     nix flake lock "path:$TRY_NIXOS" --override-input nuxos "path:$TRY_NUXOS"
