@@ -11,6 +11,8 @@ let
 
   package = name: lib.attrByPath (path name) null pkgs;
   isPackage = name: lib.isDerivation (package name);
+  isCollection = name: let set = package name; in lib.isAttrs set
+    && (set ? recurseForDerivations || lib.any (item: try (lib.isDerivation item)) (builtins.attrValues set));
 
   # A setting is an option that ends in `.enable`, named here without that.
   option = name: lib.attrByPath (path name ++ [ "enable" ]) null options;
@@ -81,11 +83,13 @@ let
     let
       settings = settingsNamed name;
       others = similar (lib.remove name (builtins.attrNames pkgs)) name;
+      search = "Search: https://search.nixos.org/packages?channel=unstable&query=${name}";
     in
+    if isCollection name then [ "${name} is a collection. To name one of its packages, write ${name}.NAME" search ] else
     [ "nixpkgs has no package called ${name}." ] ++
       (if settings != [ ] then [ "NixOS has a setting with that name:" ] ++ map enableCommand settings
       else lib.optional (others != [ ]) "Similar: ${lib.concatStringsSep "  " others}"
-        ++ [ "Search: https://search.nixos.org/packages?channel=unstable&query=${name}" ]);
+        ++ [ search ]);
 in
 rec {
   # What Tab offers after `enable`: also the short names that it takes.

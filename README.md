@@ -14,8 +14,9 @@ The name comes from Nix and Dux. NuxOS is an independent project, not affiliated
 On an x86-64 Linux desktop with KVM and Nix with flakes enabled, `make try` builds this checkout and opens it in a virtual
 machine, as a new user finds it. The terminal shows the password and the keys that give the window Super.
 
-- **Your changes stay** in `~/.local/share/nuxos/try/disk.qcow2`. `make try-fresh` deletes that disk and starts over.
-- **Memory:** the machine gets 2 to 4 GiB, and doesn't start with less than 3 GiB free. The installer needs 4, so 5 free.
+- **The `nuxos` commands work.** `nuxos update` takes your checkout as it is now. Restarting closes the window, and the next `make try` starts with your checkout again, so `nuxos rollback` doesn't last.
+- **Your changes stay** in `~/.local/share/nuxos/try`: the disk, and in `nixos` the machine's `/etc/nixos`. `make try-fresh` deletes both and starts over, which also helps if the machine no longer starts after a garbage collection.
+- **Memory:** the machine gets 3 or 4 GiB, and doesn't start with less than 4 GiB free. The installer needs 4, so 5 free.
 - **The clipboard** is shared, for text only. Suspend is off, because the screen would stay black.
 
 `make try-installer` does the same with the installer, on a disk of its own. It's built from this checkout, but installs
@@ -36,7 +37,7 @@ change before it asks. When you `nuxos add` something that needs this, it tells 
 
 - **Where it's written:** each of these is one line in `/etc/nixos/apps.nix`, a file that you can also change yourself with `nuxos edit apps.nix`. The apps NuxOS comes with, such as Firefox, are lines there too.
 - **Without installing:** `nuxos run cowsay hello` starts a program once, and `nuxos shell nodejs python3` opens a shell that has these until you type `exit`. Neither needs a password.
-- **Tab** completes the names of apps and settings, in Bash and in fish. To get fish: `nuxos enable fish`.
+- **Tab** completes the names of apps and settings, in Bash and in fish. To get fish: `nuxos enable fish`. To have it as your shell from the next login on, also add `users.defaultUserShell = pkgs.fish;` with `nuxos edit`, because the next change to the system undoes `chsh`.
 - **If something fails,** the file and your system stay as they were. If the new system got installed but couldn't be switched to, it says so.
 - **For developers:** `nuxos add nodejs gcc gnumake` is a start. `npm install -g` and the installers of coding agents then work as on other distros.
 - **Apps from Flathub** come from Bazaar instead, which doesn't touch that file.
@@ -54,8 +55,8 @@ The last lines of the error say what's wrong and where, and `nuxos edit` offers 
 or to undo your edit. Another kernel or graphics driver needs a restart.
 
 The editor is nano unless you set `$EDITOR`. A graphical one needs its option for waiting, such as
-`code --wait`. Without `nuxos edit`, the same takes two commands:
-`sudoedit /etc/nixos/personal.nix` and `sudo nixos-rebuild switch`.
+`code --wait`. If you change files in `/etc/nixos` in another way, or an edit had to wait, such as for the
+internet, `nuxos apply` applies them. It doesn't update NuxOS.
 
 - **More files:** `imports = [ ./work.nix ];` in `personal.nix` also reads `work.nix` beside it. If `/etc/nixos` is a Git repository, `git add` a new file first.
 - **Another flake,** such as Home Manager: run `nuxos edit flake.nix`, name the flake and put its module between the brackets, as below. `nuxos update` then updates it too. If it has only a program, put `{ environment.systemPackages = [ NAME.packages.x86_64-linux.default ]; }` there.

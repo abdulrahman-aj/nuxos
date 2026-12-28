@@ -114,10 +114,14 @@ in
   # the portal for the colour scheme at startup, and the greeter's portal start fails
   # because its graphical-session.target never starts ("Dependency failed for Portal
   # service"). Dux's own apps set gtk3 themselves when unset.
+  # Qt makes a bold that comes from a variable font, such as Noto Sans, bold a second time. The last
+  # line stops that. Fonts without a bold of their own, for a few scripts and symbols, then have none
+  # in Qt apps. Delete it once https://qt-project.atlassian.net/browse/QTBUG-136353 is fixed and released.
   environment.etc."environment.d/90-nuxos-qt.conf".text = ''
     QT_QPA_PLATFORM=wayland;xcb
     QT_QPA_PLATFORMTHEME=gtk3
     QT_QPA_PLATFORMTHEME_QT6=gtk3
+    QT_NO_SYNTHESIZED_BOLD=1
   '';
   environment.sessionVariables.TERMINAL = "xdg-terminal-exec";
   xdg.terminal-exec = { enable = true; settings.default = [ "Alacritty.desktop" ]; };

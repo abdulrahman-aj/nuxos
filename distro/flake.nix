@@ -17,6 +17,12 @@
         sed -i 's/^  # networking/  networking/' $out/personal.nix
         cp ${./flake.lock} $out/flake.lock
       '') [ ];
+      # The /etc/nixos that bench/try.sh gives its VM: NuxOS is the checkout, which the VM has in /nuxos.
+      tryNixos = pkgs.runCommand "try-nixos" { } ''
+        cp -r --no-preserve=mode ${./templates/host} $out
+        substituteInPlace $out/flake.nix --replace-fail @nuxosUrl@ path:/nuxos \
+          --replace-fail './. [ ]' './. [ nuxos.nixosModules.try ]'
+      '';
       # The same host renamed, as the installer does when the user picks a hostname.
       renamed = hostWith { networking.hostName = nixpkgs.lib.mkForce "nuxos-test"; };
       # The same host with what the installer adds for a laptop with an NVIDIA card.
@@ -30,6 +36,8 @@
     in
     {
       nixosModules.default = ./modules/nuxos;
+      # The VM of bench/try.sh. Its store has NuxOS's source too, or a changed checkout would stop `nuxos add` there.
+      nixosModules.try = { imports = [ ./bench/try.nix ]; virtualisation.additionalPaths = [ self ]; };
 
       # The outputs of a machine's flake.nix, from the folder it's in and a list of more modules.
       # Updates never change that file, so this must keep working for the ones already installed.
@@ -56,7 +64,8 @@
         in
         {
           # `nuxos` is the stable selector the installer and the docs use. The hostname alias
-          # makes a bare `nixos-rebuild switch` work. After a rename, switch once with `#nuxos`.
+          # makes a bare `nixos-rebuild switch` work, but not after a rename, as long as the running
+          # hostname is still the old one. `nuxos apply` works then, too.
           # `//` rather than one attrset literal, so a host named "nuxos" isn't a duplicate key.
           nixosConfigurations = { nuxos = host; } // { ${host.config.networking.hostName} = host; };
         };
@@ -72,8 +81,8 @@
         in {
           dev-vm = vm.driver;
           dev-vm-system = vm.nodes.machine.system.build.toplevel;
-          # The host template in a window (bench/try.sh), and what that needs to boot an ISO.
-          try = (host.nixosConfigurations.nuxos.extendModules { modules = [ ./bench/try.nix ]; }).config.system.build.vm;
+          try-nixos = tryNixos;
+          # What bench/try.sh needs to boot an ISO.
           try-tools = pkgs.symlinkJoin { name = "try-tools"; paths = [ pkgs.qemu_kvm pkgs.OVMF.fd ]; };
         };
 
@@ -126,6 +135,10 @@
           assert personal.nixosConfigurations.nuxos.config.networking.firewall.allowedTCPPorts == [ 3000 ];
           assert personal.nixosConfigurations.nuxos.config.environment.etc."nuxos/flake.lock".text == builtins.readFile ./flake.lock;
           builtins.seq t.pkgs.vscode.drvPath t.config.system.build.toplevel;
+        # `make try` still finds its places in the template and in NixOS's VM module.
+        try =
+          let vm = ((import "${tryNixos}/flake.nix").outputs { nuxos = self; }).nixosConfigurations.nuxos.config.system.build.vm;
+          in builtins.seq vm.drvPath pkgs.emptyFile;
         # What the commands for apps find out about real names. test/update.nix has the rest.
         lookup =
           let
@@ -144,6 +157,7 @@
           assert let wireshark = enable "wireshark"; in wireshark.package == "" && wireshark.group.name == "wireshark";
           assert nixpkgs.lib.hasSuffix "/bin/rg" (run "ripgrep").program;
           assert says "nuxos shell postgresql" (run "postgresql") && (shell [ "postgresql" "unrar" ]).ok;
+          assert says "python3Packages.NAME" (run "python3Packages") && says "python313Packages.NAME" (add [ "python313Packages" ]);
           assert nixpkgs.lib.hasSuffix "^dev" (builtins.head (shell [ "glib.dev" ]).build);
           assert broken [ "neovim" "neofetch" "nosuch" ] == [ "neofetch" "nosuch" ];
           pkgs.emptyFile;
