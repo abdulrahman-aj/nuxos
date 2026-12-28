@@ -164,7 +164,7 @@ To try your checkout on an installed NuxOS, run `sudo nixos-rebuild switch --ove
 That switches to it without pushing or changing `flake.lock`. New files need `git add` first. The next
 `nuxos update` goes back to the released version.
 
-GitHub runs the quick checks and the `desktop` suite on every pull request, but nothing for one that only changes the installer or the docs.
+GitHub runs the quick checks and the `desktop` suite on every pull request, except one that only changes the installer or the docs. One that changes the installer runs the installer's quick checks.
 
 ## License
 

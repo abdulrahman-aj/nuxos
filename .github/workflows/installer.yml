@@ -1,0 +1,28 @@
+# Pull requests that change the installer run its quick checks, and none may pin a NuxOS that
+# installed machines can't get yet. The VM tests are run by hand (installer/README.md).
+name: Installer
+on:
+  pull_request:
+    paths:
+      - "installer/**"
+      - "!**.md"
+      - .github/check-installer-pin.sh
+      - .github/workflows/installer.yml
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: installer-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  checks:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false, fetch-depth: 0 } # the pin's check needs release's history
+      - run: .github/check-installer-pin.sh
+      - uses: cachix/install-nix-action@f0447bf06aa65bf41cbcb8dc59be1676534b620c # v32.1.1
+      # Not the check offline: it downloads and builds the whole stick, 14 GB in 40 minutes, and
+      # runs out of memory with the 8 GB that a private repository's runner has.
+      - run: nix build -L --no-link ./installer#checks.x86_64-linux.{extensions,nuxoscheck,nuxosconfig,disks}
