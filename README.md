@@ -156,6 +156,7 @@ On a laptop where the installer set up two GPUs, `nvidia-offload PROGRAM` runs a
 These need an x86-64 Linux with KVM, a graphics card (`/dev/dri/renderD128`) and Nix with flakes enabled.
 
 - **`nix flake check ./distro`** runs the quick checks.
+- **`distro/test/old-home.sh`** checks that an update to your checkout keeps the desktop of the released NuxOS working.
 - **`make suites SUITE=desktop`** runs one VM suite, and `make suites` all of them. Logs and screenshots go to `out/`.
 - **`make dev-vm ARGS=start`** keeps a machine running to try one change after another. `distro/bench/dev-vm.sh` explains the rest.
 - **The installer** has its own tests, described in [its README](installer/README.md).
@@ -164,7 +165,7 @@ To try your checkout on an installed NuxOS, run `sudo nixos-rebuild switch --ove
 That switches to it without pushing or changing `flake.lock`. New files need `git add` first. The next
 `nuxos update` goes back to the released version.
 
-GitHub runs the quick checks and the `desktop` suite on every pull request, but nothing for one that only changes the installer or the docs.
+GitHub runs the quick checks and the `desktop` suite on every pull request, except one that only changes the installer or the docs. One that changes the installer runs the installer's quick checks.
 
 ## License
 
