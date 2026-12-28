@@ -42,6 +42,8 @@ on "$rev" release '{ imports = [ ./modules/nuxos ]; environment.etc.nuxos-fixtur
 # What the session check and the host template need, and swap, without the template's apps.
 on "$rev" small '{ pkgs, ... }: {
         imports = [ ./modules/nuxos/swap.nix ];
+        boot.loader.systemd-boot.enable = true;
+        boot.loader.efi.canTouchEfiVariables = true;
         nixpkgs.overlays = [ (_: prev: nixpkgs.lib.genAttrs
           [ "firefox" "bazaar" "loupe" "celluloid" "gnome-text-editor" "gnome-calculator" "neovim" ] (_: prev.emptyDirectory)) ];
         boot.kernelPackages = pkgs.linuxPackages_latest;
