@@ -2,8 +2,9 @@
   description = "NuxOS installer: a graphical ISO based on NixOS's, installing a NuxOS host flake";
 
   # The NuxOS this ISO installs, and where installed hosts update from. After changing it, or
-  # to move to a newer revision, run `nix flake update nuxos`.
-  inputs.nuxos.url = "github:abdulrahman-aj/nuxos/release?dir=distro";
+  # to move to a newer revision, run `nix flake update nuxos`. Not `github:`, which asks GitHub's
+  # API: that allows 60 requests an hour from one address, which an office or a VPN shares.
+  inputs.nuxos.url = "git+https://github.com/abdulrahman-aj/nuxos?ref=release&dir=distro&shallow=1";
   # Only for Calamares and its disk library (live.nix), to keep a pair known to work, and for this
   # flake's tests. Everything else comes from NuxOS's nixpkgs. On
   # nixos-unstable (23bf328), kpmcore 26.12 returns display names ("FAT32", "LUKS 2") where
@@ -17,11 +18,7 @@
       system = "x86_64-linux";
       revision = self.rev or self.dirtyRev or "unknown";
       pkgs = nixpkgs.legacyPackages.${system};
-      # Whether anyone can download the repository above. Set it once that is so: until then no
-      # installed host could update, so `.#iso` refuses to build.
-      nuxosIsPublic = false;
-      nuxosUrl = builtins.flakeRefToString (nixpkgs.lib.importJSON ./flake.lock).nodes.nuxos.original;
-      hostFlake = import ./host { inherit pkgs nuxos nuxosUrl; };
+      hostFlake = import ./host { inherit pkgs nuxos; pin = (nixpkgs.lib.importJSON ./flake.lock).nodes.nuxos; };
       # Calamares looks at copies of the partitions to decide which ones may be replaced, and
       # KPMcore forgot their GPT types there (replace-nuxos.patch).
       calamaresPkgs = pkgs.extend (_: prev: {
@@ -80,15 +77,7 @@
     in
     {
       packages.${system} = {
-        iso =
-          if nuxosIsPublic then self.packages.${system}.iso-test
-          else pkgs.runCommand "iso-of-a-private-nuxos" { } ''
-            echo "Hosts installed from this ISO could never update, because ${nuxosUrl} is private." >&2
-            echo "Once it is public, set nuxosIsPublic in flake.nix. For the VM tests, build .#iso-test." >&2
-            exit 1
-          '';
-        # The same ISO, for the VM tests. They lead their guests' github.com to the build host.
-        iso-test = installer.config.system.build.isoImage;
+        iso = installer.config.system.build.isoImage;
         host-flake = hostFlake;
         # Installs in VMs and judges the result: test/vm/run.py has the scenarios.
         vm-test = pkgs.writeShellApplication {
@@ -99,7 +88,6 @@
             MESA = pkgs.mesa;
             INSTALLER = installer.pkgs.calamares-nixos;
             PIN = "${nuxos.rev} ${nuxos.narHash}";
-            LONG_TERM_KERNEL = distroHost.pkgs.linuxPackages.kernel.version;
             SMALL = pkgs.lib.boolToString (distroHost.config.environment.etc ? nuxos-small);
             REVISION = revision;
           };

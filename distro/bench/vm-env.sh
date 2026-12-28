@@ -17,6 +17,3 @@ export GBM_BACKENDS_PATH=$mesa/lib/gbm
 export LIBGL_DRIVERS_PATH=$mesa/lib/dri
 # The driver adds -nographic, which conflicts with -display, unless it sees a display.
 export DISPLAY=:none
-# QEMU offers the guest IPv6 even when the host has no route for it. pip then waits minutes
-# for each IPv6 address of PyPI before it tries an IPv4 one.
-export QEMU_NET_OPTS=ipv6=off

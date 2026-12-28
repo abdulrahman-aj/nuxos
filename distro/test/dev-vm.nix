@@ -1,5 +1,5 @@
 # The warm VM for trying one change (bench/dev-vm.sh): the distro and desktop suites' machines in one.
-let machine = suite: (import suite { }).nodes.machine;
+let machine = suite: (import suite).nodes.machine;
 in {
   name = "nuxos-dev-vm";
   nodes.machine = { lib, ... }: {

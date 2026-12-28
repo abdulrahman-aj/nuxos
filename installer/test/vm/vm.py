@@ -27,6 +27,7 @@ LAYOUTS = {"us": {}, "de": {"-": "/", "y": "z", "z": "y"}, "dvorak": dict(zip(DV
 # line on the serial port when the initrd asks for the passphrase. systemd reads them as
 # credentials from the kernel command line, and systemd-boot takes extra arguments for that
 # from SMBIOS, so nothing on the installed disk changes. The kernel allows 2048 characters.
+# read fails while the host isn't connected, so the shell then tries again instead of ending.
 CREDENTIALS = {
     "systemd.extra-unit.vmp.path": "[Unit]\nDefaultDependencies=no\nConditionPathExists=/etc/initrd-release\n[Path]\nPathExistsGlob=/run/systemd/ask-password/ask.*",
     "systemd.extra-unit.vmp.service": "[Unit]\nDefaultDependencies=no\n[Service]\nType=oneshot\nRemainAfterExit=yes\nExecStart=/bin/sh -c 'echo passphrase-prompt >/dev/ttyS0'",
@@ -34,7 +35,8 @@ CREDENTIALS = {
     "systemd.extra-unit.vms.service": "[Service]\nExecStart=/run/current-system/sw/bin/bash -l /run/credentials/@system/vms",
     "systemd.unit-dropin.multi-user.target": "[Unit]\nWants=vms.service",
     "vms": """exec 3<>/dev/virtio-ports/vmtest
-while read -ru3 l; do
+while :; do
+read -ru3 l || { sleep 1; continue; }
 o=$(base64 -d <<<"$l" | bash -l 2>/run/vms); r=$?
 echo "$r $(base64 -w0 <<<"$o") $(base64 -w0 </run/vms)" >&3
 done""",
@@ -279,7 +281,9 @@ class VM:
     def reconnect(self, timeout=300):
         """Wait for the shell() of a system that resumes from hibernation. What is sent while the
         resume replaces the running kernel is lost, and the resumed system answers only on a
-        connection made since. So this asks anew until the latest question is answered."""
+        connection made since. So this asks anew until the latest question is answered. On a busy
+        host an answer can take longer than 3 s. It then comes on a later connection, which this
+        keeps, because it works."""
         end = time.monotonic() + timeout
         for n in itertools.count():
             self._shell = socket.socket(socket.AF_UNIX)
@@ -290,6 +294,7 @@ class VM:
             try:
                 while want not in got or not got.endswith(b"\n"):
                     got += self._receive()
+                    self._shell.settimeout(max(1, end - time.monotonic()))
                 return
             except (TimeoutError, Failed):
                 self._shell.close()

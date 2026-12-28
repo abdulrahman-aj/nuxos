@@ -1,12 +1,19 @@
-// NuxOS's own part of the Niri config.
+// What NuxOS adds to Dux's Niri config.
 environment {
     TERMINAL "xdg-terminal-exec"
 }
 
-// Dux Files' chooser shares its app-id with folder windows until 2.2, and those are titled with
-// the folder's name. Match the titles of GTK ("Pick Files", "Save a File"), Firefox
-// ("Open File - ...", "Save As - ...", "File Upload") and Dux Files ("Save files", "Select folder").
+// Niri waits 600 ms before a held key repeats, then repeats 25 times a second,
+// which feels sluggish. Dux's keyboard settings override this.
+input {
+    keyboard {
+        repeat-delay 250
+        repeat-rate 40
+    }
+}
+
+// Dux Files' Open and Save dialogs. Its folder windows tile.
 window-rule {
-    match app-id=r#"^dev\.duxlabs\.files$"# title=r#"^((Open|Save|Pick|Select) (a )?([Ff]iles?|[Ff]olders?|As)|File Upload)\b"#
+    match app-id=r#"^dev\.duxlabs\.files\.chooser$"#
     open-floating true
 }

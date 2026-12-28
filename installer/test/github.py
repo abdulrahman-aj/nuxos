@@ -1,40 +1,34 @@
 """github.py REPOSITORY: stand in for GitHub on 127.0.0.1:8443, with the local bare REPOSITORY as
-the one that flake.nix names. Answers what Nix asks for a `github:` flake: which commit a branch is
-at, and that commit's files. The VM tests lead a guest's github.com here (vm.py, guest/github.sh).
-Its certificate, github.pem, is in the current directory."""
+the one that flake.nix names, for Git to fetch from. Anything else, such as GitHub's API, isn't
+found. The VM tests lead a guest's github.com here (vm.py, guest/github.sh). Its certificate,
+github.pem, is in the current directory."""
 import http.server
 import json
 import os
-import re
 import ssl
 import subprocess
 import sys
+import urllib.parse
 
 with open(f"{os.path.dirname(os.path.abspath(__file__))}/../flake.lock") as f:
-    NUXOS = json.load(f)["nodes"]["nuxos"]["original"]
-SLUG = re.escape(f"{NUXOS['owner']}/{NUXOS['repo']}")
-
-
-def git(*args):
-    return subprocess.run(["git", "-C", sys.argv[1], *args], stdout=subprocess.PIPE, check=True).stdout
+    PATH = urllib.parse.urlsplit(json.load(f)["nodes"]["nuxos"]["original"]["url"]).path
 
 
 class Handler(http.server.BaseHTTPRequestHandler):
     def do_GET(self):
-        try:
-            if m := re.fullmatch(rf"/repos/{SLUG}/commits/(\w+)", self.path):
-                commit, tree = git("log", "-1", "--format=%H %T", m[1], "--").decode().split()
-                body = json.dumps({"sha": commit, "commit": {"tree": {"sha": tree}}}).encode()
-            elif m := re.fullmatch(rf"/{SLUG}/archive/(\w+)\.tar\.gz", self.path):
-                body = git("archive", "--format=tar.gz", "--prefix=nuxos/", m[1])
-            else:
-                return self.send_error(404)
-        except subprocess.CalledProcessError:
+        path, _, query = self.path.partition("?")
+        if not path.startswith(f"{PATH}/"):
             return self.send_error(404)
-        self.send_response(200)
-        self.send_header("Content-Length", str(len(body)))
-        self.end_headers()
-        self.wfile.write(body)
+        # Git's own server for HTTP, which is a CGI program.
+        body = self.rfile.read(int(self.headers.get("Content-Length", 0)))
+        env = {"GIT_PROJECT_ROOT": os.path.abspath(sys.argv[1]), "PATH_INFO": path.removeprefix(PATH), "GIT_HTTP_EXPORT_ALL": "1",
+               "REQUEST_METHOD": self.command, "QUERY_STRING": query, "CONTENT_TYPE": self.headers.get("Content-Type", ""),
+               "HTTP_CONTENT_ENCODING": self.headers.get("Content-Encoding", ""), "HTTP_GIT_PROTOCOL": self.headers.get("Git-Protocol", "")}
+        head, _, body = subprocess.run(["git", "http-backend"], input=body, env=os.environ | env, stdout=subprocess.PIPE).stdout.partition(b"\r\n\r\n")
+        self.log_request(200)
+        self.wfile.write(b"HTTP/1.0 200 OK\r\n%s\r\nContent-Length: %d\r\n\r\n%s" % (head, len(body), body))
+
+    do_POST = do_GET
 
 
 server = http.server.ThreadingHTTPServer(("127.0.0.1", 8443), Handler)

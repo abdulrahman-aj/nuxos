@@ -36,7 +36,7 @@ PCI, CERTIFICATES = "/sys/bus/pci/devices", "/etc/ssl/certs/ca-certificates.crt"
 MEMINFO = "/proc/meminfo"
 # MiB that must be free before an install, by nvidia_driver(): the most that one used beyond the running
 # desktop, and about 280 more for differences. Measure again after changing patch-main.sh's --cores.
-FREE_MEMORY = {"": 1750, "current": 1900, "legacy_580": 2100}
+FREE_MEMORY = {"": 1750, "nouveau": 1750, "nvidia": 1900}
 ANSWER_WITHIN = 20  # seconds for all servers together, which are asked at the same time
 
 
@@ -84,21 +84,21 @@ def check_pre(gs):
         errors.append("Your login name can't end in a dollar sign ($). Enter it without one.")
     driver = nvidia_driver()
     gs.insert("nuxosNvidiaDriver", driver)  # for nuxosconfig, so that it installs what is checked here
-    return errors or check_plan(gs.value("nuxosPlan") or [], install) or check_memory(driver) or check_nvidia(driver)
+    return errors or check_plan(gs.value("nuxosPlan") or [], install, gs.value("requiredStorageGiB")) or check_memory(driver) or check_nvidia(driver)
 
 
 def nvidia_driver():
-    """The driver this machine's NVIDIA cards get: "current", "legacy_580", or "" for none. PCI
-    device IDs follow the generations: Maxwell starts at 1340 and Turing at 1e00, as in the
-    driver's supported-gpus.json. A card newer than the list gets the current driver."""
+    """The driver this machine's NVIDIA cards get: "nvidia", "nouveau" if NVIDIA has only an old one
+    for them, which users can add by hand (NuxOS's README), or "" for none. PCI device IDs follow
+    the generations: Maxwell starts at 1340 and Turing at 1e00, as in the driver's
+    supported-gpus.json. A card newer than the list gets NVIDIA's driver."""
     def read(device, name):
         with open(f"{PCI}/{device}/{name}") as f:
             return f.read().strip()
     cards = [int(read(d, "device"), 16) for d in os.listdir(PCI) if read(d, "class").startswith("0x03") and read(d, "vendor") == "0x10de"]
-    if not any(i >= 0x1340 for i in cards):
-        return ""  # no card, or one that only nouveau supports
-    # With two cards, 580 still supports the newer one too, unless that is an RTX 50.
-    return "legacy_580" if any(0x1340 <= i < 0x1e00 for i in cards) else "current"
+    if any(i >= 0x1e00 for i in cards):
+        return "nvidia"
+    return "nouveau" if any(i >= 0x1340 for i in cards) else ""
 
 
 def check_memory(driver):
@@ -119,11 +119,10 @@ def check_nvidia(driver):
     """Refuse a machine that needs NVIDIA's driver while that can't be downloaded. Everything
     else is on the ISO, so no other machine needs a network. Without this the install would
     fail in nixos-install, with the disk already partitioned."""
-    if not driver:
+    if driver != "nvidia":
         return []
     # From iso.nix: the addresses of each thing to download, of which one is enough.
-    conf = libcalamares.job.configuration["nvidiaNeeds"]
-    needs = [conf["cache"], conf[driver]]
+    needs = libcalamares.job.configuration["nvidiaNeeds"]
     # curl's time limit includes looking up the name.
     asked = [[subprocess.Popen(["curl", "-sfo", "/dev/null", "--head", "--max-time", str(ANSWER_WITHIN), "--cacert", CERTIFICATES, url]) for url in urls] for urls in needs]
     silent = [urls[0].split("/")[2] for urls, curls in zip(needs, asked) if all([c.wait() for c in curls])]
@@ -133,9 +132,10 @@ def check_nvidia(driver):
             f"{' or '.join(silent)}. Connect to the internet and try again."]
 
 
-def check_plan(plan, install):
+def check_plan(plan, install, need):
     """Refuse a layout that can't become a working NuxOS. plan has every partition of every
-    disk as the install will leave it: its disk, device, parttype and mountPoint."""
+    disk as the install will leave it: its disk, device, parttype and mountPoint. need is the size
+    in GiB that the Welcome page asks of any one disk."""
     root = [p for p in plan if p["mountPoint"] == "/"]
     esp = [p for p in plan if p["mountPoint"] == "/efi"]
     if len(root) != 1 or len(esp) != 1:
@@ -150,6 +150,12 @@ def check_plan(plan, install):
         return [f"{root['disk']} is marked as part of a RAID, and installing NuxOS on it would break that RAID. Choose another disk. "
                 "If you no longer need the RAID, delete it in the firmware's setup. "
                 "If the disk doesn't belong to a RAID any more, its mark can be removed with wipefs."]
+
+    # Replace never fails this: the space it takes has to be larger than this by itself.
+    size = int(blk(root["disk"], "SIZE"))
+    if size < need * 2**30:
+        # Rounded down, so that a disk just under the limit doesn't seem to reach it.
+        return [f"{root['disk']} is too small: it has {size * 10 // 2**30 / 10} GiB, and NuxOS needs a disk of at least {need:g} GiB. Choose another disk."]
 
     # systemd-boot finds XBOOTLDR only on the disk of the ESP it was started from.
     if esp["disk"] != root["disk"]:
@@ -243,7 +249,7 @@ def mount_of(path):
 
 
 def blk(dev, column):
-    return sh("lsblk", "-dno", column, dev)
+    return sh("lsblk", "-bdno", column, dev)
 
 
 def check_post(gs):

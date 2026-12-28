@@ -1,5 +1,3 @@
-#
-# ~/.bash_profile
-#
-
+# Bash reads only this file at login, so read the others from here.
+if [[ -f ~/.bash_login ]]; then . ~/.bash_login; elif [[ -f ~/.profile ]]; then . ~/.profile; fi
 [[ -f ~/.bashrc ]] && . ~/.bashrc

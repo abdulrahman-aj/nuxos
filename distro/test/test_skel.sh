@@ -1,126 +1,116 @@
 #!/usr/bin/env bash
-# shellcheck disable=SC2329 # setup_* functions are called by name from run
-# test_skel.sh SCRIPT: run nuxos-skel.sh against scratch homes and check it places starter
-# files only where nothing of the user's is in the way, and always exits 0.
-# Run: bash test/test_skel.sh modules/nuxos/nuxos-skel.sh (also the flake's skel check).
-set -u
-race_bin=
-script=$(realpath "$1")
-root=$(mktemp -d)
-trap 'rm -rf "$root"' EXIT
-export NUXOS_SKEL=$root/skel
-mkdir -p "$NUXOS_SKEL/.config/niri"
-echo seed-config >"$NUXOS_SKEL/.config/niri/config.kdl"
-echo seed-profile >"$NUXOS_SKEL/.bash_profile"
-mkdir -p "$NUXOS_SKEL/.config/dms/config.d"
-echo '{ "acLockTimeout": 600, "batteryLockTimeout": 600, "lockBeforeSuspend": true }' >"$NUXOS_SKEL/.config/dms/config.d/00-nuxos-lock.json"
-fails=0
+# test_skel.sh SCRIPT: a home gets each starter file once, and nothing of the user's changes.
+set -eu
+script=$(realpath "$1") tmp=$(mktemp -d)
+trap 'rm -rf "$tmp"' EXIT
+skel=$tmp/skel config=.config/niri/config.kdl binds=.config/niri/dms/binds.kdl
+lock=.config/dms/config.d/00-nuxos-lock.json settings=.config/dms/settings.json
+fail() { echo "FAIL: $*" >&2; exit 1; }
+# Before the first login in it, a home can get files of the user's.
+new_home() { root=$tmp/$1; mkdir -p "$root/.local/state/nuxos"; }
+login() { HOME=$root STATE_DIRECTORY=$root/.local/state/nuxos bash "$script" "$skel"; }
+ship() { install -Dm444 <(echo "$2") "$skel/$1"; }
+put() { install -Dm644 <(echo "$2") "$root/$1"; }
+has() { local f; for f; do cmp -s "$skel/$f" "$root/$f" || fail "$root lacks $f"; done; }
+hasnt() { local f; for f; do [[ ! -e $root/$f ]] || fail "$root has $f"; done; }
+for f in .bash_profile "$binds" "$lock"; do ship "$f" "starter $f"; done
+ship "$config" 'include "/etc/nuxos/niri/defaults.kdl"'
 
-# check NAME TEST...: record whether the test command succeeds.
-check() {
-    local name=$1
-    shift
-    if "$@"; then echo "ok   $name"; else echo "FAIL $name"; fails=$((fails + 1)); fi
-}
+new_home used
+login
+has .bash_profile "$config" "$binds" "$lock"
+[[ -w $root/$config && ! -L $root/$config ]] || fail "the user can't edit the copy"
+echo mine >>"$root/$config"
+put "$settings" '{}' # as Dux does when any setting changes
+rm "$root/.bash_profile" "$root/$binds"
+: >"$root/$lock"
+login
+hasnt .bash_profile "$binds"
+[[ ! -s $root/$lock ]] || fail "a file that the user emptied is back"
+grep -q mine "$root/$config" || fail "the user's change is gone"
 
-# run CASE: run the script in a new home prepared by setup_CASE; leaves $home and $status.
-run() {
-    home=$root/$1
-    mkdir -p "$home"
-    "setup_$1"
-    HOME=$home PATH=${race_bin:+$race_bin:}$PATH bash "$script" >"$root/$1.log" 2>&1
-    status=$?
-}
+new_home before # the list existed: its files are recognized, so that deleting one works at once
+cp -r --no-preserve=mode "$skel/." "$root"
+login
+rm "$root/.bash_profile" "$root/$binds"
+login
+hasnt .bash_profile "$binds"
 
-setup_fresh() { :; }
-run fresh
-check "fresh: exit 0" test "$status" -eq 0
-check "fresh: config.kdl copied" grep -qx seed-config "$home/.config/niri/config.kdl"
-check "fresh: .bash_profile copied" grep -qx seed-profile "$home/.bash_profile"
-check "fresh: config.kdl is a writable 644 file" test "$(stat -c '%a' "$home/.config/niri/config.kdl")" = 644
-check "fresh: config.kdl is not a link" test ! -L "$home/.config/niri/config.kdl"
+new_home own
+put "$config" mine
+put "$settings" '{}'
+ln -s /nonexistent "$root/.bash_profile"
+login
+hasnt "$binds" "$lock"
+[[ $(<"$root/$config") == mine ]] || fail "the user's file was replaced"
+[[ $(readlink "$root/.bash_profile") == /nonexistent ]] || fail "the user's link was replaced"
+rm "$root/$config" "$root/$settings" "$root/.bash_profile"
+login
+has .bash_profile "$config" "$binds" "$lock"
 
-# Stow folds ~/.config/niri into a link to the dotfiles package when only it provides that directory.
-setup_stow() {
-    mkdir -p "$home/dotfiles/home/.config/niri" "$home/.config"
-    echo mine >"$home/dotfiles/home/.config/niri/overrides.kdl"
-    ln -s ../dotfiles/home/.config/niri "$home/.config/niri"
-}
-run stow
-check "stow-folded dir: exit 0" test "$status" -eq 0
-check "stow-folded dir: nothing written into the dotfiles" test ! -e "$home/dotfiles/home/.config/niri/config.kdl"
-check "stow-folded dir: link kept" test -L "$home/.config/niri"
-check "stow-folded dir: skip logged" grep -q 'skip ~/.config/niri/config.kdl' "$root/stow.log"
+new_home dotfiles # linked before the first login, and removed later
+mkdir -p "$root/dotfiles" "$root/.config/niri/dms"
+echo mine >"$root/dotfiles/config.kdl"
+ln -s ../../dotfiles/config.kdl "$root/$config"
+login
+: >"$root/$binds" # as Dux does when it's missing
+login
+[[ ! -s $root/$binds ]] || fail "the user's config.kdl got NuxOS's shortcuts"
+rm "$root/$config"
+login
+has "$config" "$binds"
+[[ $(<"$root/dotfiles/config.kdl") == mine ]] || fail "the dotfiles changed"
 
-setup_dangling() {
-    mkdir -p "$home/.config/niri"
-    ln -s /nonexistent/config.kdl "$home/.config/niri/config.kdl"
-}
-run dangling
-check "dangling leaf link: exit 0" test "$status" -eq 0
-check "dangling leaf link: kept as is" test "$(readlink "$home/.config/niri/config.kdl")" = /nonexistent/config.kdl
-check "dangling leaf link: nothing created at its target" test ! -e /nonexistent/config.kdl
+new_home elsewhere # a home that is itself a link
+ln -s elsewhere "$tmp/alias"
+root=$tmp/alias
+login
+has .bash_profile "$config" "$binds" "$lock"
 
-setup_existing() {
-    mkdir -p "$home/.config/niri"
-    echo edited >"$home/.config/niri/config.kdl"
-}
-run existing
-check "existing file: exit 0" test "$status" -eq 0
-check "existing file: unchanged" grep -qx edited "$home/.config/niri/config.kdl"
+new_home linked # as Stow does with a folder that only the dotfiles have
+mkdir -p "$root/dotfiles/niri" "$root/.config"
+ln -s ../dotfiles/niri "$root/.config/niri"
+login
+[[ ! $(ls -A "$root/dotfiles/niri") ]] || fail "the dotfiles got a starter file"
+has "$lock"
+rm "$root/.config/niri"
+login
+has "$config" "$binds"
 
-# A file where a directory belongs: skipped, not an error.
-setup_filedir() { echo x >"$home/.config"; }
-run filedir
-check "file in place of a parent dir: exit 0" test "$status" -eq 0
-check "file in place of a parent dir: unchanged" grep -qx x "$home/.config"
+new_home filled # one of Dux's Niri files has the user's own shortcuts, and another file is still empty
+put "$binds" mine
+: >"$root/.bash_profile"
+login
+has "$config"
+[[ $(<"$root/$binds") == mine ]] || fail "the user's shortcuts were replaced"
+[[ ! -s $root/.bash_profile ]] || fail "a file that a program was about to fill was replaced"
 
-# A concurrent writer (first-login setup, a dotfile sync) creates config.kdl between the
-# script's checks and its copy. Deterministic: a mkdir wrapper first in PATH writes the
-# user's file as soon as the script creates ~/.config/niri, just before the copy.
-race_bin=$root/race-bin
-mkdir -p "$race_bin"
-cat >"$race_bin/mkdir" <<EOS
-#!$(command -v bash)
-$(command -v mkdir) "\$@" || exit
-for d in "\$@"; do
-    [[ \$d == */.config/niri ]] && { set -o noclobber; echo user-edit >"\$d/config.kdl"; } 2>/dev/null
-done
-exit 0
-EOS
-chmod +x "$race_bin/mkdir"
-setup_race() { :; }
-run race
-race_bin=
-check "concurrent create: exit 0" test "$status" -eq 0
-check "concurrent create: the user's file kept" grep -qx user-edit "$home/.config/niri/config.kdl"
-check "concurrent create: logged as a skip" grep -q 'skip ~/.config/niri/config.kdl' "$root/race.log"
-check "concurrent create: .bash_profile still copied" grep -qx seed-profile "$home/.bash_profile"
-
-setup_profile() { echo 'export MINE=1' >"$home/.profile"; }
-setup_bash_login() { echo 'export MINE=1' >"$home/.bash_login"; }
-for f in .profile .bash_login; do
-    run "${f#.}"
-    check "existing $f: exit 0" test "$status" -eq 0
-    check "existing $f: no .bash_profile to shadow it" test ! -e "$home/.bash_profile"
-    check "existing $f: config.kdl still copied" grep -qx seed-config "$home/.config/niri/config.kdl"
+new_home busy # a program of the user's writes the file just before ours goes in its place
+# shellcheck disable=SC2329 # the script calls it
+mv() { echo mine >"${@: -1}"; command mv "$@"; }
+export -f mv
+login
+unset -f mv
+for f in .bash_profile "$config" "$binds" "$lock"; do
+    [[ $(<"$root/$f") == mine ]] || fail "the user's new $f was replaced"
+    [[ ! -e $root/$f.nuxos-new ]] || fail "a copy of $f stayed behind"
 done
 
-# Dux settings from before NuxOS: a lock timeout in settings.json, another in a config.d file
-# that Dux reads before the starter, and something unrelated.
-setup_dux() {
-    mkdir -p "$home/.config/dms/config.d"
-    echo '{ "acLockTimeout": 60, "popupTransparency": 0.8 }' >"$home/.config/dms/settings.json"
-    echo '{ "batteryLockTimeout": 0 }' >"$home/.config/dms/config.d/00-mine.json"
-}
-# What Dux ends up with: settings.json, then config.d in order, later files winning.
-dux_reads() { jq -s -r "add | [.acLockTimeout, .batteryLockTimeout, .lockBeforeSuspend] | @tsv" "$home"/.config/dms/{settings,config.d/*}.json; }
-run dux
-check "Dux settings: the user's lock choices win, the other defaults apply" test "$(dux_reads)" = $'60\t0\ttrue'
-setup_broken_dux() { mkdir -p "$home/.config/dms"; echo '{ "acLockTimeout": 60,' >"$home/.config/dms/settings.json"; }
-run broken_dux
-check "unreadable Dux settings: exit 0" test "$status" -eq 0
-check "unreadable Dux settings: nothing that could override them" test ! -e "$home/.config/dms/config.d/00-nuxos-lock.json"
+new_home interrupted # the power goes when a file is there but still empty
+# shellcheck disable=SC2329 # the script calls it
+install() { command install -D /dev/null "${@: -1}"; kill -9 "$BASHPID"; }
+export -f install
+login || true
+unset -f install
+hasnt .bash_profile "$config" "$binds" "$lock"
+login
+has .bash_profile "$config" "$binds" "$lock"
 
-echo "$fails failed"
-exit $((fails > 0))
+# An update brings new files, also beside a changed config.kdl and the settings.json that Dux wrote.
+root=$tmp/used
+ship .config/niri/dms/new.kdl new
+ship .config/dms/config.d/new.json new
+login
+has .config/niri/dms/new.kdl .config/dms/config.d/new.json
+hasnt .bash_profile "$binds"
+echo ok

@@ -36,6 +36,13 @@ in
     '';
     preStop = "systemctl start dev-zram0.swap";
   };
+  # udev opens zram whenever something that could write to it closes it, and turning swap off does.
+  # While it's open, the reset that follows fails, and zram stays off until a restart or a reset by
+  # hand. So udev shouldn't watch it. Remove this once zram-generator tries the reset again (its
+  # issue 226).
+  services.udev.extraRules = lib.mkIf config.zramSwap.enable ''
+    KERNEL=="zram*", OPTIONS+="nowatch"
+  '';
   # What an almost empty battery does, or a shutdown on machines that can't hibernate. The
   # default, hybrid sleep, also leaves the machine suspended, which the 580 NVIDIA driver refuses:
   # nixpkgs tells it only about plain suspend and hibernation.
