@@ -20,7 +20,8 @@ in
   # This is /etc/xdg/mimeapps.list, which a user's own ~/.config/mimeapps.list overrides. It
   # covers the common types our apps open, because a removed app's other types open nothing.
   xdg.mime.defaultApplications =
-    handles [ "firefox" ] [ "text/html" "application/xhtml+xml" "x-scheme-handler/http" "x-scheme-handler/https" "application/pdf" ]
+    handles [ "firefox" ] [ "text/html" "application/xhtml+xml" "x-scheme-handler/http" "x-scheme-handler/https" ]
+    // handles [ "org.gnome.Papers" "firefox" ] [ "application/pdf" ]
     // handles [ "org.gnome.Loupe" ] (firefoxImages ++ [ "image/tiff" "image/heif" ])
     // handles [ "io.github.celluloid_player.Celluloid" ] (firefoxMedia ++ [
       "video/vnd.avi" "video/mpeg" "video/mp2t" "video/3gpp" "video/x-ms-wmv" "video/x-flv"

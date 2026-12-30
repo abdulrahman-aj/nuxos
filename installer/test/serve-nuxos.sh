@@ -45,7 +45,7 @@ on "$rev" small '{ pkgs, ... }: {
         boot.loader.systemd-boot.enable = true;
         boot.loader.efi.canTouchEfiVariables = true;
         nixpkgs.overlays = [ (_: prev: nixpkgs.lib.genAttrs
-          [ "firefox" "bazaar" "loupe" "celluloid" "gnome-text-editor" "gnome-calculator" "neovim" ] (_: prev.emptyDirectory)) ];
+          [ "firefox" "bazaar" "loupe" "papers" "celluloid" "gnome-text-editor" "gnome-calculator" "neovim" ] (_: prev.emptyDirectory)) ];
         boot.kernelPackages = pkgs.linuxPackages_latest;
         console.useXkbConfig = true;
         nix.settings.experimental-features = [ "nix-command" "flakes" ];

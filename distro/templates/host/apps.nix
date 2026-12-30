@@ -7,6 +7,7 @@
     firefox
     bazaar # installs apps from Flathub
     loupe # images
+    papers # PDFs
     celluloid # video and music
     gnome-text-editor
     gnome-calculator

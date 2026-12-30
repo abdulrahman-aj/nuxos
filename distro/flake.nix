@@ -190,7 +190,8 @@
             . ${./test/removed-apps.sh}
             ${opens [ ] "x-scheme-handler/https" "firefox"}
             ${opens [ "firefox" ] "x-scheme-handler/https" "dms-open"}
-            ${opens [ "firefox" ] "application/pdf" "dms-open"}
+            ${opens [ "papers" ] "application/pdf" "firefox"}
+            ${opens [ "papers" "firefox" ] "application/pdf" "dms-open"}
             ${opens [ "loupe" ] "image/png" "dms-open"}
             gio mime image/png | grep firefox.desktop # offered in the picker
             ${opens [ "loupe" ] "image/bmp" "dms-open"}
