@@ -8,17 +8,18 @@ KEYS = {"z": "y", "y": "z", "-": "slash"}  # what a German keyboard has on the U
 ENTRIES = "/boot/loader/entries/*.conf"
 
 
-def box():
-    """Whether the middle of the screen shows the field, a wide even bar, and the top left no text."""
-    machine.screenshot("prompt")
-    screen = Image.open(os.path.join(machine.out_dir, "prompt.png")).convert("L")
+def box(name):
+    """Size of the screen if the middle shows the field, a wide even bar, and the top left no text."""
+    machine.screenshot(name)
+    screen = Image.open(os.path.join(machine.out_dir, f"{name}.png")).convert("L")
     w, h = screen.size
-    assert (w, h) == (1024, 768), f"the firmware's picture is {w}x{h}"
     if max(screen.crop((0, 0, w // 3, h // 8)).getdata()) > 60:
-        return False
-    middle = screen.crop((w * 2 // 5, h // 4, w * 3 // 5, h * 3 // 4))
+        return None
+    # At each scale the field stays the same width even on a wider screen.
+    middle = screen.crop((w // 2 - 100, h // 4, w // 2 + 100, h * 3 // 4))
     rows = [middle.crop((0, y, middle.width, y + 1)).getextrema() for y in range(middle.height)]
-    return sum(30 < low and high - low < 20 for low, high in rows) >= 8
+    if sum(30 < low and high - low < 20 for low, high in rows) >= 8:
+        return screen.size
 
 
 def until(test, timeout):
@@ -80,14 +81,20 @@ with subtest("Without Plymouth, three wrong passwords open the emergency screen,
     assert any(answer(PASSWORD) for _ in range(2)), "the password was refused"
     check_started()
 
-machine.succeed(f"sed -i 's/ plymouth.enable=0//' {ENTRIES}; sync")
-machine.crash()
-machine.start()
+# Override the default on the last start to exercise the prompt at the original resolution too.
+for name, mode in [("default", ""), ("small", " video=efifb:1024x768")]:
+    machine.succeed(f"sed -i 's/ plymouth.enable=0//; s/^options .*/&{mode}/' {ENTRIES}; sync")
+    machine.crash()
+    machine.start()
+    with subtest(f"The box shows as soon as the system asks ({name})"):
+        wait_for_question("Forward Password Requests to Plymouth")
+        size = until(lambda: box(name), 5)
+        assert size, "no password box after 5 seconds"
+        if mode:
+            assert size == (1024, 768), size
+        else:
+            assert size[0] > 1024 and size[1] > 768, f"still at {size}"
 
-with subtest("The box shows as soon as the system asks for the password"):
-    wait_for_question("Forward Password Requests to Plymouth")
-    assert until(box, 5), "no password box after 5 seconds"
-
-with subtest("The password typed on the user's keyboard layout unlocks the disk"):
-    assert answer(PASSWORD), "the password was refused"
-    check_started()
+    with subtest("The password typed on the user's keyboard layout unlocks the disk"):
+        assert answer(PASSWORD), "the password was refused"
+        check_started()
