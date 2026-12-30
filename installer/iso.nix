@@ -3,7 +3,7 @@
 # nixos job (patch-main.sh), NuxOS-owned settings and partition
 # configs, a few lines of other configs, the nuxoscheck job (twice), and the nuxosconfig job that
 # writes the host flake from NuxOS's templates.host.
-{ config, lib, pkgs, revision, nuxos, hostFlake, reservedLogins, offlineHost, ... }:
+{ config, lib, pkgs, revision, nuxos, hostFlake, reservedLogins, ... }:
 let
   # Calamares reads YAML, and JSON is YAML, so nothing is templated into YAML strings.
   json = name: value: pkgs.writeText name (builtins.toJSON value);
@@ -66,17 +66,8 @@ let
   # Both instances share the module name (Python jobs take it from the directory), so the
   # phase comes from config.
   # Calamares runs under pkexec, so the job gets its tools' PATH explicitly.
-  checkPath = lib.makeBinPath [ pkgs.util-linux pkgs.cryptsetup pkgs.systemd pkgs.curl ];
-  checkPre = json "nuxoscheck-pre.conf" {
-    phase = "pre";
-    path = checkPath;
-    # What a machine that gets NVIDIA's driver can't get from the ISO: the parts of it that
-    # cache.nixos.org has, and the driver itself, which NVIDIA serves from two addresses.
-    nvidiaNeeds = [
-      [ "https://cache.nixos.org/nix-cache-info" ]
-      offlineHost.config.hardware.nvidia.package.src.urls
-    ];
-  };
+  checkPath = lib.makeBinPath [ pkgs.util-linux pkgs.cryptsetup pkgs.systemd ];
+  checkPre = json "nuxoscheck-pre.conf" { phase = "pre"; path = checkPath; };
   checkPost = json "nuxoscheck-post.conf" { phase = "post"; path = checkPath; };
 
   nuxosconfig = json "nuxosconfig.conf" { inherit hostFlake; };

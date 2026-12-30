@@ -16,7 +16,7 @@ nix run .#vm-test          # lists the VM scenarios; name one or more to run the
 `inputs.nuxos.url` in `flake.nix` names both the NuxOS an ISO installs and the repository installed hosts update from. It is the `release` branch, which only gets versions that passed NuxOS's tests. After changing it, or to install a newer version, run `nix flake update nuxos`. Before you build an ISO for others, run `git fetch origin` and `../.github/check-installer-pin.sh`. It fails if `release` doesn't have the pinned version yet, because machines installed from that ISO would go back to an older one at their first update.
 
 - **Don't take a changed `flake.lock` from someone else's pull request.** Its `nuxos` entry could name a commit from their fork, and every machine installed from your ISO would run it. Update it yourself.
-- **After an update of NuxOS's nixpkgs,** run `nix build .#checks.x86_64-linux.offline -L`. Add the packages that it calls missing from the ISO to `offline.nix`. Ignore the ones it lists for machines that need the network, such as NVIDIA's driver.
+- **After an update of NuxOS's nixpkgs,** run `nix build .#checks.x86_64-linux.offline -L`. Add the packages that it calls missing from the ISO to `offline.nix`. The ISO build runs this check too. Only VirtualBox and Parallels guests still need internet.
 - **To build an ISO with your own changes to `distro/`**, commit them and add `--no-write-lock-file --override-input nuxos "git+file://$(realpath ..)?dir=distro"`. The installed system still follows `release`, so its first `nuxos update` drops your changes. To keep them, push to a fork and change `inputs.nuxos.url`.
 
 ## Where things are
@@ -24,7 +24,7 @@ nix run .#vm-test          # lists the VM scenarios; name one or more to run the
 - **`iso.nix`** has the wizard's pages, the order of the jobs, and why each Calamares patch is there.
 - **`calamares/`** has the patches and our own jobs. `nuxoscheck` refuses an install that can't work before anything is written, and `nuxosconfig` writes `/etc/nixos`.
 - **`live.nix`** and `live/` are the desktop that the wizard opens in.
-- **`offline.nix`** puts the whole system on the stick. Only machines that get NVIDIA's driver, and guests of VirtualBox or Parallels, need a network.
+- **`offline.nix`** puts the whole system on the stick. For Turing and newer cards, the installer builds NVIDIA's driver from the original archive on the stick. Its license is in `NVIDIA-LICENSE.txt` at the top of the stick.
 
 ## Installing
 

@@ -33,10 +33,11 @@ let
         networking.enableIntel2200BGFirmware = true;
       }) ];
 
-    nvidia = {
-      modules = [ (metal "amd") { services.xserver.videoDrivers = [ "nvidia" ]; } ];
-      needsNetwork = "NVIDIA's license allows distributing only unmodified files, and nixpkgs patches them";
-    };
+    nvidia.modules = [ (metal "amd") { services.xserver.videoDrivers = [ "nvidia" ]; } ];
+    laptop.modules = [ (metal "intel") {
+      services.xserver.videoDrivers = [ "nvidia" ];
+      hardware.nvidia.prime = { nvidiaBusId = "PCI:1@0:0:0"; intelBusId = "PCI:0@0:2:0"; };
+    } ];
     virtualbox = {
       modules = [ { virtualisation.virtualbox.guest.enable = true; } ];
       needsNetwork = "a VM gets its network from its host, and only this kind needs these guest additions";

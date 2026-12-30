@@ -32,12 +32,11 @@ ESP_FREE_MIN = 2 << 20
 # as Nix's [[:alnum:]] is. checks.nuxoscheck compares the verdicts with NixOS's own.
 HOSTNAME = re.compile(r"[A-Za-z0-9]([A-Za-z0-9_-]{0,61}[A-Za-z0-9])?")
 
-PCI, CERTIFICATES = "/sys/bus/pci/devices", "/etc/ssl/certs/ca-certificates.crt"
+PCI = "/sys/bus/pci/devices"
 MEMINFO = "/proc/meminfo"
 # MiB that must be free before an install, by nvidia_driver(): the most that one used beyond the running
 # desktop, and about 280 more for differences. Measure again after changing patch-main.sh's --cores.
 FREE_MEMORY = {"": 1750, "nouveau": 1750, "nvidia": 1900}
-ANSWER_WITHIN = 20  # seconds for all servers together, which are asked at the same time
 
 
 def pretty_name():
@@ -84,7 +83,7 @@ def check_pre(gs):
         errors.append("Your login name can't end in a dollar sign ($). Enter it without one.")
     driver = nvidia_driver()
     gs.insert("nuxosNvidiaDriver", driver)  # for nuxosconfig, so that it installs what is checked here
-    return errors or check_plan(gs.value("nuxosPlan") or [], install, gs.value("requiredStorageGiB")) or check_memory(driver) or check_nvidia(driver)
+    return errors or check_plan(gs.value("nuxosPlan") or [], install, gs.value("requiredStorageGiB")) or check_memory(driver)
 
 
 def nvidia_driver():
@@ -113,23 +112,6 @@ def check_memory(driver):
         return []
     return [f"Installing NuxOS on this computer needs {need} MiB of free memory, and only {free} MiB are free. "
             "Close other programs. If you chose to copy the installer to RAM when it started, restart it without that. If neither helps, the computer needs more memory."]
-
-
-def check_nvidia(driver):
-    """Refuse a machine that needs NVIDIA's driver while that can't be downloaded. Everything
-    else is on the ISO, so no other machine needs a network. Without this the install would
-    fail in nixos-install, with the disk already partitioned."""
-    if driver != "nvidia":
-        return []
-    # From iso.nix: the addresses of each thing to download, of which one is enough.
-    needs = libcalamares.job.configuration["nvidiaNeeds"]
-    # curl's time limit includes looking up the name.
-    asked = [[subprocess.Popen(["curl", "-sfo", "/dev/null", "--head", "--max-time", str(ANSWER_WITHIN), "--cacert", CERTIFICATES, url]) for url in urls] for urls in needs]
-    silent = [urls[0].split("/")[2] for urls, curls in zip(needs, asked) if all([c.wait() for c in curls])]
-    if not silent:
-        return []
-    return ["This computer's NVIDIA card needs a driver that isn't on the installer and has to be downloaded, but there was no answer from "
-            f"{' or '.join(silent)}. Connect to the internet and try again."]
 
 
 def check_plan(plan, install, need):
