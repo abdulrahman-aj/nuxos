@@ -126,6 +126,9 @@ Only the system goes back, by one change: an update, or an app or setting of you
 the same. Flatpak apps, firmware and your own files stay as they are, also your settings in `/etc/nixos`. If a
 change there was the problem, undo it, or the next update or rebuild brings it back.
 
+If the screen goes blank after the boot menu, press `e` there on the next start and remove
+`video=efifb:auto` to keep the boot menu's resolution for the disk password.
+
 If a start fails without saying why, press `e` in the boot menu and add `plymouth.enable=0` at the end
 of the line. The messages then show what fails.
 
