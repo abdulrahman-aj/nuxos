@@ -1,6 +1,6 @@
 # Working on NuxOS
 
-- **What belongs here.** NuxOS has one opinion: Niri with Dux. Everything else is a minimal default or removes friction. Before you add something, ask whether it removes friction for everyone or is only taste. Taste belongs in a user's dotfiles or `/etc/nixos/personal.nix`.
+- **What belongs here.** NuxOS has one opinion: the Dux desktop, on Niri. Everything else is a minimal default or removes friction. Before you add something, ask whether it removes friction for everyone or is only taste. Taste belongs in a user's dotfiles or `/etc/nixos/personal.nix`.
 - **Only the maintainer approves updates.** Once a version works on a machine that follows `testing`, run `nixos-version --configuration-revision` there. In GitHub Actions, run **Approve update** on `main` and paste that commit, even if `testing` has moved on. Never push to `testing`, `tested/*` tags or `release` by hand.
 - **Real disks are off limits.** Test the installer on disk images only. Writing to a real disk or USB stick needs the owner's OK each time.
 - **A busy computer looks like a broken NuxOS.** When a VM test times out, look at the computer's load before you look for a bug.

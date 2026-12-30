@@ -1,5 +1,5 @@
 {
-  description = "NuxOS: a NixOS-based distro with the Niri and Dux desktop";
+  description = "NuxOS: NixOS with the Dux desktop";
 
   # The channel branch, not master, so nearly everything substitutes
   # from cache.nixos.org.

@@ -1,13 +1,58 @@
 # NuxOS
 
-NuxOS is a NixOS-based distribution with the Niri compositor and the Dux shell. It succeeds
-[arch-niri-dux](https://github.com/abdulrahman-aj/arch-niri-dux). It isn't released yet. It's
-tested in virtual machines, and has never been installed on a real computer. NVIDIA cards are untested.
+NuxOS is [NixOS](https://nixos.org) with the [Dux](https://github.com/duxlabs-dev/dux-shell) desktop, ready to use
+after a graphical install. One command updates the whole system, and another one goes back if an update
+is bad. Windows sit side by side on a strip that you scroll through, which is the work of the
+[Niri](https://github.com/niri-wm/niri) compositor.
+
+NuxOS isn't released yet. It's tested in virtual machines, and has never been installed on a real computer.
+NVIDIA cards are untested.
 
 The name comes from Nix and Dux. NuxOS is an independent project, not affiliated with NixOS or Dux.
 
 - `distro/` is the system itself: the NixOS module, the template of a machine's `/etc/nixos`, and their tests.
 - `installer/` is the graphical installer that boots from a USB stick ([its README](installer/README.md)).
+
+## Installing
+
+You need:
+
+- **A computer** with an x86-64 processor, UEFI and 4 GB of memory. It needs no internet. Only VirtualBox and
+  Parallels guests do.
+- **A disk** that isn't in a firmware RAID: at least 30 GiB to erase, or 31 GiB of unallocated space beside another
+  system. The installer doesn't shrink partitions.
+- **A USB stick** of 8 GB or more, which gets erased, and a backup of what's on the computer.
+
+Then, in this order:
+
+1. **Get the ISO.** There is no download yet. On x86-64 Linux with Nix and flakes enabled,
+   `nix build "github:abdulrahman-aj/nuxos?dir=installer#iso"` builds it into `result/iso/`.
+2. **Write it to the stick** with [balenaEtcher](https://etcher.balena.io), on Linux or Windows. In Rufus, choose
+   DD mode: a stick that isn't an exact copy of the ISO may not start.
+3. **If Windows on the computer uses BitLocker or device encryption,** write down its
+   [recovery key](https://support.microsoft.com/en-us/windows/security/encryption/find-your-bitlocker-recovery-key).
+   Then run `manage-bde -protectors -disable C:` in a terminal as administrator, or Windows can ask for the key after
+   the next steps. This lasts until Windows starts again, so install NuxOS first.
+4. **To make room on Windows' disk,** shrink its partition in Disk Management.
+5. **Shut down every system on the computer,** and don't hibernate any. In Windows, run `shutdown /s /t 0`, because
+   its Start menu's Shut down can hibernate too. A system that resumes after the install can damage the partition
+   that they all start from.
+6. **Turn off Secure Boot** in the firmware's settings, which often open with F2, F12 or Esc while the computer
+   starts. Neither the stick nor the installed NuxOS starts with it on, so leave it off.
+7. **Start from the stick** and follow the installer. Beside another system, choose **Replace a partition**, then the
+   unallocated space. If that choice is missing, as on an MBR disk, stop: **Erase disk** deletes everything on it.
+   Check what the summary deletes before you press Install. If an install fails, see
+   [Retry and reinstall](installer/README.md#retry-and-reinstall).
+8. **Start Windows once** if you did step 3, which turns its protection on again. Keep the key at hand: NuxOS is
+   untested beside a real Windows.
+
+### First shortcuts
+
+Super is the Windows key. **Super+Space** opens the launcher, **Super+T** a terminal, and **Super+Shift+/** the list
+of all shortcuts. **Super+Q** closes a window, and **Super+Left** and **Super+Right** go to the one beside it.
+
+With a keyboard layout that can't type Latin letters, such as Arabic, NuxOS starts in US English, also where you
+unlock the disk. Alt+Shift switches.
 
 ## Trying it in a window
 
@@ -135,14 +180,25 @@ To get a file back: `install -m644 /etc/nuxos/skel/FILE ~/FILE`, with a path fro
 
 ## NVIDIA cards
 
-The installer sets up NVIDIA's driver for RTX and GTX 16xx cards, with the line
-`services.xserver.videoDrivers = [ "nvidia" ];` in `/etc/nixos/configuration.nix`. Before you put in
-such a card, add that line. Before you replace one with any other card, delete it. If you added the
-lines below for an older card, delete those too. Then run `sudo nixos-rebuild boot` and shut down.
+The installer sets up NVIDIA's driver for RTX and GTX 16xx cards, and for others of the Turing generation
+or newer, such as the MX450. It does that once, so tell NuxOS yourself **before you change the card**.
+This line in `/etc/nixos/configuration.nix` stands for NVIDIA's driver:
 
-Every other NVIDIA card runs on nouveau, the basic driver that comes with Linux. For a GTX 750, 9xx or
-10xx, NVIDIA has a faster one. To use it, add these lines to `/etc/nixos/personal.nix`, run
-`sudo nixos-rebuild boot` and restart:
+```nix
+services.xserver.videoDrivers = [ "nvidia" ];
+```
+
+| The new card | What to do |
+|---|---|
+| An NVIDIA card from the list above | Add the line if it isn't there. Without it the card runs on nouveau, the basic driver that comes with Linux, which is slower in games. |
+| Any other card | Delete the line, or the screen can stay black with an older NVIDIA card. |
+
+In both cases, also delete the lines below if you added them for an older card. Then run
+`sudo nixos-rebuild boot`, shut down and change the card. If the screen stays black, put the old card
+back and do these steps first.
+
+Older NVIDIA cards run on nouveau. For a GTX 750, 9xx or 10xx, NVIDIA has a faster driver. To use it, add
+these lines to `/etc/nixos/personal.nix`, run `sudo nixos-rebuild boot` and restart:
 
 ```nix
 services.xserver.videoDrivers = [ "nvidia" ];
