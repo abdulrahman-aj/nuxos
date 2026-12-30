@@ -1,8 +1,12 @@
 # NuxOS
 
-NuxOS is a NixOS-based distribution with the Niri compositor and the Dux shell. It succeeds
-[arch-niri-dux](https://github.com/abdulrahman-aj/arch-niri-dux). It isn't released yet. It's
-tested in virtual machines, and has never been installed on a real computer. NVIDIA cards are untested.
+NuxOS is [NixOS](https://nixos.org) with the [Dux](https://github.com/duxlabs-dev/dux-shell) desktop, ready to use
+after a graphical install. One command updates the whole system, and another one goes back if an update
+is bad. Windows sit side by side on a strip that you scroll through, which is the work of the
+[Niri](https://github.com/niri-wm/niri) compositor.
+
+NuxOS isn't released yet. It's tested in virtual machines, and has never been installed on a real computer.
+NVIDIA cards are untested.
 
 The name comes from Nix and Dux. NuxOS is an independent project, not affiliated with NixOS or Dux.
 
