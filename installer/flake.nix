@@ -77,13 +77,17 @@
     in
     {
       packages.${system} = {
-        iso = installer.config.system.build.isoImage;
+        # Catch missing packages at ISO build time, before anyone partitions a disk.
+        iso = installer.config.system.build.isoImage.overrideAttrs {
+          offlineCheck = self.checks.${system}.offline;
+        };
         host-flake = hostFlake;
         # Installs in VMs and judges the result: test/vm/run.py has the scenarios.
         vm-test = pkgs.writeShellApplication {
           name = "vm-test";
           runtimeInputs = with pkgs; [ python3 qemu_kvm libressl.nc util-linux procps dosfstools e2fsprogs mtools ntfs3g (lib.getBin gtk-vnc) coreutils ];
           runtimeEnv = {
+            NVIDIA_VERSION = offlineHost.config.hardware.nvidia.package.version;
             OVMF = pkgs.OVMF.fd;
             MESA = pkgs.mesa;
             INSTALLER = installer.pkgs.calamares-nixos;
@@ -98,7 +102,7 @@
       checks.${system} = {
         # Every change to the stock job and configs still applies.
         extensions = installer.pkgs.calamares-nixos-extensions;
-        nuxoscheck = pkgs.runCommand "nuxoscheck-tests" { nativeBuildInputs = [ pkgs.python3 pkgs.curl ]; } ''
+        nuxoscheck = pkgs.runCommand "nuxoscheck-tests" { nativeBuildInputs = [ pkgs.python3 ]; } ''
           python3 -I ${./test/test_nuxoscheck.py} ${./calamares/nuxoscheck} ${identityCases}
           touch $out
         '';
