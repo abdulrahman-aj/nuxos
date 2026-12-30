@@ -87,8 +87,14 @@ list='/^  environment\.systemPackages = with pkgs; \[$/,/^  \]/'
 choices() {
     case $#:${1-} in
     1:*) printf '%s\n' update rollback add remove enable disable edit apply run shell ;;
-    *:add | *:shell | 2:run) cat "$NUXOS_PACKAGES" ;;
-    2:enable) cat "$NUXOS_SETTINGS" ;;
+    *:add | *:enable)
+        printf '%s\n' -y --yes
+        if [[ $1 == add ]]; then cat "$NUXOS_PACKAGES"; return; fi
+        echo --join-group=
+        local word
+        for word in "${@:2:$#-2}"; do [[ $word == -* ]] || return 0; done
+        cat "$NUXOS_SETTINGS" ;;
+    *:shell | 2:run) cat "$NUXOS_PACKAGES" ;;
     *:remove) sed -nE "$list s/^    (pkgs\.)?([A-Za-z0-9_.-]+)( *#.*)?\$/\2/p" /etc/nixos/apps.nix ;;
     2:disable) sed -nE 's/^ *(([A-Za-z0-9_-]+\.)*([A-Za-z0-9_-]+))\.enable *= *true *;.*/\1\n\3/p' /etc/nixos/apps.nix ;;
     2:edit) (cd /etc/nixos && printf '%s\n' *.nix) ;;
@@ -96,6 +102,20 @@ choices() {
 }
 
 [[ ${2-} != @(-h|--help) || $1 == complete ]] || set -- help
+original=("$@")
+yes=false join=
+if [[ ${1-} == @(add|enable|remove|disable) ]]; then
+    args=("$1")
+    for arg in "${@:2}"; do
+        case $1:$arg in
+        add:-y | add:--yes | enable:-y | enable:--yes) yes=true ;;
+        enable:--join-group=?*) [[ ! $join ]] || { args=(help); break; }; join=${arg#*=} ;;
+        *:-*) args=(help); break ;;
+        *) args+=("$arg") ;;
+        esac
+    done
+    set -- "${args[@]}"
+fi
 
 # Everything else starts this again as root, so sudo asks for the password once. An update leaves
 # root only for the caller's own Flatpak apps.
@@ -105,18 +125,25 @@ apply-edit:4) ;; # only for `edit`, which runs it as root
 complete:*) choices "${@:2}"; exit ;;
 run:[!1]* | run:1?* | shell:[!1]* | shell:1?*) ;; # as the user
 update:1 | rollback:1 | apply:1 | enable:2 | disable:2 | add:[!1]* | add:1?* | remove:[!1]* | remove:1?*)
-    ((EUID == 0)) || exec sudo "$0" "$@" ;;
+    if [[ $1 == @(add|enable) && ! -t 0 ]] && ! $yes; then
+        echo "Without a terminal, use nuxos $1 -y to confirm the change." >&2
+        exit 1
+    fi
+    ((EUID == 0)) || exec sudo "$0" "${original[@]}" ;;
 *)
     echo "usage: nuxos update         update the system and Flatpak apps
        nuxos rollback       go back to the version before, or stay on one started from the boot menu
-       nuxos add NAME...    add apps and other programs
+       nuxos add [-y] NAME...  add apps and other programs
        nuxos remove NAME... take out what you added
-       nuxos enable NAME    have NixOS set something up, such as docker
+       nuxos enable [-y] [--join-group=NAME] NAME  have NixOS set something up, such as docker
        nuxos disable NAME   undo what enable did
        nuxos run NAME [ARGUMENTS]...  start a program without installing it
        nuxos shell NAME...  open a shell that has these programs, until you type exit
        nuxos edit [FILE]    change personal.nix, or another file in /etc/nixos, and apply it
-       nuxos apply          apply what you changed in /etc/nixos in another way, without an update" >&2
+       nuxos apply          apply what you changed in /etc/nixos in another way, without an update
+
+  -y, --yes          add or enable without asking, without joining any group
+  --join-group=NAME  also join this setting's named group without asking" >&2
     exit 2
     ;;
 esac
@@ -140,6 +167,7 @@ trap 'exit 129' HUP # or a closed terminal could leave the files above behind
 status=0
 results=() # printed last, together
 fail() { status=1 results+=("$1"); }
+unchanged() { printf '%s\n' '' "${results[@]}" "Nothing changed."; exit 0; }
 
 # /etc/nixos may be a link into someone's dotfiles.
 flake=$(dirname "$(realpath /etc/nixos/flake.nix)")
@@ -215,7 +243,7 @@ lookup() {
 # The same for an answer with a text, which it prints. Fails if there is nothing to go on with.
 explain() { lookup "$flake" "$1" --reference-lock-file "$lock" && jq -r '.text[]' "$tmp/answer" && jq -e .ok "$tmp/answer" >/dev/null; }
 
-confirm() { # QUESTION DEFAULT. Without a terminal, it's a no.
+confirm() { # QUESTION DEFAULT
     local answer
     read -rp "$1 " answer || { echo; return 1; }
     [[ ${answer:-$2} == [Yy]* ]]
@@ -236,7 +264,7 @@ insert() { # ADDRESS CLOSING LINE...: before the line CLOSING
 
 # Asks, and makes the change in $tmp/new. Fails if there is nothing to build.
 change_apps() {
-    local command=$1 name names new=() lines package group
+    local command=$1 name names new=() lines=() package group groups=() on member user=${SUDO_USER-}
     shift
     mapfile -t names < <(printf '%s\n' "$@" | awk '{ name = $0; sub(/^pkgs\./, "", name) } !seen[name]++') # each once
     set -- "${names[@]}"
@@ -267,28 +295,59 @@ change_apps() {
     add)
         set -- "${new[@]}"
         # Not an error, because the apps are there, as with other package managers.
-        (($#)) || { printf '%s\n' '' "${results[@]}" "Nothing changed."; exit; }
+        (($#)) || unchanged
         what=$*
-        explain "add [ $(printf '"%s" ' "$@")]" && confirm "Add to your apps? [Y/n]" y || return
+        explain "add [ $(printf '"%s" ' "$@")]" || return
+        $yes || confirm "Add to your apps? [Y/n]" y || return
         set -- "${@#pkgs.}"
         insert "$list" '  \];' "${@/#/    }"
         ;;
     enable)
         explain "enable \"$1\"" || return
-        { read -r what; read -r package; read -r group; } < <(jq -r '.setting, .package, .group.name // ""' "$tmp/answer")
+        { read -r what; read -r package; read -r on; } < <(jq -r '.setting, .package, .on' "$tmp/answer")
+        if [[ $join ]]; then
+            if [[ ! $user || $user == root ]]; then
+                fail "Run this as yourself so that NuxOS knows who to add to the group."
+                return 1
+            elif ! jq -e --arg g "$join" '.groups | has($g)' "$tmp/answer" >/dev/null; then
+                fail "$what doesn't offer the group $join."
+                return 1
+            fi
+            groups=("$join")
+        elif $yes || [[ $on == false && $user && $user != root ]]; then
+            mapfile -t groups < <(jq -r '.groups | keys[]' "$tmp/answer")
+        fi
         if [[ $package ]] && in_list "$package"; then
             echo "Takes $package out of your list of apps, because this brings its own copy."
         else
             package=
         fi
-        confirm "Enable it? [y/N]" n || return
-        lines=("  $what.enable = true;${package:+ # instead of the app $package}")
-        if [[ $group && ${SUDO_USER-} ]]; then
-            echo "NixOS says: $(jq -r .group.says "$tmp/answer")"
-            echo "Members need no sudo for that, from their next login on. Every program you run then has the same right, which for some groups, such as docker, is as good as root."
-            # The comment has `disable` take it out too. On the setting's own line, a formatter would split them.
-            ! confirm "Join the group $group? [y/N]" n || lines+=("  users.groups.$group.members = [ \"$SUDO_USER\" ]; # with $what")
+        if ! $on; then
+            $yes || confirm "Enable it? [y/N]" n || return
+            lines=("  $what.enable = true;${package:+ # instead of the app $package}")
         fi
+        for group in "${groups[@]}"; do
+            if jq -e --arg g "$group" --arg u "$user" '.groups[$g].members | index($u)' "$tmp/answer" >/dev/null; then
+                echo "You're already in the group $group."
+                continue
+            fi
+            echo "NixOS says: $(jq -r --arg g "$group" '.groups[$g].says' "$tmp/answer")"
+            echo "Members need no sudo for that, from their next login on. Every program you run then has the same right, which for some groups, such as docker, is as good as root."
+            member="  users.groups.$group.members = [ \"${user:-YOUR_USER}\" ];"
+            if $on && [[ $(settings "$what") != "$what" ]]; then
+                echo "This was enabled elsewhere. To join, run nuxos edit and add:"
+                echo "$member"
+                [[ ! $join ]] || return 1
+            elif [[ ! $join ]] && $yes; then
+                echo "To join: nuxos enable -y --join-group=$group $1"
+            elif [[ $join ]] || confirm "Join the group $group? [y/N]" n; then
+                # The comment has `disable` take it out too. On the setting's own line, a formatter would split them.
+                lines+=("$member # with $what")
+                note=" You join the group $group at your next login."
+                break
+            fi
+        done
+        ((${#lines[@]})) || unchanged
         # Blank lines may follow. In a UTF-8 locale, grep would also skip a line that isn't valid UTF-8.
         insert "$(LC_ALL=C grep -an '[^[:space:]]' "$tmp/new" | tail -n1 | cut -d: -f1)" '}' "${lines[@]}"
         [[ ! $package ]] || drop "$package" # last, because insert looks for a difference

@@ -154,9 +154,18 @@
           assert let steam = enable "steam"; in steam.package == "steam" && says "32-bit" steam;
           # A group to join only if a person can: the first one is the service's own, and the second isn't explained.
           assert let openssh = enable "openssh"; in says "open TCP ports: 22" openssh && !says "groups:" openssh;
-          assert let podman = enable "podman"; in says "groups: podman" podman && podman.group == { };
+          assert let podman = enable "podman"; in says "groups: podman" podman && podman.groups == { };
           # Its setting brings only the terminal version, so a wireshark in the list stays.
-          assert let wireshark = enable "wireshark"; in wireshark.package == "" && wireshark.group.name == "wireshark";
+          assert let wireshark = enable "wireshark"; in wireshark.package == "" && wireshark.groups ? wireshark;
+          assert builtins.attrNames (enable "incus").groups == [ "incus" "incus-admin" ];
+          # Lemurs enables seatd, but seatd doesn't create the seat group with this socket group.
+          # A group of the same name already on the machine mustn't be offered either.
+          assert let other = hostWith { services.seatd.group = "video"; users.groups.seat = { }; };
+            lemurs = (import ./modules/nuxos/lookup.nix other.nixosConfigurations.nuxos).enable "services.displayManager.lemurs";
+          in lemurs.ok && lemurs.groups == { } && !says "groups: seat" lemurs;
+          assert let joined = hostWith { virtualisation.docker.enable = true; users.groups.docker.members = [ "nuxos" ]; };
+            docker = (import ./modules/nuxos/lookup.nix joined.nixosConfigurations.nuxos).enable "docker";
+          in docker.on && builtins.elem "nuxos" docker.groups.docker.members;
           assert nixpkgs.lib.hasSuffix "/bin/rg" (run "ripgrep").program;
           assert says "nuxos shell postgresql" (run "postgresql") && (shell [ "postgresql" "unrar" ]).ok;
           assert says "python3Packages.NAME" (run "python3Packages") && says "python313Packages.NAME" (add [ "python313Packages" ]);
