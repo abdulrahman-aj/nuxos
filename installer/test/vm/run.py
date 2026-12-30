@@ -167,8 +167,9 @@ def hibernate(t):
     t.make("blank")
     t.install(erase=True)
     t.boot(plain=True)
-    # NixOS makes the swap file at the first start.
     until("swap file", lambda: t.vm.shell("grep -q ^/swapfile /proc/swaps")[0] == 0, 600, 1)
+    created, booted = map(int, t.output("stat -c %W /swapfile; awk '/^btime / {print $2}' /proc/stat").split())
+    t.check("the installer created swap before first boot", 0 < created < booted, (created, booted))
     t.vm.shell("systemd-run --unit marker sleep infinity")
 
     def running():

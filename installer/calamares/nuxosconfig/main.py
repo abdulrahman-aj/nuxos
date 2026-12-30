@@ -16,6 +16,7 @@ import os
 import re
 import shutil
 import subprocess
+import tempfile
 
 import libcalamares
 
@@ -105,6 +106,15 @@ def nvidia_settings(driver):
     return ["# For the NVIDIA card found at install. NuxOS's README says what to change with the card.", *lines]
 
 
+def make_swap(root, gib):
+    # mkswap --file preallocates on ext4. It can leave a full-sized file without a swap
+    # header on failure, and NixOS checks only the size, so publish it only on success.
+    with tempfile.TemporaryDirectory(dir=root) as tmp:
+        path = f"{tmp}/swapfile"
+        subprocess.run([libcalamares.job.configuration["mkswap"], "--file", "--size", f"{gib}GiB", path], check=True)
+        os.rename(path, f"{root}/swapfile")
+
+
 def swap_settings(root):
     """The configuration.nix lines for a swap file as big as the memory, which hibernation needs.
     No lines if less than the 30 GiB that NuxOS asks for would remain. NuxOS's swap.nix then turns
@@ -113,7 +123,12 @@ def swap_settings(root):
         gib = math.ceil(int(re.search(r"^MemTotal:\s*(\d+) kB", f.read(), re.M)[1]) / 2**20)
     if shutil.disk_usage(root).free < (30 + gib) * 2**30:
         return []
-    # NixOS creates the file at the first start, writing all of it. nofail: without waiting for it.
+    # Otherwise the first boot writes the whole file before swap.target, even with nofail.
+    try:
+        make_swap(root, gib)
+    except (OSError, subprocess.CalledProcessError) as e:
+        libcalamares.utils.warning(f"Installing without disk swap or hibernation: {e}")
+        return []
     return ["# Swap on disk, which is also where hibernation saves the memory. The size is in MiB.",
             f'swapDevices = [ {{ device = "/swapfile"; size = {gib} * 1024; options = [ "nofail" ]; }} ];']
 

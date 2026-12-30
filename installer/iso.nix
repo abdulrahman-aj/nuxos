@@ -70,7 +70,7 @@ let
   checkPre = json "nuxoscheck-pre.conf" { phase = "pre"; path = checkPath; };
   checkPost = json "nuxoscheck-post.conf" { phase = "post"; path = checkPath; };
 
-  nuxosconfig = json "nuxosconfig.conf" { inherit hostFlake; };
+  nuxosconfig = json "nuxosconfig.conf" { inherit hostFlake; mkswap = lib.getExe' pkgs.util-linux "mkswap"; };
 
   # Unmount after a failure too. Otherwise the wizard, started again to retry, finds the disk
   # in use and offers no way to install on it.

@@ -120,6 +120,7 @@ def run_job(module_dir, host_flake, gs, machine=MACHINES["no NVIDIA"], free=900,
     check, mod = load(f"{module_dir}/../nuxoscheck"), load(module_dir)
     mod.SYS, mod.MEMINFO = sysfs(*machine[:2]), tempfile.mkstemp()[1]
     check.PCI = f"{mod.SYS}/bus/pci/devices"
+    mod.make_swap = lambda root, gib: None  # The sizes here are fictional. The hibernate VM uses a real file.
     mod.subprocess = types.SimpleNamespace(getoutput=lambda command: f"{'1a2b3c4d5e' * 4}-dirty")
     stub.globalstorage = GS({"rootMountPoint": root, "nuxosNvidiaDriver": check.nvidia_driver(), **gs})
     with open(mod.MEMINFO, "w") as f:
