@@ -100,9 +100,13 @@ When NuxOS has an update, one notification tells you, and nothing installs by it
 its programs have had no updates for 45 days. To turn both off, run `nuxos edit` and add
 `systemd.user.timers.nuxos-update-notice.enable = false;`.
 
-Updates come from the branch `release`. Every Monday GitHub takes `main` with the newest packages
-from nixos-unstable, and moves `release` to it only if every check passes
-(`.github/workflows/weekly.yml`). If one fails, nothing changes, and Wednesday tries again.
+Every night GitHub checks what's new on `main` and in nixos-unstable. If every check passes,
+the update goes to `testing`. Installed machines follow `release`, which gets the update only
+after the maintainer has tried it and approved it.
+
+To try updates early, change `ref=release` to `ref=testing` on the `inputs.nuxos.url` line
+in `/etc/nixos/flake.nix`, then run `nuxos update`. Change it back and run `nuxos update`
+again to install the latest approved version, even if it's older.
 
 ## Hibernation
 
@@ -163,7 +167,7 @@ These need an x86-64 Linux with KVM, a graphics card (`/dev/dri/renderD128`) and
 
 To try your checkout on an installed NuxOS, run `sudo nixos-rebuild switch --override-input nuxos "git+file:///path/to/nuxos?dir=distro"`.
 That switches to it without pushing or changing `flake.lock`. New files need `git add` first. The next
-`nuxos update` goes back to the released version.
+`nuxos update` goes back to the branch your machine follows.
 
 GitHub runs the quick checks and the `desktop` suite on every pull request, except one that only changes the installer or the docs. One that changes the installer runs the installer's quick checks.
 

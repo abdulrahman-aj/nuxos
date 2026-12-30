@@ -1,0 +1,22 @@
+name: Approve update
+on:
+  workflow_dispatch:
+    inputs:
+      revision:
+        description: Full commit from nixos-version --configuration-revision
+        type: string
+        required: true
+permissions: {}
+jobs:
+  approve:
+    if: github.ref == 'refs/heads/main' && github.actor == github.repository_owner
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { fetch-depth: 0 }
+      - run: .github/approve.sh "$REVISION"
+        env:
+          REVISION: ${{ inputs.revision }}
