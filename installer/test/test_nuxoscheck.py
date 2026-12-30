@@ -2,16 +2,12 @@
 nuxoscheck job, against a stub libcalamares. The post-checks read real mounts, so the VM runs
 cover them. IDENTITY_CASES (from the flake) holds computer, full and login names with NixOS's own
 verdicts; the pre-check must agree with each."""
-import http.server
 import importlib.util
 import json
 import os
 import re
-import socket
 import sys
 import tempfile
-import threading
-import time
 import types
 
 
@@ -66,7 +62,7 @@ def erase(disk):
     return {**GOOD, "partitionChoices": {"install": "erase"}, "nuxosPlan": [{**p, "disk": disk} for p in (part("/dev/fixture-esp", ESP, "/efi"), *NEW)]}
 
 
-def result(module_dir, config, gs, gpu=("1002", "7590", "0300"), free=5000, **settings):
+def result(module_dir, config, gs, gpu=("1002", "7590", "0300"), free=5000):
     mod = load(module_dir, config, gs)
     mod.MEMINFO = f"{tempfile.mkdtemp()}/meminfo"
     with open(mod.MEMINFO, "w") as f:
@@ -76,8 +72,6 @@ def result(module_dir, config, gs, gpu=("1002", "7590", "0300"), free=5000, **se
     for name, value in zip(("vendor", "device", "class"), gpu):
         with open(f"{mod.PCI}/0000:01:00.0/{name}", "w") as f:
             f.write(f"0x{value}\n")
-    for name, value in settings.items():
-        setattr(mod, name, value)
     # The one device an install may reuse. Mounting needs root, so esp_problems is tested apart.
     mod.check_esp = lambda dev: [f"checked {dev}"] if dev != "/dev/fixture-esp" else []
     mod.blk = lambda dev, column: {"FSTYPE": "isw_raid_member" if dev == "/dev/raid-half" else "", "SIZE": str(SIZES.get(dev, 500 * 10**9))}[column]
@@ -128,39 +122,17 @@ def main(module_dir, cases_file):
     ok = got is not None and re.search(r"/dev/raid-half\b", got[1]) and not re.search(r"GParted|sudo|/dev/raid-half7|/dev/sda| --?\w", got[1])
     print(f"{'ok  ' if ok else 'FAIL'} pre, half of a RAID with other problems: {got}")
     failed += not ok
-    # The connection an NVIDIA card needs, with real servers: one that answers, one that accepts
-    # a connection and then stays silent, and a name that doesn't exist.
-    web = http.server.ThreadingHTTPServer(("127.0.0.1", 0), type("Quiet", (http.server.SimpleHTTPRequestHandler,), {"log_message": lambda *a: None}))
-    threading.Thread(target=web.serve_forever, daemon=True).start()
-    hanging = socket.create_server(("127.0.0.1", 0))
-    up, missing = f"http://127.0.0.1:{web.server_port}/", f"http://127.0.0.1:{web.server_port}/missing"
-    hangs, unknown = f"http://127.0.0.1:{hanging.getsockname()[1]}/", "http://nowhere.invalid/"
-    rtx, pascal, kepler, radeon, sound = ("10de", "2503", "0300"), ("10de", "1b80", "0300"), ("10de", "1004", "0300"), ("1002", "7590", "0300"), ("10de", "228e", "0403")
-    for name, gpu, needs, want in [
-            ("NVIDIA, all answer", rtx, ([up], [up]), None),
-            ("NVIDIA, the second address answers", rtx, ([up], [unknown, up]), None),
-            ("NVIDIA, no network", rtx, ([unknown], [unknown, unknown]), "no answer from nowhere.invalid or nowhere.invalid"),
-            ("NVIDIA, one server hangs", rtx, ([up], [hangs]), "Connect to the internet"),
-            ("NVIDIA, the driver is gone", rtx, ([up], [missing]), "Connect to the internet"),
-            ("an old NVIDIA card, no network", pascal, ([unknown], [hangs]), None),
-            ("an older one, no network", kepler, ([unknown], [hangs]), None),
-            ("an AMD card, no network", radeon, ([unknown], [hangs]), None),
-            ("NVIDIA's sound function alone, no network", sound, ([unknown], [hangs]), None)]:
-        t0 = time.monotonic()
-        got = result(module_dir, {"phase": "pre", "nvidiaNeeds": needs}, GOOD, gpu, ANSWER_WITHIN=2, CERTIFICATES=__file__)  # curl wants a file, though HTTP has no certificates
-        took = time.monotonic() - t0
-        ok = (got is None if want is None else got is not None and want in got[1] and "Nothing has been written" in got[1]) and took < 4
-        print(f"{'ok  ' if ok else 'FAIL'} {name}: {took:.1f} s, {got}")
-        failed += not ok
     # Free memory at each limit, on machines that differ in nothing else.
-    needs = [[up], [up]]
+    rtx, pascal = ("10de", "2503", "0300"), ("10de", "1b80", "0300")
+    radeon, sound = ("1002", "7590", "0300"), ("10de", "228e", "0403")
     for name, gpu, free, refused in [
             ("NVIDIA's driver, just enough", rtx, 1900, False),
             ("NVIDIA's driver, just too little", rtx, 1899, True),
             ("an old NVIDIA card, just enough", pascal, 1750, False),
-            ("no driver to download, just enough", radeon, 1750, False),
-            ("no driver to download, just too little", radeon, 1749, True)]:
-        got = result(module_dir, {"phase": "pre", "nvidiaNeeds": needs}, GOOD, gpu, free, CERTIFICATES=__file__)
+            ("NVIDIA's sound function alone", sound, 1750, False),
+            ("AMD, just enough", radeon, 1750, False),
+            ("AMD, just too little", radeon, 1749, True)]:
+        got = result(module_dir, {"phase": "pre"}, GOOD, gpu, free)
         ok = (got is not None) == refused
         print(f"{'ok  ' if ok else 'FAIL'} memory, {name}: {got}")
         failed += not ok

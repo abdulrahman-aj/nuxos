@@ -49,7 +49,8 @@ SMALL = os.environ["SMALL"] == "true"  # the NuxOS to install is serve-nuxos.sh'
 
 def scenario(f, installs=True):
     f.installs = installs
-    f.full = f.__name__ in ("erase", "arabic", "offline", "offline_german", "nvidia")  # needs all of NuxOS: a newer one to update to, Niri, or the system on the ISO
+    # Needs all of NuxOS: a newer one to update to, Niri, or the system on the ISO.
+    f.full = f.__name__ in ("erase", "arabic", "offline", "offline_german", "nvidia", "nvidia_offline", "nvidia_restricted")
     SCENARIOS[f.__name__.replace("_", "-")] = f
     return f
 
@@ -187,18 +188,24 @@ def nvidia(t):
     t.install(erase=True, nvidia=RTX_3060, upstream=True)
     t.boot()
     rc, driver = t.vm.shell("modinfo -F version nvidia")
-    t.check("the driver is there for the running kernel", rc == 0, driver)
+    t.check("the running kernel has the pinned driver", rc == 0 and driver.strip() == os.environ["NVIDIA_VERSION"], driver)
     # They are on this disk during the install (calamares/build-on-disk.sh).
     rc, left = t.vm.shell("ls -A /nix/var/nix/builds")
     t.check("no build files are left", rc == 0 and not left.strip(), f"exit {rc}: {left}")
 
 
-@short
+@scenario
 def nvidia_offline(t):
-    """With an NVIDIA card and a network that leads nowhere, refuse before touching the disk."""
+    """Install NVIDIA's driver without a network card."""
+    t.net = None
+    nvidia(t)
+
+
+@scenario
+def nvidia_restricted(t):
+    """Install NVIDIA's driver with a network that leads nowhere."""
     t.net = "user,restrict=on"
-    t.make("windows")
-    t.install(nvidia=RTX_3060, refused="Connect to the internet and try again")
+    nvidia(t)
 
 
 @short
