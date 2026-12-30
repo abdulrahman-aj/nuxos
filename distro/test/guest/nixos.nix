@@ -4,7 +4,7 @@
 { lib, removed, greet }: modules:
 let
   package = name: derivation { inherit name; system = "x86_64-linux"; builder = "/bin/sh"; } // { meta.description = "The app ${name}"; };
-  names = [ "firefox" "bazaar" "loupe" "papers" "celluloid" "gnome-text-editor" "gnome-calculator" "neovim" "vlc" "ripgrep" "docker" "nobuild" "badswitch" "oldapp" ];
+  names = [ "firefox" "bazaar" "loupe" "papers" "celluloid" "gnome-text-editor" "gnome-calculator" "neovim" "fastfetch" "vlc" "ripgrep" "docker" "nobuild" "badswitch" "oldapp" ];
   pkgs = lib.genAttrs names (name: if name == removed then throw "${name} has been removed" else package name) // {
     inherit lib;
     greet = derivation { name = "greet"; system = "x86_64-linux"; builder = greet; } // { meta = { description = "The app greet"; mainProgram = "greet"; }; };
