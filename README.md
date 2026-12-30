@@ -84,7 +84,8 @@ change before it asks. When you `nuxos add` something that needs this, it tells 
   Use `-y` or `--yes` in scripts without a terminal. You may still need a password for sudo.
 - **Joining a group** takes a separate yes. `nuxos enable -y docker` leaves you out of the group and shows
   how to join: `nuxos enable -y --join-group=docker docker`. That also works the first time. From your next
-  login, every program you run then has the group's rights, which for docker are as good as root.
+  login, every program you run has the group's rights. With some groups, such as docker, any of those
+  programs could take over the system without a password.
   Running the command again does nothing. `nuxos disable docker` removes the membership it added.
 - **Where it's written:** each app, setting or group membership gets its own line in `/etc/nixos/apps.nix`, a file that you can also change yourself with `nuxos edit apps.nix`. The apps NuxOS comes with, such as Firefox, are lines there too.
 - **Without installing:** `nuxos run cowsay hello` starts a program once, and `nuxos shell nodejs python3` opens a shell that has these until you type `exit`. Neither needs a password.

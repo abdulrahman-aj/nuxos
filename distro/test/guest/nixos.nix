@@ -17,7 +17,7 @@ let
       systemd = { services = empty { }; sockets = empty { }; user = { services = empty { }; sockets = empty { }; }; };
       users = { users = empty { }; groups = lib.mkOption { default = { }; type = lib.types.attrsOf lib.types.attrs; }; };
       security.wrappers = empty { };
-      services = { udev.packages = empty [ ]; printing.enable = empty true; };
+      services = { udev.packages = empty [ ]; printing.enable = empty true; openssh.enable = empty false; };
       boot.kernelModules = empty [ ];
       hardware.graphics.enable32Bit = empty false;
       virtualisation.docker.enable = lib.mkOption { default = false; description = "Docker. Users in the \"docker\" group can use it."; };
@@ -25,6 +25,10 @@ let
       system.build = empty { };
     };
     config = lib.mkMerge [
+      (lib.mkIf config.services.openssh.enable {
+        networking.firewall.allowedTCPPorts = [ 22 ];
+        systemd.services.sshd = { };
+      })
       (lib.mkIf config.virtualisation.docker.enable {
         environment.systemPackages = [ pkgs.docker ];
         systemd.services.docker = { };

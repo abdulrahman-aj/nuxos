@@ -182,6 +182,13 @@ revision() { jq -r '.nodes[.nodes[.root].inputs.nuxos].locked.rev // empty' "$1"
 lines() { realpath "$1" && revision "$1/etc/nuxos/flake.lock"; }
 was_left() { grep -qsxFf - "$left"; } # any of the lines it reads
 
+kernel_notice() {
+    if ! [[ /run/booted-system/kernel -ef /run/current-system/kernel &&
+        /run/booted-system/kernel-modules -ef /run/current-system/kernel-modules ]]; then
+        echo "Restart to use the new kernel."
+    fi
+}
+
 # build_and_switch WHAT DONE NAME: to the system with $tmp/new instead of $tmp/old as NAME in $flake.
 # The messages say that WHAT is or isn't DONE.
 build_and_switch() {
@@ -217,13 +224,24 @@ build_and_switch() {
     # can't stop this part.
     trap '' INT HUP
     if [[ $(realpath /run/current-system "$profile" | uniq) != "$new" ]]; then
-        nixos-rebuild switch --store-path "$new" --diff || switched=false
+        if [[ $2 == updated ]]; then
+            nixos-rebuild switch --store-path "$new" --diff || switched=false
+        else
+            echo "Applying changes..."
+            # A failed unit makes the switch fail too. Keep the whole report, including the
+            # version changes, for that case.
+            nixos-rebuild switch --store-path "$new" --diff >"$tmp/switch" 2>&1 || switched=false
+        fi
     fi
     installed=$(realpath "$profile")
     if [[ $installed == "$new" ]] && ! cmp -s "$tmp/old" "$tmp/new"; then mv "$staged" "$file"; fi
     trap 'exit 130' INT
     trap 'exit 129' HUP
-    $switched && return
+    if $switched; then
+        [[ $2 == updated ]] || kernel_notice
+        return 0
+    fi
+    [[ ! -f $tmp/switch ]] || cat "$tmp/switch" >&2
     if [[ $installed != "$new" ]]; then
         fail "$1: not $2, because the new system could not be installed. The error is above. Nothing changed."
     else
@@ -269,7 +287,7 @@ change_apps() {
     mapfile -t names < <(printf '%s\n' "$@" | awk '{ name = $0; sub(/^pkgs\./, "", name) } !seen[name]++') # each once
     set -- "${names[@]}"
     [[ $command != *able ]] || set -- "${1%.enable}" # as the options are written
-    what=$* note= # for the messages
+    what=$* hints=() note= # for the messages
     cp "$flake/apps.nix" "$tmp/old" && cp "$tmp/old" "$tmp/new" || return
     if grep -q '^[^#]*/\*' "$tmp/old"; then # the list could be inside it
         fail "$flake/apps.nix has a block comment (/* */), which this command can't read. To change the file yourself, run: nuxos edit apps.nix"
@@ -326,28 +344,40 @@ change_apps() {
             $yes || confirm "Enable it? [y/N]" n || return
             lines=("  $what.enable = true;${package:+ # instead of the app $package}")
         fi
+        local options=
+        $yes && options="-y "
         for group in "${groups[@]}"; do
             if jq -e --arg g "$group" --arg u "$user" '.groups[$g].members | index($u)' "$tmp/answer" >/dev/null; then
                 echo "You're already in the group $group."
                 continue
             fi
-            echo "NixOS says: $(jq -r --arg g "$group" '.groups[$g].says' "$tmp/answer")"
-            echo "Members need no sudo for that, from their next login on. Every program you run then has the same right, which for some groups, such as docker, is as good as root."
+            if [[ $join ]] || ! $yes; then
+                echo
+                if [[ $what == virtualisation.docker && $group == docker ]]; then
+                    echo "The docker group lets you use Docker without sudo."
+                else
+                    jq -r --arg g "$group" '.groups[$g].says' "$tmp/answer"
+                fi
+                echo "With some groups, such as docker, any program you run could then
+take over the system without a password."
+            fi
             member="  users.groups.$group.members = [ \"${user:-YOUR_USER}\" ];"
             if $on && [[ $(settings "$what") != "$what" ]]; then
                 echo "This was enabled elsewhere. To join, run nuxos edit and add:"
                 echo "$member"
                 [[ ! $join ]] || return 1
-            elif [[ ! $join ]] && $yes; then
-                echo "To join: nuxos enable -y --join-group=$group $1"
-            elif [[ $join ]] || confirm "Join the group $group? [y/N]" n; then
+            elif [[ $join ]] || { ! $yes && confirm "Join the group $group? [y/N]" n; }; then
                 # The comment has `disable` take it out too. On the setting's own line, a formatter would split them.
                 lines+=("$member # with $what")
                 note=" You join the group $group at your next login."
+                hints=()
                 break
+            else
+                hints+=("To join $group: nuxos enable ${options}--join-group=$group $1")
             fi
         done
-        ((${#lines[@]})) || unchanged
+        ((${#lines[@]})) || { results+=("${hints[@]}"); unchanged; }
+        if ((${#groups[@]} == 1 && ${#hints[@]})) && [[ $user ]]; then note=" You're not in its group."; fi
         # Blank lines may follow. In a UTF-8 locale, grep would also skip a line that isn't valid UTF-8.
         insert "$(LC_ALL=C grep -an '[^[:space:]]' "$tmp/new" | tail -n1 | cut -d: -f1)" '}' "${lines[@]}"
         [[ ! $package ]] || drop "$package" # last, because insert looks for a difference
@@ -546,7 +576,10 @@ apply)
     if change_apps "$@"; then
         take_lock --nonblock
         installed_runs || exit # again, because a rollback may have run during the question
-        ! build_and_switch "$what" "${1%e}ed" apps.nix || results+=("$what: ${1%e}ed.$note")
+        if build_and_switch "$what" "${1%e}ed" apps.nix; then
+            if [[ $1 == enable ]]; then results+=("${2%.enable} is on.$note" "${hints[@]}")
+            else results+=("$what: ${1%e}ed.$note"); fi
+        fi
     else
         fail "Nothing changed."
     fi
@@ -562,10 +595,7 @@ exec {running}>&- # or a helper that Flatpak leaves behind would keep the lock
 update_flatpaks
 printf '\n'
 printf '%s\n' "${results[@]}"
-if ! [[ /run/booted-system/kernel -ef /run/current-system/kernel &&
-    /run/booted-system/kernel-modules -ef /run/current-system/kernel-modules ]]; then
-    echo "Restart to use the new kernel."
-fi
+kernel_notice
 # Only a hint, because firmware should never change unnoticed, and `fwupdmgr update` without a
 # terminal installs it without asking. Also without a terminal, fwupdmgr leaves out firmware that
 # needs a step by hand, so `script` gives it one. fwupd usually isn't running, and if D-Bus starts it
