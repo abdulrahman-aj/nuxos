@@ -2,7 +2,7 @@
 # run by the desktop suite in its session. Each case is in guest/apps.sh.
 for case, name in {
     "link": "an https link opens in the browser",
-    "pdf": "a PDF opens in the browser",
+    "pdf": "a PDF opens in the PDF viewer",
     "image": "an image opens in the image viewer",
     "text": "a text file opens in the text editor",
     "video": "a video opens in the video player",

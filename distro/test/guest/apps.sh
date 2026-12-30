@@ -46,7 +46,7 @@ check=$1
 case $check in
 # Nothing answers there, so this needs no internet: Firefox shows its error page.
 link) opens https://localhost/ firefox "Problem loading page" ;;
-pdf) opens $media/sample.pdf firefox "Test Page" ;;
+pdf) opens $media/sample.pdf org.gnome.Papers "Test Page" ;;
 image) opens $media/sample.png org.gnome.Loupe sample.png ;;
 text) opens $media/sample.txt org.gnome.TextEditor sample.txt ;;
 video) opens $media/sample.mp4 io.github.celluloid_player.Celluloid sample.mp4 ;;
