@@ -47,8 +47,7 @@
       users.users.tester = { isNormalUser = true; password = "nuxos-test"; extraGroups = [ "wheel" ]; };
       # Every sudo asks again, so a second one shows up as a second question.
       security.sudo.extraConfig = "Defaults timestamp_timeout=0";
-      environment.systemPackages = with pkgs; [ expect git jq nixfmt ntp ];
-      programs.fish = { enable = true; generateCompletions = false; }; # as `nuxos enable fish` does, without those from manuals
+      environment.systemPackages = with pkgs; [ expect git jq nixfmt ntp fish ]; # fish without programs.fish, as Home Manager installs it
       environment.etc."nuxos-test/update.exp".source = ./guest/update.exp;
       environment.etc."nuxos-test/tab.exp".source = ./guest/tab.exp;
       # An editor that waits for /tmp/edits, and saves the next line of that as a new file, as some do. It
