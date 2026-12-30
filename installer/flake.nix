@@ -23,7 +23,10 @@
       # KPMcore forgot their GPT types there (replace-nuxos.patch).
       calamaresPkgs = pkgs.extend (_: prev: {
         kdePackages = prev.kdePackages.overrideScope (_: kde: {
-          kpmcore = kde.kpmcore.overrideAttrs (old: { patches = (old.patches or [ ]) ++ [ ./calamares/kpmcore-copy-type.patch ]; });
+          kpmcore = kde.kpmcore.overrideAttrs (old: { patches = (old.patches or [ ]) ++ [
+            ./calamares/kpmcore-copy-type.patch
+            ./calamares/kpmcore-trim-root.patch
+          ]; });
         });
       });
       # On NuxOS's nixpkgs, so that the stick holds what the live and the installed system share once.

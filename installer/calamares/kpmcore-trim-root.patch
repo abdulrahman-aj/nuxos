@@ -1,0 +1,11 @@
+--- a/src/fs/luks2.cpp
++++ b/src/fs/luks2.cpp
+@@ -65,6 +65,8 @@
+                               { QStringLiteral("open"),
+                                 deviceNode,
+                                 suggestedMapperName(deviceNode) });
++    if (qEnvironmentVariableIsSet("NUXOS_INSTALLER_TRIM"))
++        openCmd.addArg(QStringLiteral("--allow-discards"));
+
+     if (!( openCmd.write(m_passphrase.toLocal8Bit() + '\n') && openCmd.start(-1)))
+         return false;
