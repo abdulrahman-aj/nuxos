@@ -48,6 +48,7 @@ let
         let
           extended = system.extendModules { modules = [ (lib.setAttrByPath (path name ++ [ "enable" ]) (lib.mkForce on)) ]; };
           c = extended.config;
+          groups = extended.options.users.groups;
           names = lib.concatMap builtins.attrNames;
           ports = kind: map toString c.networking.firewall."allowed${kind}Ports"
             ++ map (range: "${toString range.from}-${toString range.to}") c.networking.firewall."allowed${kind}PortRanges";
@@ -56,9 +57,10 @@ let
           "open TCP ports" = ports "TCP";
           "open UDP ports" = ports "UDP";
           "services" = names (with c.systemd; [ services sockets user.services user.sockets ]);
-          # Count definitions: the members line itself keeps a group around with the setting off.
-          "groups" = names (map (def: removeAttrs def.value (builtins.attrNames c.users.users))
-            extended.options.users.groups.definitionsWithLocations);
+          # Merge each definition separately to resolve mkIf on individual groups. A members
+          # line can keep the same group around even with the setting off.
+          "groups" = names (map (def: removeAttrs (groups.type.merge groups.loc [ def ]) (builtins.attrNames c.users.users))
+            groups.definitionsWithLocations);
           "programs with extra rights" = names [ c.security.wrappers ];
           "rules for devices" = map lib.getName c.services.udev.packages;
           "kernel modules" = c.boot.kernelModules;

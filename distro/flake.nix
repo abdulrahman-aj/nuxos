@@ -158,6 +158,11 @@
           # Its setting brings only the terminal version, so a wireshark in the list stays.
           assert let wireshark = enable "wireshark"; in wireshark.package == "" && wireshark.groups ? wireshark;
           assert builtins.attrNames (enable "incus").groups == [ "incus" "incus-admin" ];
+          # Lemurs enables seatd, but seatd doesn't create the seat group with this socket group.
+          # A group of the same name already on the machine mustn't be offered either.
+          assert let other = hostWith { services.seatd.group = "video"; users.groups.seat = { }; };
+            lemurs = (import ./modules/nuxos/lookup.nix other.nixosConfigurations.nuxos).enable "services.displayManager.lemurs";
+          in lemurs.ok && lemurs.groups == { } && !says "groups: seat" lemurs;
           assert let joined = hostWith { virtualisation.docker.enable = true; users.groups.docker.members = [ "nuxos" ]; };
             docker = (import ./modules/nuxos/lookup.nix joined.nixosConfigurations.nuxos).enable "docker";
           in docker.on && builtins.elem "nuxos" docker.groups.docker.members;
