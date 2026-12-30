@@ -140,7 +140,6 @@ rec {
     else builtins.seq (package name).drvPath {
       ok = true;
       text = [ "${name}: ${meta.description or "no description"}" ]
-        ++ lib.optional (meta ? mainProgram) "  starts with: ${meta.mainProgram}"
         ++ lib.optional (isThere installed name) "  The system has it already. This adds another copy, which may be the one that starts.";
     };
 
@@ -166,11 +165,10 @@ rec {
       ok = true;
       inherit setting on groups;
       package = if !on && isThere (changes.programs or [ ]) bare then bare else ""; # its own line would be a second copy
-      text = if on then [ "${setting}.enable is already on." ] else
-        [ "Adds: ${setting}.enable = true;" ] ++ lib.optional (changes != { }) "Brings:" ++ show changes
+      text = if on then [ "${name} is already on." ] else
+        [ "Turns on ${name}" ] ++ show (removeAttrs changes ([ "kernel modules" ] ++ lib.optional (groups != { }) "groups"))
         ++ lib.optional (!(changes ? programs) && try (isPackage bare) && !isThere installed bare)
-          "It adds no program. For that: nuxos add ${bare}"
-        ++ [ "More: https://wiki.nixos.org/w/index.php?search=${bare}" ];
+          "It adds no program. For that: nuxos add ${bare}";
     };
 
   # For a name that has no line in apps.nix.

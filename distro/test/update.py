@@ -55,12 +55,18 @@ def released():
     return machine.succeed("git -C /srv/work rev-parse HEAD").strip()
 
 
-def nuxos(command, answers="", cwd="/"):
-    """Run it as an ordinary user. Returns its status and its results, which come last."""
+def terminal(command, answers="", cwd="/"):
+    """Run it as an ordinary user and keep the whole conversation."""
     status, out = machine.execute(f"su - tester -c 'cd {cwd} && {NUXOS} \"{answers}\" {command}'")
     print(f"NUXOS {command} exit={status}\n{out}")
     assert out.count("password for") == 1, "asked for the password more than once, or never"
-    return status, out.replace("\r", "").strip().rsplit("\n\n", 1)[1].split("\n")
+    return status, out.replace("\r", "")
+
+
+def nuxos(command, answers="", cwd="/"):
+    """Return the status and the results, which come last."""
+    status, out = terminal(command, answers, cwd)
+    return status, out.strip().rsplit("\n\n", 1)[1].split("\n")
 
 
 def update(cwd="/"):
@@ -394,6 +400,24 @@ with subtest("Applying what was changed without nuxos edit, which doesn't update
     write(f"{HOST}/flake.nix", flake)
     assert nuxos("apply")[0] == 0
 
+with subtest("Applying a package change shows no package or unit lists"):
+    # The preceding test published next but left it out of the lock.
+    machine.succeed(f"nix flake update --flake {HOST}")
+    status, out = terminal("apply")
+    updated_to("next")
+    assert status == 0 and "nuxos-extra" not in out and "sysinit-reactivation.target" not in out, out
+
+with subtest("Open ports are known before deciding"), apps_stay():
+    status, out = terminal("enable openssh", "n")
+    assert status == 1 and "22" in out.split("[y/N]")[0] and "[y/N]" in out, out
+
+with subtest("A unit that fails to start during the switch stays visible"):
+    machine.succeed("touch /run/break-player")
+    status, out = terminal("add vlc")
+    machine.succeed("systemctl is-failed broken-player.service", "rm /run/break-player; systemctl reset-failed broken-player.service")
+    assert "broken-player.service" in out, (status, out)
+    assert nuxos("remove vlc")[0] == 0
+
 DOCKER = "  virtualisation.docker.enable = true;"
 
 with subtest("Tab completes what can come next, in Bash and in fish"):
@@ -519,8 +543,8 @@ with subtest("Joining a group ends with the setting, also after a formatter, and
     write(f"{HOST}/apps.nix", "\n".join(before).rstrip())
 
 with subtest("What can't be added: an app that doesn't build, and a file that a person wrote in another way"), apps_stay():
-    status, out = nuxos("add nobuild")
-    assert status == 1 and "could not be built. Nothing changed." in out[0], out
+    status, out = terminal("add nobuild")
+    assert status == 1 and "compiler missing" in out and "could not be built. Nothing changed." in out, out
     machine.succeed(f"cp {HOST}/apps.nix /tmp/apps.nix; sed -i 's/^  \\];/  ] ++ [ ];/' {HOST}/apps.nix")
     written = apps()
     status, out = nuxos("add vlc")
@@ -533,8 +557,8 @@ with subtest("What can't be added: an app that doesn't build, and a file that a 
 
 with subtest("Switching to a system with a new app fails: apps.nix goes with the installed one"):
     before = running(), machine.succeed(f"cat {HOST}/apps.nix")
-    status, out = nuxos("add badswitch")
-    assert status == 1 and "added in the installed system, but switching to it failed" in out[0], out
+    status, out = terminal("add badswitch")
+    assert status == 1 and "activation broke" in out and "added in the installed system, but switching to it failed" in out, out
     assert running() == before[0] and "    badswitch" in apps()
     assert machine.succeed(f"cat {PROFILE}/apps.nix") == machine.succeed(f"cat {HOST}/apps.nix")
     write(f"{HOST}/apps.nix", before[1].rstrip("\n"))

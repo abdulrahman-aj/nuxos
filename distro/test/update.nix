@@ -15,7 +15,7 @@
       # What `lib.host` in flake.nix adds to a system: its lock, here with personal.nix and apps.nix too.
       withLock = pkgs.writeShellScript "with-lock" ''
         PATH=${lib.makeBinPath (with pkgs; [ coreutils gnugrep gnused findutils ])}
-        [[ $apps != *nobuild* ]] || exit 1
+        [[ $apps != *nobuild* ]] || { echo "compiler missing" >&2; exit 1; }
         cp -a $1 $out
         [ -d $1 ] || exit 0
         chmod -R u+w $out
@@ -36,6 +36,12 @@
       nix.settings = { experimental-features = [ "nix-command" "flakes" ]; substituters = lib.mkForce [ ]; };
       nix.enable = true; # off in test VMs, as is the next one
       system.switch.enable = true;
+      systemd.services.broken-player = {
+        wantedBy = [ "sysinit-reactivation.target" ];
+        before = [ "sysinit-reactivation.target" ];
+        unitConfig.ConditionPathExists = "/run/break-player";
+        serviceConfig = { Type = "oneshot"; ExecStart = "${pkgs.coreutils}/bin/false"; };
+      };
       # Only remembers the default, which update.py then starts, unless "/boot is full". A real boot loader would need a disk
       # image with the whole system. test/generations.nix has one.
       boot.loader.external = { enable = true; installHook = pkgs.writeShellScript "boot-loader" "[ ! -e /var/boot-full ] && echo $1 >/var/boot-default"; };
