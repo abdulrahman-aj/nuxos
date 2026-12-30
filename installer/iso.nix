@@ -185,8 +185,11 @@ in
         paths = [ final.calamares ];
         nativeBuildInputs = [ final.makeWrapper ];
         postBuild = ''
+          # Let mkfs.ext4 trim the new root through LUKS2, as the installed system does weekly.
+          # Only here: the live desktop's partition manager uses the same KPMcore.
           # QT_NO_SYNTHESIZED_BOLD: as in distro/modules/nuxos/desktop.nix, whose settings pkexec drops.
           wrapProgram $out/bin/calamares \
+            --set NUXOS_INSTALLER_TRIM 1 \
             --set QT_NO_SYNTHESIZED_BOLD 1 \
             --prefix XDG_DATA_DIRS : ${final.calamares-nixos-extensions}/share \
             --prefix XDG_CONFIG_DIRS : ${final.calamares-nixos-extensions}/etc \

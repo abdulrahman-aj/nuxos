@@ -253,9 +253,17 @@ def not_an_esp(t):
 @short
 def unfinished(t):
     """Replace what an install into 31 GiB left when it stopped before making filesystems."""
-    t.make("unfinished")
+    t.make("other", "unfinished")
+    # A used block well inside the old root. QEMU unmaps discarded blocks in the raw image.
+    old = next(p for p in disks.table(t.disks[-1]) if p["name"] == "nuxos-root")
+    at = (old["start"] + old["size"] // 2) * 512
+    with open(t.disks[-1], "r+b") as f:
+        f.seek(at)
+        f.write(b"x" * 4096)
     t.replaced = ["nuxos-boot", "nuxos-root"]
     t.install(replace="nuxos-root", until_layout=True)
+    with open(t.disks[-1], "rb") as f:
+        t.check("the new encrypted root discarded the old data", disks.next_data(f, at) > at)
 
 
 @short
