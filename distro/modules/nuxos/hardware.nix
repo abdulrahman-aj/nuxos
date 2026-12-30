@@ -35,4 +35,12 @@
     match-device = "driver:rtw89_8852cu";
     "wifi.powersave" = 2;
   };
+
+  # Lofree keyboards pose as Apple's, and hid_apple doesn't know them as clones, so F1-F12 would be
+  # media keys. The option is for the whole driver: an Apple keyboard beside a Lofree gets F keys, too.
+  # Only from the kernel's default, 3, so a host can set another value. hid-apple.c knows clones by
+  # name: remove this once it lists the Flow84, too.
+  services.udev.extraRules = ''
+    ACTION=="add|bind", SUBSYSTEM=="hid", DRIVER=="apple", ENV{HID_NAME}=="*Lofree*", ATTR{[module/hid_apple]parameters/fnmode}=="3", ATTR{[module/hid_apple]parameters/fnmode}="2"
+  '';
 }
