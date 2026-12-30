@@ -109,8 +109,10 @@ update:1 | rollback:1 | apply:1 | enable:2 | disable:2 | add:[!1]* | add:1?* | r
 *)
     echo "usage: nuxos update         update the system and Flatpak apps
        nuxos rollback       go back to the version before, or stay on one started from the boot menu
-       nuxos add NAME...    add apps and other programs, and nuxos remove NAME... takes them out
-       nuxos enable NAME    have NixOS set something up, such as docker, and nuxos disable NAME undoes it
+       nuxos add NAME...    add apps and other programs
+       nuxos remove NAME... take out what you added
+       nuxos enable NAME    have NixOS set something up, such as docker
+       nuxos disable NAME   undo what enable did
        nuxos run NAME [ARGUMENTS]...  start a program without installing it
        nuxos shell NAME...  open a shell that has these programs, until you type exit
        nuxos edit [FILE]    change personal.nix, or another file in /etc/nixos, and apply it
