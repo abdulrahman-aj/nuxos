@@ -1,0 +1,11 @@
+--- a/src/modules/keyboard/keyboardwidget/keyboardglobal.cpp
++++ b/src/modules/keyboard/keyboardwidget/keyboardglobal.cpp
+@@ -196,6 +196,8 @@
+         }
+     }
+ 
++    // A placeholder for a file of the user's own, which this system doesn't have.
++    layouts.remove( "custom" );
+     return layouts;
+ }
+ 

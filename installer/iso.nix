@@ -182,6 +182,9 @@ in
           # were typed with: if Next follows the choice of a layout at once, or if the user goes back
           # and chooses another. Now Next waits for the choice, and a changed layout empties the fields.
           ./calamares/keyboard-of-the-passwords.patch
+          # Without it, the wizard offers "A user-defined custom Layout". The install then fails on the
+          # console's keymap, after it has erased the disk.
+          ./calamares/no-custom-layout.patch
         ];
       });
       # nixpkgs' calamares-nixos, but wrapping the built Calamares instead of overriding it,

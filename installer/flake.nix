@@ -108,9 +108,9 @@
           touch $out
         '';
         # Installing from the ISO needs no network. Building only this one shows what each machine needs.
-        offline = import ./test/offline { inherit pkgs; host = distroHost; inherit (installer.config.isoImage) storeContents; };
-        # Evaluates the configuration.nix written from NuxOS's template, with real Nix.
-        nuxosconfig = pkgs.runCommand "nuxosconfig-tests" { nativeBuildInputs = [ pkgs.python3 pkgs.nix ]; } ''
+        offline = import ./test/offline { inherit pkgs; nix = installer.config.nix.package; host = distroHost; inherit (installer.config.isoImage) storeContents; };
+        # Evaluates the configuration.nix written from NuxOS's template, with the ISO's own Nix.
+        nuxosconfig = pkgs.runCommand "nuxosconfig-tests" { nativeBuildInputs = [ pkgs.python3 installer.config.nix.package ]; } ''
           export NIX_STATE_DIR=$TMPDIR/state NIX_CONF_DIR=$TMPDIR
           python3 -I ${./test/test_nuxosconfig.py} ${./calamares}/nuxosconfig ${hostFlake}
           touch $out

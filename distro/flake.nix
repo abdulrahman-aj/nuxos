@@ -17,6 +17,12 @@
         sed -i 's/^  # networking/  networking/' $out/personal.nix
         cp ${./flake.lock} $out/flake.lock
       '') [ ];
+      # The /etc/nixos that bench/try.sh gives its VM: NuxOS is the checkout, which the VM has in /nuxos.
+      tryNixos = pkgs.runCommand "try-nixos" { } ''
+        cp -r --no-preserve=mode ${./templates/host} $out
+        substituteInPlace $out/flake.nix --replace-fail @nuxosUrl@ path:/nuxos \
+          --replace-fail './. [ ]' './. [ nuxos.nixosModules.try ]'
+      '';
       # The same host renamed, as the installer does when the user picks a hostname.
       renamed = hostWith { networking.hostName = nixpkgs.lib.mkForce "nuxos-test"; };
       # The same host with what the installer adds for a laptop with an NVIDIA card.
@@ -30,6 +36,8 @@
     in
     {
       nixosModules.default = ./modules/nuxos;
+      # The VM of bench/try.sh. Its store has NuxOS's source too, or a changed checkout would stop `nuxos add` there.
+      nixosModules.try = { imports = [ ./bench/try.nix ]; virtualisation.additionalPaths = [ self ]; };
 
       # The outputs of a machine's flake.nix, from the folder it's in and a list of more modules.
       # Updates never change that file, so this must keep working for the ones already installed.
@@ -42,6 +50,8 @@
               (dir + "/hardware-configuration.nix")
               (dir + "/configuration.nix")
               {
+                # The exact NuxOS to approve, even if testing has moved since the last update.
+                system.configurationRevision = nixpkgs.lib.mkDefault (self.rev or null);
                 # The installer mounts the existing ESP at /efi for the boot loader alone and puts
                 # kernels on a separate XBOOTLDR partition at /boot, so a small Windows ESP suffices.
                 boot.loader.efi.efiSysMountPoint = nixpkgs.lib.mkDefault "/efi";
@@ -73,13 +83,13 @@
         in {
           dev-vm = vm.driver;
           dev-vm-system = vm.nodes.machine.system.build.toplevel;
-          # The host template in a window (bench/try.sh), and what that needs to boot an ISO.
-          try = (host.nixosConfigurations.nuxos.extendModules { modules = [ ./bench/try.nix ]; }).config.system.build.vm;
+          try-nixos = tryNixos;
+          # What bench/try.sh needs to boot an ISO.
           try-tools = pkgs.symlinkJoin { name = "try-tools"; paths = [ pkgs.qemu_kvm pkgs.OVMF.fd ]; };
         };
 
       # The suites that need a GPU, so they can't run in the Nix sandbox as checks.
-      # This is the only list of them: bench/run-suites.sh and the weekly update run all that's here.
+      # This is the only list of them: bench/run-suites.sh and the nightly update run all that's here.
       # A suite that hangs stops after 40 minutes, twice what one took on a slow CI runner.
       suites.x86_64-linux = builtins.mapAttrs (_: test: runTest {
         imports = [ test ];
@@ -127,6 +137,10 @@
           assert personal.nixosConfigurations.nuxos.config.networking.firewall.allowedTCPPorts == [ 3000 ];
           assert personal.nixosConfigurations.nuxos.config.environment.etc."nuxos/flake.lock".text == builtins.readFile ./flake.lock;
           builtins.seq t.pkgs.vscode.drvPath t.config.system.build.toplevel;
+        # `make try` still finds its places in the template and in NixOS's VM module.
+        try =
+          let vm = ((import "${tryNixos}/flake.nix").outputs { nuxos = self; }).nixosConfigurations.nuxos.config.system.build.vm;
+          in builtins.seq vm.drvPath pkgs.emptyFile;
         # What the commands for apps find out about real names. test/update.nix has the rest.
         lookup =
           let

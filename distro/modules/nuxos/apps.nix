@@ -32,6 +32,10 @@ in
   # because it would then win over a viewer the user installed instead of ours.
   xdg.mime.addedAssociations = lib.genAttrs (firefoxImages ++ firefoxMedia) (_: "firefox.desktop");
 
+  # Lets the Quick Capture plugin in Dux record the screen. The plugin also needs the ffmpeg in
+  # desktop.nix: to say that a recording is saved, to mix the microphone with the sound, for GIFs.
+  programs.gpu-screen-recorder.enable = lib.mkDefault true;
+
   # CUPS starts when something prints. Avahi finds network printers; it publishes nothing
   # by default, but its firewall opening (UDP 5353) must stay, because printers answer by
   # multicast, which connection tracking doesn't count as a reply.

@@ -62,16 +62,19 @@ def short(f):
 @scenario
 def erase(t):
     """Erase a blank disk, downloading only from cache.nixos.org as users do. Then update to a
-    NuxOS that changes the system, and roll back."""
+    NuxOS that changes the system, start the version before from the boot menu, and stay on it."""
     t.make("blank")
     t.install(erase=True, upstream=True)
     t.boot()
-    first = t.system()
+    first, lock = t.system(), t.lock()
     t.session(update=True)  # its last steps update the lock and switch
     t.boot("updated")
     t.check("the updated system starts by default", t.system() != first and t.newer(), t.system())
     t.boot("rolled-back", entry=1)
     t.check("the boot menu starts the previous generation", t.system() == first and not t.newer(), t.system())
+    rc, out = t.vm.shell("nuxos rollback")
+    t.boot("after-rollback")
+    t.check("after nuxos rollback it starts by default, with its flake.lock", rc == 0 and t.system() == first and t.lock() == lock, out)
 
 
 @scenario
@@ -313,6 +316,8 @@ def keyboard_change(t):
         t.find("label", page)
     t.pick(1, "Albanian")  # Arabic is in sight then, and paging to it would try other layouts
     time.sleep(2)
+    offered = [n["name"] for n in t.ui() if n["role"] == "list item"]
+    t.check("no layout is offered that can't be installed", not any("custom" in name for name in offered), offered)
     arabic, forward = t.find("list item", "Arabic"), t.find("button", "Next")
     for spot in (arabic, forward):
         t.vm.click(spot["x"], spot["y"])
@@ -807,23 +812,32 @@ class Test:
         self.vm.stop()
         self.undamaged()
 
+    def output(self, command):
+        rc, out = self.vm.shell(command)
+        if rc:
+            raise Failed(f"{command}: {out}")
+        return out
+
     def system(self):
-        return self.vm.shell("readlink -f /run/current-system")[1].strip()
+        return self.output("readlink -e /run/current-system").strip()
+
+    def lock(self):
+        return self.output("cat /etc/nixos/flake.lock")
 
     def newer(self):
         """Whether the fixture's newer NuxOS runs (test/serve-nuxos.sh)."""
         return self.vm.shell("[ -e /etc/nuxos-fixture ]")[0] == 0
 
-    def niri(self, what):
-        """Niri's answer, or None while it isn't listening yet."""
-        rc, out = self.vm.shell(f"runuser -u {LOGIN} -- env NIRI_SOCKET=$(ls /run/user/*/niri.*.sock) niri msg --json {what}")
+    def niri(self, what, user=LOGIN):
+        """The answer of that user's Niri, or None while it isn't listening yet."""
+        rc, out = self.vm.shell(f"runuser -u {user} -- env NIRI_SOCKET=$(ls /run/user/$(id -u {user})/niri.*.sock) niri msg --json {what}")
         return json.loads(out) if rc == 0 else None
 
     def login(self):
         vm = self.vm
         session = f"loginctl list-sessions --no-legend | grep -q ' {LOGIN} .*seat0' && pgrep -u {LOGIN} niri"
-        until("greeter", lambda: vm.shell("pgrep -u dms-greeter quickshell")[0] == 0, 180)
-        time.sleep(4)  # it draws and loads its users
+        until("greeter", lambda: self.niri("layers", "dms-greeter"), 180)  # it is on the screen once it is a layer
+        time.sleep(4)  # it stays black until it has loaded its users, or for 3 seconds
 
         def attempt():
             # The first click opens the list of users, and the second picks the only one.

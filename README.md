@@ -55,8 +55,9 @@ unlock the disk. Alt+Shift switches.
 On an x86-64 Linux desktop with KVM and Nix with flakes enabled, `make try` builds this checkout and opens it in a virtual
 machine, as a new user finds it. The terminal shows the password and the keys that give the window Super.
 
-- **Your changes stay** in `~/.local/share/nuxos/try/disk.qcow2`. `make try-fresh` deletes that disk and starts over.
-- **Memory:** the machine gets 2 to 4 GiB, and doesn't start with less than 3 GiB free. The installer needs 4, so 5 free.
+- **The `nuxos` commands work.** `nuxos update` takes your checkout as it is now. Restarting closes the window, and the next `make try` starts with your checkout again, so `nuxos rollback` doesn't last.
+- **Your changes stay** in `~/.local/share/nuxos/try`: the disk, and in `nixos` the machine's `/etc/nixos`. `make try-fresh` deletes both and starts over, which also helps if the machine no longer starts after a garbage collection.
+- **Memory:** the machine gets 3 or 4 GiB, and doesn't start with less than 4 GiB free. The installer needs 4, so 5 free.
 - **The clipboard** is shared, for text only. Suspend is off, because the screen would stay black.
 
 `make try-installer` does the same with the installer, on a disk of its own. It's built from this checkout, but installs
@@ -77,7 +78,7 @@ change before it asks. When you `nuxos add` something that needs this, it tells 
 
 - **Where it's written:** each of these is one line in `/etc/nixos/apps.nix`, a file that you can also change yourself with `nuxos edit apps.nix`. The apps NuxOS comes with, such as Firefox, are lines there too.
 - **Without installing:** `nuxos run cowsay hello` starts a program once, and `nuxos shell nodejs python3` opens a shell that has these until you type `exit`. Neither needs a password.
-- **Tab** completes the names of apps and settings, in Bash and in fish. To get fish: `nuxos enable fish`.
+- **Tab** completes the names of apps and settings, in Bash and in fish. To get fish: `nuxos enable fish`. To have it as your shell from the next login on, also add `users.defaultUserShell = pkgs.fish;` with `nuxos edit`, because the next change to the system undoes `chsh`.
 - **If something fails,** the file and your system stay as they were. If the new system got installed but couldn't be switched to, it says so.
 - **For developers:** `nuxos add nodejs gcc gnumake` is a start. `npm install -g` and the installers of coding agents then work as on other distros.
 - **Apps from Flathub** come from Bazaar instead, which doesn't touch that file.
@@ -140,9 +141,13 @@ When NuxOS has an update, one notification tells you, and nothing installs by it
 its programs have had no updates for 45 days. To turn both off, run `nuxos edit` and add
 `systemd.user.timers.nuxos-update-notice.enable = false;`.
 
-Updates come from the branch `release`. Every Monday GitHub takes `main` with the newest packages
-from nixos-unstable, and moves `release` to it only if every check passes
-(`.github/workflows/weekly.yml`). If one fails, nothing changes, and Wednesday tries again.
+Every night GitHub checks what's new on `main` and in nixos-unstable. If every check passes,
+the update goes to `testing`. Installed machines follow `release`, which gets the update only
+after the maintainer has tried it and approved it.
+
+To try updates early, change `ref=release` to `ref=testing` on the `inputs.nuxos.url` line
+in `/etc/nixos/flake.nix`, then run `nuxos update`. Change it back and run `nuxos update`
+again to install the latest approved version, even if it's older.
 
 ## Hibernation
 
@@ -197,15 +202,16 @@ On a laptop where the installer set up two GPUs, `nvidia-offload PROGRAM` runs a
 These need an x86-64 Linux with KVM, a graphics card (`/dev/dri/renderD128`) and Nix with flakes enabled.
 
 - **`nix flake check ./distro`** runs the quick checks.
+- **`distro/test/old-home.sh`** checks that an update to your checkout keeps the desktop of the released NuxOS working.
 - **`make suites SUITE=desktop`** runs one VM suite, and `make suites` all of them. Logs and screenshots go to `out/`.
 - **`make dev-vm ARGS=start`** keeps a machine running to try one change after another. `distro/bench/dev-vm.sh` explains the rest.
 - **The installer** has its own tests, described in [its README](installer/README.md).
 
 To try your checkout on an installed NuxOS, run `sudo nixos-rebuild switch --override-input nuxos "git+file:///path/to/nuxos?dir=distro"`.
 That switches to it without pushing or changing `flake.lock`. New files need `git add` first. The next
-`nuxos update` goes back to the released version.
+`nuxos update` goes back to the branch your machine follows.
 
-GitHub runs the quick checks and the `desktop` suite on every pull request, but nothing for one that only changes the installer or the docs.
+GitHub runs the quick checks and the `desktop` suite on every pull request, except one that only changes the installer or the docs. One that changes the installer runs the installer's quick checks.
 
 ## License
 
