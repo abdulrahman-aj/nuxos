@@ -177,13 +177,23 @@ To get a file back: `install -m644 /etc/nuxos/skel/FILE ~/FILE`, with a path fro
 ## NVIDIA cards
 
 The installer sets up NVIDIA's driver for RTX and GTX 16xx cards, and for others of the Turing generation
-or newer, such as the MX450, with the line `services.xserver.videoDrivers = [ "nvidia" ];` in
-`/etc/nixos/configuration.nix`. Before you put in such a card, add that line. Before you replace one with
-any other card, delete it. If you added the lines below for an older card, delete those too. Then run
-`sudo nixos-rebuild boot` and shut down.
+or newer, such as the MX450. It does that once, so tell NuxOS yourself **before you change the card**.
+This line in `/etc/nixos/configuration.nix` stands for NVIDIA's driver:
 
-Every other NVIDIA card runs on nouveau, the basic driver that comes with Linux. For a GTX 750, 9xx or
-10xx, NVIDIA has a faster one. To use it, add these lines to `/etc/nixos/personal.nix`, run
+```nix
+services.xserver.videoDrivers = [ "nvidia" ];
+```
+
+| The new card | What to do |
+|---|---|
+| An NVIDIA card from the list above | Add the line if it isn't there. Without it the card runs on nouveau, the basic driver that comes with Linux, which is slower in games. |
+| Any other card | Delete the line, or the screen can stay black with an older NVIDIA card. |
+
+In both cases, also delete the lines below if you added them for an older card. Then run
+`sudo nixos-rebuild boot`, shut down and change the card. If the screen stays black, put the old card
+back and do these steps first.
+
+Older NVIDIA cards run on nouveau. For a GTX 750, 9xx or 10xx, NVIDIA has a faster driver. To use it, add these lines to `/etc/nixos/personal.nix`, run
 `sudo nixos-rebuild boot` and restart:
 
 ```nix
