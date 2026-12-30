@@ -18,6 +18,9 @@ in
       installShellCompletion --cmd nuxos --bash ${./completion.bash} --fish ${./completion.fish}
     '')
   ];
+  # NixOS links these only with programs.fish.enable. A fish from Home Manager or `nuxos add` looks here,
+  # too, and would complete neither `nuxos` nor any other program of the system.
+  environment.pathsToLink = lib.optional config.programs.fish.vendor.completions.enable "/share/fish/vendor_completions.d";
   # How many systems this one's boot menu offers, or 0 for all, because `nuxos rollback` has an old system write the menu.
   environment.etc."nuxos/menu-limit".text = toString (lib.defaultTo 0 config.boot.loader.systemd-boot.configurationLimit);
   services.fwupd.enable = lib.mkDefault true; # `nuxos update` tells about new firmware
