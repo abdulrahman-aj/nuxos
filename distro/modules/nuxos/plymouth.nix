@@ -30,7 +30,9 @@ in
       # 640x480, 800x600 or 1024x768.
       extraConfig = "UseSimpledrm=2";
     };
-    boot.kernelParams = lib.mkIf plymouth.enable [ "quiet" ];
+    # Ask the EFI stub for the largest picture the firmware offers. Put this first so a
+    # resolution in personal.nix or at the end of the line in the boot menu wins.
+    boot.kernelParams = lib.mkIf plymouth.enable (lib.mkBefore [ "quiet" "video=efifb:auto" ]);
     console.packages = lib.mkIf rename [ (pkgs.runCommand "console-keymap" { } ''
       install -Dm444 ${made} $out/share/keymaps/${lib.escapeShellArg keyMap}.map
     '') ];
