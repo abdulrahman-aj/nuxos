@@ -15,19 +15,25 @@ let
       environment = { systemPackages = empty [ ]; shells = empty [ ]; };
       networking.firewall = lib.genAttrs [ "allowedTCPPorts" "allowedUDPPorts" "allowedTCPPortRanges" "allowedUDPPortRanges" ] (_: empty [ ]);
       systemd = { services = empty { }; sockets = empty { }; user = { services = empty { }; sockets = empty { }; }; };
-      users = { users = empty { }; groups = empty { }; };
+      users = { users = empty { }; groups = lib.mkOption { default = { }; type = lib.types.attrsOf lib.types.attrs; }; };
       security.wrappers = empty { };
       services = { udev.packages = empty [ ]; printing.enable = empty true; };
       boot.kernelModules = empty [ ];
       hardware.graphics.enable32Bit = empty false;
       virtualisation.docker.enable = lib.mkOption { default = false; description = "Docker. Users in the \"docker\" group can use it."; };
+      virtualisation.incus.enable = lib.mkEnableOption "Incus. The incus group can use it. The incus-admin group can administer it";
       system.build = empty { };
     };
-    config = lib.mkIf config.virtualisation.docker.enable {
-      environment.systemPackages = [ pkgs.docker ];
-      systemd.services.docker = { };
-      users.groups.docker = { };
-    };
+    config = lib.mkMerge [
+      (lib.mkIf config.virtualisation.docker.enable {
+        environment.systemPackages = [ pkgs.docker ];
+        systemd.services.docker = { };
+        users.groups.docker = { };
+      })
+      (lib.mkIf config.virtualisation.incus.enable {
+        users.groups = { incus = { }; incus-admin = { }; };
+      })
+    ];
   };
 in
 lib.evalModules { modules = [ nixos { _module.args.pkgs = pkgs; } ] ++ modules; } // { inherit pkgs; }

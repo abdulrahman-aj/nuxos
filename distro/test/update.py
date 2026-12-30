@@ -1,5 +1,6 @@
 # Suite for the `nuxos` command (test/update.nix).
 import contextlib
+import json
 import os
 import time
 
@@ -398,6 +399,8 @@ DOCKER = "  virtualisation.docker.enable = true;"
 with subtest("Tab completes what can come next, in Bash and in fish"):
     machine.succeed(f"cp {HOST}/apps.nix /tmp/apps.nix; sed -i '$i {DOCKER}' {HOST}/apps.nix")
     for typed, completed in {"ro": "rollback", "ap": "apply", "add git ripgrep-a": "add git ripgrep-all", "remove firef": "remove firefox", "enable openss": "enable openssh",
+                             "add vlc --ye": "add vlc --yes", "enable -y --join-group=docker dock": "enable -y --join-group=docker docker",
+                             "enable docker --j": "enable docker --join-group=",
                              "disable do": "disable docker", "disable virt": "disable virtualisation.docker", "edit pers": "edit personal.nix", "run ripgrep-a": "run ripgrep-all",
                              "run hello /etc/nuxos-test/ta": "run hello /etc/nuxos-test/tab.exp", "shell ripgrep-a": "shell ripgrep-all"}.items():
         for shell in ("bash", "fish"):
@@ -421,7 +424,10 @@ with subtest("Adding and removing apps changes whole lines of apps.nix, and noth
     changed_apps("remove vlc", took=["    vlc # mine"])
     with apps_stay():
         assert nuxos("add vlc", "n") == (1, ["Nothing changed."])
-        assert machine.execute("nuxos add vlc </dev/null")[0] == 1  # no answer isn't a yes
+        for command in ("add vlc", "enable docker"):
+            for prefix in ("</dev/null", "yes |"):
+                status, out = machine.execute(f"{prefix} nuxos {command} 2>&1")
+                assert status == 1 and "-y" in out, (command, prefix, out)
         assert nuxos("add ripgrep") == (0, ["ripgrep is in your apps already.", "Nothing changed."])
         for command, says in {"remove vlc": "vlc has no line in your list",
                               "remove firefox.enable": "firefox.enable has no line in your list",
@@ -431,6 +437,47 @@ with subtest("Adding and removing apps changes whole lines of apps.nix, and noth
 
     assert changed_apps("add ripgrep vlc", added=["    vlc"]) == ["ripgrep is in your apps already.", "vlc: added."]
     changed_apps("remove vlc", took=["    vlc"])
+
+def groups():
+    """Group memberships in the configuration that was switched to."""
+    machine.succeed(f"cmp /run/current-system/apps.nix {HOST}/apps.nix")
+    return json.loads(machine.succeed(f"nix eval --json {HOST}#nixosConfigurations.nuxos.config.users.groups"))
+
+
+with subtest("A script can add and enable, but only join the group it names"):
+    before = apps()
+    for command in ("add -y vlc", "add vlc --yes"):
+        machine.succeed(f"nuxos {command} </dev/null", "nuxos remove vlc")
+    join = "nuxos enable -y --join-group=docker docker"
+    with apps_stay():
+        assert machine.execute(join)[0] == 1  # root, no calling user
+        assert nuxos("enable -y docker --join-group=wheel")[0] == 1
+        assert nuxos("enable --join-group=docker docker")[0] == 1  # still asks about enabling
+        for command in ("add -z vlc", "enable docker --join-group", "add --join-group=docker docker"):
+            assert machine.execute(f"nuxos {command}")[0] == 2
+    out = machine.succeed("SUDO_USER=tester nuxos enable docker --yes </dev/null")
+    assert join in out and groups()["docker"] == {}, out
+    machine.succeed(f"SUDO_USER=tester {join} </dev/null")
+    assert groups()["docker"]["members"] == ["tester"]
+    with apps_stay():
+        for command in ("nuxos enable -y docker", join):
+            machine.succeed(f"SUDO_USER=tester flock /run/nuxos-update.lock {command}")
+    assert nuxos("disable docker")[0] == 0 and "docker" not in groups() and apps() == before
+    assert nuxos("enable docker --join-group=docker", "y")[0] == 0
+    assert groups()["docker"]["members"] == ["tester"]
+    assert nuxos("disable docker")[0] == 0
+
+with subtest("Incus offers both groups, and joining one never grants the other"):
+    out = machine.succeed("SUDO_USER=tester nuxos enable -y incus")
+    for group in ("incus", "incus-admin"):
+        assert f"--join-group={group} incus" in out and groups()[group] == {}, out
+    for _ in range(2):
+        assert nuxos("enable incus -y --join-group=incus")[0] == 0
+        assert groups()["incus"]["members"] == ["tester"] and groups()["incus-admin"] == {}
+    assert nuxos("disable incus")[0] == 0
+    assert nuxos("enable incus", "y n y")[0] == 0
+    assert groups()["incus"] == {} and groups()["incus-admin"]["members"] == ["tester"]
+    assert nuxos("disable incus")[0] == 0
 
 with subtest("Setting something up, which replaces the app and takes its group along"):
     with apps_stay():
@@ -574,14 +621,14 @@ with subtest("Going back from a change of the user's own"):
     changed = running()
     assert changed != first
     # Meanwhile an `add` waits for its answer, and must not cancel the rollback when it gets a yes.
-    machine.succeed(f"mkfifo /tmp/answer; (exec 3<>/tmp/answer; {AS_SUDO} nuxos add oldapp <&3 >/tmp/add-out 2>&1) >&2 &")
-    machine.wait_until_succeeds("grep 'The app oldapp' /tmp/add-out", timeout=60)
+    machine.succeed(f"touch /tmp/hold-answer; su - tester -c '{NUXOS} y add oldapp' >/tmp/add-out 2>&1 &")
+    machine.wait_until_succeeds("grep 'Add to your apps' /tmp/add-out", timeout=60)
     # And so does an edit, whose text must not get lost.
     machine.succeed(f"rm -f /tmp/editors /tmp/edits /tmp/first-status; (su - tester -c '{NUXOS} \"\" edit' >/tmp/first 2>&1 && echo 0 || echo $?) >/tmp/first-status &")
     machine.wait_until_succeeds("test -e /tmp/editors", timeout=60)
     status, out = nuxos("rollback")
     assert status == 0 and "System: rolled back to the version installed on 20" in out[0] and "NuxOS itself stays the same" in out[1] and "stay as they are" in out[2], out
-    machine.succeed("echo y >/tmp/answer")
+    machine.succeed("rm /tmp/hold-answer")
     machine.wait_until_succeeds("grep \"can't be applied now\" /tmp/add-out", timeout=60)
     save(["{ } # during the rollback"])
     machine.wait_until_succeeds("test -s /tmp/first-status", timeout=60)

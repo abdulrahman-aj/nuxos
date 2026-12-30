@@ -46,7 +46,8 @@ let
     let
       facts = on:
         let
-          c = (system.extendModules { modules = [ (lib.setAttrByPath (path name ++ [ "enable" ]) (lib.mkForce on)) ]; }).config;
+          extended = system.extendModules { modules = [ (lib.setAttrByPath (path name ++ [ "enable" ]) (lib.mkForce on)) ]; };
+          c = extended.config;
           names = lib.concatMap builtins.attrNames;
           ports = kind: map toString c.networking.firewall."allowed${kind}Ports"
             ++ map (range: "${toString range.from}-${toString range.to}") c.networking.firewall."allowed${kind}PortRanges";
@@ -55,7 +56,9 @@ let
           "open TCP ports" = ports "TCP";
           "open UDP ports" = ports "UDP";
           "services" = names (with c.systemd; [ services sockets user.services user.sockets ]);
-          "groups" = names [ (removeAttrs c.users.groups (builtins.attrNames c.users.users)) ]; # not a service's own
+          # Count definitions: the members line itself keeps a group around with the setting off.
+          "groups" = names (map (def: removeAttrs def.value (builtins.attrNames c.users.users))
+            extended.options.users.groups.definitionsWithLocations);
           "programs with extra rights" = names [ c.security.wrappers ];
           "rules for devices" = map lib.getName c.services.udev.packages;
           "kernel modules" = c.boot.kernelModules;
@@ -146,22 +149,23 @@ rec {
       setting = lib.head found;
       changes = brings setting;
       bare = last setting;
-      # One to join: new and named as a group in the setting's description.
+      on = isOn setting;
+      # A group to join must also be named in the setting's description.
       description = lib.replaceStrings [ "\n" "e.g. " "{command}" ] [ " " "such as " "" ] (let text = (option setting).description or ""; in text.text or text);
       sentence = group: lib.findFirst (part: builtins.match ".*(^|[^a-z])(${group}[^a-z]{1,3}group|groups? [^a-z]?${group}([^a-z-]|$)).*" part != null)
         null (lib.splitString ". " description);
-      group = lib.findFirst (group: sentence group != null) null (changes.groups or [ ]);
+      groups = lib.genAttrs (builtins.filter (group: sentence group != null) (changes.groups or [ ]))
+        (group: { says = sentence group; members = config.users.groups.${group}.members or [ ]; });
     in
     if found == [ ] then stop ([ "NixOS has no setting called ${name}.${lib.optionalString (others != [ ]) " Similar:"}" ] ++ map (other: "  nuxos enable ${other}") others
       ++ lib.optional (try (isPackage name)) "To add the program: nuxos add ${name}")
     else if lib.length found > 1 then stop ([ "NixOS has several settings called ${name}:" ] ++ map (other: "  nuxos enable ${other}") found)
-    else if isOn setting then stop [ "${setting}.enable is already on." ]
     else {
       ok = true;
-      inherit setting;
-      package = if isThere (changes.programs or [ ]) bare then bare else ""; # its own line would be a second copy
-      group = lib.optionalAttrs (group != null) { name = group; says = sentence group; };
-      text = [ "Adds: ${setting}.enable = true;" ] ++ lib.optional (changes != { }) "Brings:" ++ show changes
+      inherit setting on groups;
+      package = if !on && isThere (changes.programs or [ ]) bare then bare else ""; # its own line would be a second copy
+      text = if on then [ "${setting}.enable is already on." ] else
+        [ "Adds: ${setting}.enable = true;" ] ++ lib.optional (changes != { }) "Brings:" ++ show changes
         ++ lib.optional (!(changes ? programs) && try (isPackage bare) && !isThere installed bare)
           "It adds no program. For that: nuxos add ${bare}"
         ++ [ "More: https://wiki.nixos.org/w/index.php?search=${bare}" ];

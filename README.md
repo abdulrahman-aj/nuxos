@@ -80,7 +80,13 @@ Some things need more than the app: a service, a group or an open port. For thes
 `nuxos enable steam` has NixOS set everything up, and `nuxos disable docker` undoes it. It shows what will
 change before it asks. When you `nuxos add` something that needs this, it tells you.
 
-- **Where it's written:** each of these is one line in `/etc/nixos/apps.nix`, a file that you can also change yourself with `nuxos edit apps.nix`. The apps NuxOS comes with, such as Firefox, are lines there too.
+- **Without a question:** `nuxos add -y vlc` and `nuxos enable -y docker` show what changes and go ahead.
+  Use `-y` or `--yes` in scripts without a terminal. You may still need a password for sudo.
+- **Joining a group** takes a separate yes. `nuxos enable -y docker` leaves you out of the group and shows
+  how to join: `nuxos enable -y --join-group=docker docker`. That also works the first time. From your next
+  login, every program you run then has the group's rights, which for docker are as good as root.
+  Running the command again does nothing. `nuxos disable docker` removes the membership it added.
+- **Where it's written:** each app, setting or group membership gets its own line in `/etc/nixos/apps.nix`, a file that you can also change yourself with `nuxos edit apps.nix`. The apps NuxOS comes with, such as Firefox, are lines there too.
 - **Without installing:** `nuxos run cowsay hello` starts a program once, and `nuxos shell nodejs python3` opens a shell that has these until you type `exit`. Neither needs a password.
 - **Tab** completes the names of apps and settings, in Bash and in fish. To get fish: `nuxos enable fish`. To have it as your shell from the next login on, also add `users.defaultUserShell = pkgs.fish;` with `nuxos edit`, because the next change to the system undoes `chsh`.
 - **If something fails,** the file and your system stay as they were. If the new system got installed but couldn't be switched to, it says so.
