@@ -13,8 +13,8 @@ The name comes from Nix and Dux. NuxOS is an independent project, not affiliated
 
 You need:
 
-- **A computer** with an x86-64 processor, UEFI and 4 GB of memory. If the installer sets up NVIDIA's driver
-  ([for which cards](#nvidia-cards)), it also needs internet.
+- **A computer** with an x86-64 processor, UEFI and 4 GB of memory. It needs no internet. Only VirtualBox and
+  Parallels guests do.
 - **A disk** that isn't in a firmware RAID: at least 30 GiB to erase, or 31 GiB of unallocated space beside another
   system. The installer doesn't shrink partitions.
 - **A USB stick** of 8 GB or more, which gets erased, and a backup of what's on the computer.
@@ -193,8 +193,8 @@ In both cases, also delete the lines below if you added them for an older card. 
 `sudo nixos-rebuild boot`, shut down and change the card. If the screen stays black, put the old card
 back and do these steps first.
 
-Older NVIDIA cards run on nouveau. For a GTX 750, 9xx or 10xx, NVIDIA has a faster driver. To use it, add these lines to `/etc/nixos/personal.nix`, run
-`sudo nixos-rebuild boot` and restart:
+Older NVIDIA cards run on nouveau. For a GTX 750, 9xx or 10xx, NVIDIA has a faster driver. To use it, add
+these lines to `/etc/nixos/personal.nix`, run `sudo nixos-rebuild boot` and restart:
 
 ```nix
 services.xserver.videoDrivers = [ "nvidia" ];
