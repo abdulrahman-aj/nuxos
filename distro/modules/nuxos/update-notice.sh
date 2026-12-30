@@ -32,8 +32,8 @@ if [[ $latest != "$locked" ]]; then
     ! grep -qsxF "$latest" /var/lib/nuxos/left || exit 0 # `nuxos update` wouldn't install it either
     news=$latest title="NuxOS update available" text="To install it, run this in a terminal: nuxos update"
 else
-    # Releases come every week. A clock that no time server has set could be months ahead, so it's
-    # read only after this.
+    # A clock that no time server has set could be months ahead, so read it
+    # only after synchronisation.
     [[ $programs != now && $(timedatectl show -P NTPSynchronized) == yes ]] || exit 0
     age=$((($(date +%s) - programs) / 86400))
     ((age >= 45)) || exit 0

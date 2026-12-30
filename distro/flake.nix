@@ -50,6 +50,8 @@
               (dir + "/hardware-configuration.nix")
               (dir + "/configuration.nix")
               {
+                # The exact NuxOS to approve, even if testing has moved since the last update.
+                system.configurationRevision = nixpkgs.lib.mkDefault (self.rev or null);
                 # The installer mounts the existing ESP at /efi for the boot loader alone and puts
                 # kernels on a separate XBOOTLDR partition at /boot, so a small Windows ESP suffices.
                 boot.loader.efi.efiSysMountPoint = nixpkgs.lib.mkDefault "/efi";
@@ -87,7 +89,7 @@
         };
 
       # The suites that need a GPU, so they can't run in the Nix sandbox as checks.
-      # This is the only list of them: bench/run-suites.sh and the weekly update run all that's here.
+      # This is the only list of them: bench/run-suites.sh and the nightly update run all that's here.
       # A suite that hangs stops after 40 minutes, twice what one took on a slow CI runner.
       suites.x86_64-linux = builtins.mapAttrs (_: test: runTest {
         imports = [ test ];

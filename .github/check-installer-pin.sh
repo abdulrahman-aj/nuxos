@@ -6,7 +6,7 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 pin=$(jq -r '.nodes[.nodes.root.inputs.nuxos].locked.rev' installer/flake.lock)
 release=$(git rev-parse --verify --quiet origin/release) || {
-    echo "There is no origin/release. Run the workflow \"Weekly update\", which creates it, then \`git fetch origin\`." >&2
+    echo "There is no origin/release. Run \`git fetch origin\` and check that release exists." >&2
     exit 1
 }
 if ! git merge-base --is-ancestor "$pin" "$release" 2>/dev/null; then
@@ -14,7 +14,7 @@ if ! git merge-base --is-ancestor "$pin" "$release" 2>/dev/null; then
 installer/flake.lock pins NuxOS $pin, which the branch release (${release:0:12}) doesn't have.
 Machines installed from this ISO would go back to an older NuxOS at their first update.
 Run \`nix flake update nuxos\` in installer/, which pins the newest release. If the installer needs
-something newer, wait until the workflow "Weekly update" has published it, or start that by hand.
+something newer, wait until the maintainer approves it for release.
 END
     exit 1
 fi
