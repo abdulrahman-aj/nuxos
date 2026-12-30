@@ -151,5 +151,6 @@ in
     glycin-thumbnailer # Dux Files' thumbnails of HEIC, AVIF and JPEG XL images
     smartmontools # the full SMART report on Dux's disk page, which runs it with pkexec
     xdg-user-dirs # creates Downloads, Documents and the rest at login
+    dux-gop # the dgop command, for terminals and scripts. Dux itself has the same built in
   ];
 }
