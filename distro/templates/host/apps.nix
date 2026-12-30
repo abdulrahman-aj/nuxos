@@ -12,5 +12,6 @@
     gnome-text-editor
     gnome-calculator
     neovim
+    fastfetch # shows the hardware and the version
   ];
 }
