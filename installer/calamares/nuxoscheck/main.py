@@ -36,7 +36,7 @@ PCI, CERTIFICATES = "/sys/bus/pci/devices", "/etc/ssl/certs/ca-certificates.crt"
 MEMINFO = "/proc/meminfo"
 # MiB that must be free before an install, by nvidia_driver(): the most that one used beyond the running
 # desktop, and about 280 more for differences. Measure again after changing patch-main.sh's --cores.
-FREE_MEMORY = {"": 1750, "current": 1900, "legacy_580": 2100}
+FREE_MEMORY = {"": 1750, "nouveau": 1750, "nvidia": 1900}
 ANSWER_WITHIN = 20  # seconds for all servers together, which are asked at the same time
 
 
@@ -88,17 +88,17 @@ def check_pre(gs):
 
 
 def nvidia_driver():
-    """The driver this machine's NVIDIA cards get: "current", "legacy_580", or "" for none. PCI
-    device IDs follow the generations: Maxwell starts at 1340 and Turing at 1e00, as in the
-    driver's supported-gpus.json. A card newer than the list gets the current driver."""
+    """The driver this machine's NVIDIA cards get: "nvidia", "nouveau" if NVIDIA has only an old one
+    for them, which users can add by hand (NuxOS's README), or "" for none. PCI device IDs follow
+    the generations: Maxwell starts at 1340 and Turing at 1e00, as in the driver's
+    supported-gpus.json. A card newer than the list gets NVIDIA's driver."""
     def read(device, name):
         with open(f"{PCI}/{device}/{name}") as f:
             return f.read().strip()
     cards = [int(read(d, "device"), 16) for d in os.listdir(PCI) if read(d, "class").startswith("0x03") and read(d, "vendor") == "0x10de"]
-    if not any(i >= 0x1340 for i in cards):
-        return ""  # no card, or one that only nouveau supports
-    # With two cards, 580 still supports the newer one too, unless that is an RTX 50.
-    return "legacy_580" if any(0x1340 <= i < 0x1e00 for i in cards) else "current"
+    if any(i >= 0x1e00 for i in cards):
+        return "nvidia"
+    return "nouveau" if any(i >= 0x1340 for i in cards) else ""
 
 
 def check_memory(driver):
@@ -119,11 +119,10 @@ def check_nvidia(driver):
     """Refuse a machine that needs NVIDIA's driver while that can't be downloaded. Everything
     else is on the ISO, so no other machine needs a network. Without this the install would
     fail in nixos-install, with the disk already partitioned."""
-    if not driver:
+    if driver != "nvidia":
         return []
     # From iso.nix: the addresses of each thing to download, of which one is enough.
-    conf = libcalamares.job.configuration["nvidiaNeeds"]
-    needs = [conf["cache"], conf[driver]]
+    needs = libcalamares.job.configuration["nvidiaNeeds"]
     # curl's time limit includes looking up the name.
     asked = [[subprocess.Popen(["curl", "-sfo", "/dev/null", "--head", "--max-time", str(ANSWER_WITHIN), "--cacert", CERTIFICATES, url]) for url in urls] for urls in needs]
     silent = [urls[0].split("/")[2] for urls, curls in zip(needs, asked) if all([c.wait() for c in curls])]

@@ -49,7 +49,7 @@ ok "nothing new to publish ends the run"
 merge_pr feature 1
 start schedule
 [[ -z $LOCK ]]
-ok "a scheduled run waits until the last release is 4 days old"
+ok "a scheduled run waits until the released packages are 4 days old"
 start workflow_dispatch
 publish
 [[ $(at main) == "$(at release)" && $(at release) == "$(git -C dev rev-parse HEAD)" ]]
@@ -68,6 +68,12 @@ publish
 ok "the next run publishes the rest"
 
 newest d
+merge_pr feature 3
+KEEP_PACKAGES=true start workflow_dispatch
+publish
+[[ $(content feature) == 3 && $(content distro/flake.lock) == "$(lock c)" ]]
+ok "a run told to keep the packages publishes only main"
+
 start workflow_dispatch
 merge_pr distro/flake.lock "$(lock e)"
 before=$(at release)

@@ -1,0 +1,9 @@
+# expect -f tab.exp SHELL WORDS: in an interactive SHELL, type `nuxos WORDS`, Tab and Enter. That
+# `nuxos` is a function which only prints what it got, as <WORDS>.
+set timeout 20
+lassign $argv shell words
+set functions(bash) {nuxos() { echo "<$*>"; }}
+set functions(fish) {function nuxos; echo "<$argv>"; end}
+spawn $shell -i
+send "$functions($shell)\rnuxos $words\t\r"
+expect -re {<[a-z][^>]*>} { exit 0 } timeout { exit 124 } eof { exit 1 }

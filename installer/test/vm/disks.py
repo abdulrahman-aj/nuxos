@@ -4,8 +4,10 @@ A fixture is a sparse raw image. No root needed: filesystems are built in files 
 (not in /tmp, a tmpfs that other jobs can fill) and copied into place.
 """
 import contextlib
+import errno
 import hashlib
 import json
+import math
 import os
 import shutil
 import subprocess
@@ -57,7 +59,8 @@ KINDS = {
     "fallback-only": [(100, ESP, "ESP", "vfat", {"EFI/BOOT/BOOTX64.EFI": 400000, "limine.conf": 300}), (8 * 1024, LINUX, "other", "ext4", {})],
     # An ext4 that a crash left unfinished, with an ESP's type by mistake.
     "not-an-esp": [(1024, ESP, "data", "dirty ext4", {"file": 1000})],
-    # What an install into 31 GiB leaves if it stops before it makes filesystems...
+    # What an older installer, whose nuxos-boot had 1 GiB instead of 2, left in 31 GiB when it stopped
+    # before it made filesystems...
     "unfinished": [esp, (1024, XBOOTLDR, "nuxos-boot", None, {}), (30 * 1024, LINUX, "nuxos-root", None, {}), oem],
     # ...and an old NuxOS whose boot partition now holds someone's data, with a Linux type. Its root is
     # large enough for Calamares to offer to shrink it...
@@ -103,10 +106,23 @@ def run(*cmd, **kw):
     return subprocess.run(cmd, check=True, capture_output=True, text=True, **kw).stdout
 
 
+def next_data(f, pos):
+    """Where an open image's data goes on, from pos. Infinity if only a hole is left."""
+    try:
+        return os.lseek(f.fileno(), pos, os.SEEK_DATA)
+    except OSError as e:
+        if e.errno != errno.ENXIO:  # a filesystem that can't tell, not the end of the data
+            raise
+        return math.inf
+
+
 def table(img):
-    """The partition table's entries, or [] if the image has none."""
+    """The partition table's entries, or [] if the image is blank."""
     r = subprocess.run(["sfdisk", "--json", img], capture_output=True, text=True)
     if r.returncode:
+        with open(img, "rb") as f:
+            if next_data(f, 0) < math.inf:
+                raise OSError(f"{img} isn't blank, and its partition table can't be read: {r.stderr}")
         return []
     parts = json.loads(r.stdout)["partitiontable"].get("partitions", [])
     return [{k: v for k, v in p.items() if k != "node"} for p in parts]
@@ -161,14 +177,9 @@ def make(kind, img):
 
 def same_bytes(a, b, start, length):
     """Whether two images hold the same bytes there. Skips ranges that are holes in both."""
-    def data(f, pos):
-        try:
-            return os.lseek(f.fileno(), pos, os.SEEK_DATA)
-        except OSError:  # no data after pos
-            return start + length
     with open(a, "rb", buffering=0) as fa, open(b, "rb", buffering=0) as fb:
         pos, end = start, start + length
-        while (pos := min(data(fa, pos), data(fb, pos))) < end:
+        while (pos := min(next_data(fa, pos), next_data(fb, pos))) < end:
             n = min(4 * MIB, end - pos)
             if os.pread(fa.fileno(), n, pos) != os.pread(fb.fileno(), n, pos):
                 return False

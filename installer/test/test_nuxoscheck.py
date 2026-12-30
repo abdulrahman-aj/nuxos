@@ -136,19 +136,16 @@ def main(module_dir, cases_file):
     up, missing = f"http://127.0.0.1:{web.server_port}/", f"http://127.0.0.1:{web.server_port}/missing"
     hangs, unknown = f"http://127.0.0.1:{hanging.getsockname()[1]}/", "http://nowhere.invalid/"
     rtx, pascal, kepler, radeon, sound = ("10de", "2503", "0300"), ("10de", "1b80", "0300"), ("10de", "1004", "0300"), ("1002", "7590", "0300"), ("10de", "228e", "0403")
-    for name, gpu, (cache, current, legacy), want in [
-            ("NVIDIA, all answer", rtx, ([up], [up], [up]), None),
-            ("NVIDIA, the second address answers", rtx, ([up], [unknown, up], [up]), None),
-            ("NVIDIA, no network", rtx, ([unknown], [unknown, unknown], [unknown]), "no answer from nowhere.invalid or nowhere.invalid"),
-            ("NVIDIA, one server hangs", rtx, ([up], [hangs], [up]), "Connect to the internet"),
-            ("NVIDIA, the driver is gone", rtx, ([up], [missing], [up]), "Connect to the internet"),
-            ("NVIDIA, only the other cards' driver is gone", rtx, ([up], [up], [missing]), None),
-            ("an old NVIDIA card, its driver is gone", pascal, ([up], [up], [missing]), "Connect to the internet"),
-            ("an old NVIDIA card, only the other cards' driver is gone", pascal, ([up], [missing], [up]), None),
-            ("a card for nouveau, no network", kepler, ([unknown], [hangs], [hangs]), None),
-            ("an AMD card, no network", radeon, ([unknown], [hangs], [hangs]), None),
-            ("NVIDIA's sound function alone, no network", sound, ([unknown], [hangs], [hangs]), None)]:
-        needs = {"cache": cache, "current": current, "legacy_580": legacy}
+    for name, gpu, needs, want in [
+            ("NVIDIA, all answer", rtx, ([up], [up]), None),
+            ("NVIDIA, the second address answers", rtx, ([up], [unknown, up]), None),
+            ("NVIDIA, no network", rtx, ([unknown], [unknown, unknown]), "no answer from nowhere.invalid or nowhere.invalid"),
+            ("NVIDIA, one server hangs", rtx, ([up], [hangs]), "Connect to the internet"),
+            ("NVIDIA, the driver is gone", rtx, ([up], [missing]), "Connect to the internet"),
+            ("an old NVIDIA card, no network", pascal, ([unknown], [hangs]), None),
+            ("an older one, no network", kepler, ([unknown], [hangs]), None),
+            ("an AMD card, no network", radeon, ([unknown], [hangs]), None),
+            ("NVIDIA's sound function alone, no network", sound, ([unknown], [hangs]), None)]:
         t0 = time.monotonic()
         got = result(module_dir, {"phase": "pre", "nvidiaNeeds": needs}, GOOD, gpu, ANSWER_WITHIN=2, CERTIFICATES=__file__)  # curl wants a file, though HTTP has no certificates
         took = time.monotonic() - t0
@@ -156,12 +153,11 @@ def main(module_dir, cases_file):
         print(f"{'ok  ' if ok else 'FAIL'} {name}: {took:.1f} s, {got}")
         failed += not ok
     # Free memory at each limit, on machines that differ in nothing else.
-    needs = {"cache": [up], "current": [up], "legacy_580": [up]}
+    needs = [[up], [up]]
     for name, gpu, free, refused in [
-            ("legacy driver, just enough", pascal, 2100, False),
-            ("legacy driver, just too little", pascal, 2099, True),
-            ("current driver, just enough", rtx, 1900, False),
-            ("current driver, just too little", rtx, 1899, True),
+            ("NVIDIA's driver, just enough", rtx, 1900, False),
+            ("NVIDIA's driver, just too little", rtx, 1899, True),
+            ("an old NVIDIA card, just enough", pascal, 1750, False),
             ("no driver to download, just enough", radeon, 1750, False),
             ("no driver to download, just too little", radeon, 1749, True)]:
         got = result(module_dir, {"phase": "pre", "nvidiaNeeds": needs}, GOOD, gpu, free, CERTIFICATES=__file__)

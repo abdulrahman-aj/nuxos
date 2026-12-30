@@ -1,14 +1,11 @@
 # NVIDIA cards. A host names its driver with NixOS's own options, and the rest follows here:
-#   services.xserver.videoDrivers = [ "nvidia" ];   any card the driver supports
-#   hardware.nvidia.branch = "legacy_580";          Maxwell to Volta, such as GTX 9xx and 10xx
-#   boot.kernelPackages = pkgs.linuxPackages;       with it: NixOS's long-term kernel, because this
-#                                                   driver gets fixes for new ones late, if at all.
-#                                                   It can't follow from the branch here, which
-#                                                   NixOS checks against the kernel's drivers.
+#   services.xserver.videoDrivers = [ "nvidia" ];   Turing and newer
 #   hardware.nvidia.prime.*BusId                    laptops with two GPUs. NixOS requires the IDs,
 #                                                   but only X reads their values.
-# The installer writes these for the card it finds. Cards older than that stay on nouveau: their
-# last driver, 470, has no GBM, which Niri needs. Untested on hardware.
+# The installer writes these for the card it finds. Older cards stay on nouveau. For Maxwell to
+# Volta, users can add the driver "legacy_580" by hand (README), and what it needs is here too, but
+# no check builds it. The last driver for cards before that, 470, has no GBM, which Niri needs.
+# Untested on hardware.
 { config, lib, ... }:
 let
   cfg = config.hardware.nvidia;

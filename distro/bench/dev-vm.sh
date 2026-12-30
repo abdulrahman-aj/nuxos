@@ -29,7 +29,7 @@ keep) # what start leaves running
     exec 8>"$dir/lock"
     flock -n 8 || exit
     . "$here/vm-env.sh" "$dir" || exit 1
-    "$here/vm-gate.sh" 3 8 "$dir/driver/bin/nixos-test-driver" -o "$dir" &
+    "$here/vm-gate.sh" 3 3 "$dir/driver/bin/nixos-test-driver" -o "$dir" &
     echo $! >"$dir/pid"
     while kill -0 $! 2>/dev/null; do
         [[ $(find "$dir/used" -mmin -60) ]] || kill $!

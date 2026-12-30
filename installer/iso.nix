@@ -38,7 +38,9 @@ let
   partition = json "partition.conf" {
     # An existing (Windows) ESP is mounted at /efi and keeps only the boot loader.
     # Kernels and initrds go to the XBOOTLDR partition at /boot.
-    efi = { mountPoint = "/efi"; recommendedSize = "1GiB"; minimumSize = "32MiB"; label = "EFI"; };
+    # recommendedSize is for Erase, whose new one also has room for firmware updates (fwupd saves
+    # them there) and for a Windows installed later.
+    efi = { mountPoint = "/efi"; recommendedSize = "512MiB"; minimumSize = "32MiB"; label = "EFI"; };
     initialPartitioningChoice = "replace";
     allowManualPartitioning = false;
     # An MBR partition can't have the XBOOTLDR type. On an MBR disk only Erase is offered.
@@ -52,9 +54,11 @@ let
     availableFileSystemTypes = [ "ext4" ];
     showNotEncryptedBootMessage = false;
     # Calamares drops the whole layout if an entry lacks name or size.
+    # /boot fills up with the kernels of the ten versions that the boot menu offers, about 740 MB
+    # today, and can't grow later, because the encrypted partition comes right after it.
     partitionLayout = [
       { name = "nuxos-boot"; type = "bc13c2ff-59e6-4262-a352-b275fd6f7172";
-        filesystem = "fat32"; noEncrypt = true; mountPoint = "/boot"; size = "1G"; }
+        filesystem = "fat32"; noEncrypt = true; mountPoint = "/boot"; size = "2G"; }
       { name = "nuxos-root"; filesystem = "unknown"; mountPoint = "/"; size = "100%"; }
     ];
   };
@@ -66,15 +70,12 @@ let
   checkPre = json "nuxoscheck-pre.conf" {
     phase = "pre";
     path = checkPath;
-    # What a machine with an NVIDIA card can't get from the ISO: the driver itself, which NVIDIA
-    # serves from two addresses, and the parts of it that cache.nixos.org has. By the driver's
-    # name in nuxoscheck's nvidia_driver().
-    nvidiaNeeds = {
-      cache = [ "https://cache.nixos.org/nix-cache-info" ];
-      current = offlineHost.config.hardware.nvidia.package.src.urls;
-      # nuxosconfig gives these machines the long-term kernel, whose drivers are its own.
-      legacy_580 = offlineHost.pkgs.linuxPackages.nvidiaPackages.legacy_580.src.urls;
-    };
+    # What a machine that gets NVIDIA's driver can't get from the ISO: the parts of it that
+    # cache.nixos.org has, and the driver itself, which NVIDIA serves from two addresses.
+    nvidiaNeeds = [
+      [ "https://cache.nixos.org/nix-cache-info" ]
+      offlineHost.config.hardware.nvidia.package.src.urls
+    ];
   };
   checkPost = json "nuxoscheck-post.conf" { phase = "post"; path = checkPath; };
 
@@ -181,6 +182,9 @@ in
           # were typed with: if Next follows the choice of a layout at once, or if the user goes back
           # and chooses another. Now Next waits for the choice, and a changed layout empties the fields.
           ./calamares/keyboard-of-the-passwords.patch
+          # Without it, the wizard offers "A user-defined custom Layout". The install then fails on the
+          # console's keymap, after it has erased the disk.
+          ./calamares/no-custom-layout.patch
         ];
       });
       # nixpkgs' calamares-nixos, but wrapping the built Calamares instead of overriding it,
@@ -190,7 +194,9 @@ in
         paths = [ final.calamares ];
         nativeBuildInputs = [ final.makeWrapper ];
         postBuild = ''
+          # QT_NO_SYNTHESIZED_BOLD: as in distro/modules/nuxos/desktop.nix, whose settings pkexec drops.
           wrapProgram $out/bin/calamares \
+            --set QT_NO_SYNTHESIZED_BOLD 1 \
             --prefix XDG_DATA_DIRS : ${final.calamares-nixos-extensions}/share \
             --prefix XDG_CONFIG_DIRS : ${final.calamares-nixos-extensions}/etc \
             --add-flag --xdg-config
@@ -208,8 +214,17 @@ in
           # No "paste the install log to the web" on failure: the log holds both accounts'
           # password hashes (the users job logs its usermod -p arguments).
           substituteInPlace $out/share/calamares/branding/nixos/branding.desc \
+            --replace-fail '#5277C3' '#221F29' --replace-fail '#7EBAE4' '#CEB8FF' \
             --replace-fail 'type :    "fiche"' 'type :    "none"' \
+            --replace-fail 'windowExpanding:    normal' 'windowExpanding: noexpand' \
             --replace-fail '"''${NAME}"' NuxOS --replace-fail " NixOS" " NuxOS"
+          # The sidebar's "About" is a button, which doesn't take the sidebar's colours: black, and light
+          # grey once clicked, with a black icon.
+          # live/niri.kdl sets the window's size and its minimum. Calamares would enlarge it for a long summary,
+          # and xwayland-satellite 0.8.3 multiplies its minimum size by the screen's scale (its #579 fixes that).
+          # Both put the buttons below the edge of a small screen.
+          echo '#aboutButton { color: white; border: none; qproperty-icon: none; }
+          #mainApp { min-width: 1px; min-height: 1px; }' >$out/share/calamares/branding/nixos/stylesheet.qss
           substituteInPlace $out/share/calamares/branding/nixos/show.qml \
             --replace-fail 'text: "Nix builds' 'text: "NuxOS is based on NixOS.<br/>Nix builds'
           substituteInPlace $out/lib/calamares/modules/nixos/main.py --replace-fail '"Installing NixOS' '"Installing NuxOS' \

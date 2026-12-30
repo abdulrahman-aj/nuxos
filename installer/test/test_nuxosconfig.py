@@ -28,7 +28,7 @@ WIZARD = {
 # This machine's GPUs, as sysfs shows them: address: (vendor, device, class) and maybe "removable".
 RTX_3060, GTX_1080 = ("10de", "2503", "0300"), ("10de", "1b80", "0300")
 INTEL, AMD = ("8086", "a7a0", "0300"), ("1002", "1681", "0380")
-CURRENT, LEGACY = {"drivers": ["nvidia"]}, {"drivers": ["nvidia"], "branch": "legacy_580", "kernel": "long-term"}
+CURRENT = {"drivers": ["nvidia"]}
 INTEL_PRIME = {"nvidiaBusId": "PCI:1@0:0:0", "intelBusId": "PCI:0@0:2:0"}
 DESKTOP, LAPTOP = "3", "10"
 
@@ -42,11 +42,11 @@ MACHINES = {
     "no NVIDIA": (DESKTOP, {"0000:03:00.0": ("1002", "7590", "0300")}, {}),
     "Kepler, GTX 780": (DESKTOP, card("1004"), {}),
     "Kepler, the last ID": (DESKTOP, card("12ba"), {}),
-    "Maxwell, the first ID": (DESKTOP, card("1340"), LEGACY),
-    "Maxwell, GTX 970": (DESKTOP, card("13c2"), LEGACY),
-    "Pascal, GTX 1080": (DESKTOP, card("1b80"), LEGACY),
-    "Volta, TITAN V": (DESKTOP, card("1d81"), LEGACY),
-    "Volta, the last ID": (DESKTOP, card("1df6"), LEGACY),
+    "Maxwell, the first ID": (DESKTOP, card("1340"), {}),
+    "Maxwell, GTX 970": (DESKTOP, card("13c2"), {}),
+    "Pascal, GTX 1080": (DESKTOP, card("1b80"), {}),
+    "Volta, TITAN V": (DESKTOP, card("1d81"), {}),
+    "Volta, the last ID": (DESKTOP, card("1df6"), {}),
     "Turing, the first ID": (DESKTOP, card("1e02"), CURRENT),
     "Turing, GTX 1660 Ti": (DESKTOP, card("2182"), CURRENT),
     "Ampere, RTX 3060": (DESKTOP, card("2503"), CURRENT),
@@ -54,8 +54,7 @@ MACHINES = {
     "Blackwell, RTX 5090": (DESKTOP, card("2b85"), CURRENT),
     "newer than the driver": (DESKTOP, card("3fff"), CURRENT),
     "laptop, Intel": (LAPTOP, {"0000:00:02.0": INTEL, **card("25a2", "0302")}, {**CURRENT, "prime": INTEL_PRIME}),
-    "laptop, Intel and Pascal": (LAPTOP, {"0000:00:02.0": INTEL, **card("1c8d", "0302")},
-                                 {**LEGACY, "prime": INTEL_PRIME}),
+    "laptop, Intel and Pascal": (LAPTOP, {"0000:00:02.0": INTEL, **card("1c8d", "0302")}, {}),
     "laptop, AMD": (LAPTOP, {"10000:01:00.0": RTX_3060, "0000:65:00.0": AMD},
                     {**CURRENT, "prime": {"nvidiaBusId": "PCI:1@65536:0:0", "amdgpuBusId": "PCI:101@0:0:0"}}),
     "laptop, NVIDIA only": (LAPTOP, card("2503"), CURRENT),
@@ -63,7 +62,7 @@ MACHINES = {
     "laptop, external card": (LAPTOP, {"0000:00:02.0": INTEL, "0000:3f:00.0": (*RTX_3060, "removable")}, CURRENT),
     "desktop with an integrated GPU": (DESKTOP, {"0000:00:02.0": INTEL, **card("2503")}, CURRENT),
     "two current cards": (DESKTOP, {**card("2503"), "0000:02:00.0": RTX_3060}, CURRENT),
-    "an old and a current card": (DESKTOP, {**card("2503"), "0000:02:00.0": GTX_1080}, LEGACY),
+    "an old and a current card": (DESKTOP, {**card("2503"), "0000:02:00.0": GTX_1080}, CURRENT),
     "laptop with two NVIDIA cards": (LAPTOP, {"0000:00:02.0": INTEL, **card("2503"), "0000:02:00.0": RTX_3060}, CURRENT),
 }
 
@@ -121,6 +120,7 @@ def run_job(module_dir, host_flake, gs, machine=MACHINES["no NVIDIA"], free=900,
     check, mod = load(f"{module_dir}/../nuxoscheck"), load(module_dir)
     mod.SYS, mod.MEMINFO = sysfs(*machine[:2]), tempfile.mkstemp()[1]
     check.PCI = f"{mod.SYS}/bus/pci/devices"
+    mod.subprocess = types.SimpleNamespace(getoutput=lambda command: f"{'1a2b3c4d5e' * 4}-dirty")
     stub.globalstorage = GS({"rootMountPoint": root, "nuxosNvidiaDriver": check.nvidia_driver(), **gs})
     with open(mod.MEMINFO, "w") as f:
         f.write(f"MemTotal:       {int(memory * 2**20)} kB\nMemFree:        1000 kB\n")
@@ -131,18 +131,17 @@ def run_job(module_dir, host_flake, gs, machine=MACHINES["no NVIDIA"], free=900,
 
 def evaluate(path):
     expr = f"""
-      let c = import {path}/configuration.nix {{ pkgs.linuxPackages = "long-term"; }}; user = builtins.head (builtins.attrNames c.users.users);
+      let c = import {path}/configuration.nix {{ pkgs = {{ }}; lib.mkDefault = x: x; }}; user = builtins.head (builtins.attrNames c.users.users);
           u = c.users.users.${{user}};
       in {{ inherit user; full = u.description; host = c.networking.hostName;
            # Password attributes the file sets, other than the "!" lock marker.
            secrets = builtins.filter (a: u ? ${{a}} && u.${{a}} != "!")
              [ "password" "initialPassword" "hashedPassword" "initialHashedPassword" ];
-           tz = c.time.timeZone; locale = c.i18n.defaultLocale; formats = c.i18n.extraLocaleSettings;
+           tz = c ? time; locale = c.i18n.defaultLocale; formats = c.i18n.extraLocaleSettings;
            kb = c.services.xserver.xkb.layout; variant = c.services.xserver.xkb.variant;
            options = c.services.xserver.xkb.options;
            swap = c.swapDevices or [ ];
            nvidia = {{ ${{if c.services.xserver ? videoDrivers then "drivers" else null}} = c.services.xserver.videoDrivers; }}
-             // {{ ${{if c.boot ? kernelPackages then "kernel" else null}} = c.boot.kernelPackages; }}
              // c.hardware.nvidia or {{ }}; }}"""
     out = subprocess.run(["nix-instantiate", "--eval", "--strict", "--json", "--expr", expr],
                          check=True, capture_output=True, text=True).stdout
@@ -162,12 +161,16 @@ def main(module_dir, host_flake):
     lc = ["LC_ADDRESS", "LC_IDENTIFICATION", "LC_MEASUREMENT", "LC_MONETARY", "LC_NAME",
           "LC_NUMERIC", "LC_PAPER", "LC_TELEPHONE", "LC_TIME"]
     want = {"user": "testu", "full": FULL_NAME, "secrets": [], "host": "nux-test-pc",
-            "tz": "America/Argentina/Buenos_Aires", "locale": "de_DE.UTF-8",
+            "tz": False, "locale": "de_DE.UTF-8",
             "formats": {k: "ar_JO.UTF-8" for k in lc}, "kb": "de", "variant": "nodeadkeys", "options": ""}
     if got is None:
         values = evaluate(etc)
         for k, v in want.items():
             check(f"value {k}", values.get(k) == v, f"{values.get(k)!r} want {v!r}")
+        with open(f"{etc}/configuration.nix") as f:
+            check("the installer's revision", f.readline() == f"# Written by NuxOS's installer at {'1a2b3c4d5e' * 4}-dirty.\n")
+        zone = os.readlink(f"{etc}/../localtime")
+        check("time zone", zone == "/etc/zoneinfo/America/Argentina/Buenos_Aires", zone)
         files = sorted(os.listdir(etc))
         check("files", files == sorted(os.listdir(host_flake)) and "personal.nix" in files, files)
         for f in files:

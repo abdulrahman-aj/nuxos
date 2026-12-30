@@ -1,14 +1,8 @@
-// Relative home includes: Dux 2.1 ignores `~`. Overrides load last.
+// Yours to edit. Later lines win. First the defaults of Dux and NuxOS, which updates change:
 include "/etc/nuxos/niri/defaults.kdl"
-
-include optional=true "dms/colors.kdl"
-include optional=true "dms/layout.kdl"
-include optional=true "dms/alttab.kdl"
-include optional=true "dms/outputs.kdl"
-include optional=true "dms/cursor.kdl"
-include optional=true "dms/input.kdl"
+// What you set in Dux. Its Settings write these files, and look for these lines:
+@duxIncludes@
 include optional=true "dms/windowrules.kdl"
-include optional=true "dms/binds.kdl"
-
-include "/etc/nuxos/niri/session.kdl"
+include optional=true "dms/wpblur.kdl"
+// Your own settings:
 include optional=true "overrides.kdl"

@@ -17,7 +17,7 @@ let
   };
 in
 {
-  imports = [ "${nuxos}/modules/nuxos/desktop.nix" ];
+  imports = map (name: "${nuxos}/modules/nuxos/${name}.nix") [ "desktop" "fonts" ];
 
   # The installed system's kernel, whose modules and firmware are on the stick anyway. ZFS often
   # doesn't build for the newest one.
@@ -95,6 +95,8 @@ in
         # What an install may need: Wi-Fi (in the control center) and the keyboard's layout.
         rightWidgets = [ "systemTray" "keyboard_layout_name" "battery" "controlCenterButton" ];
       }];
+      # Without this Dux shows its dock, which here has only a second launcher button.
+      dockConfigs = [{ id = "dock"; name = "Dock"; enabled = false; }];
     };
     ".local/state/dms/session.json" = json "session.json" {
       barPinnedApps = [ "calamares" "gparted" "firefox" "Alacritty" ];

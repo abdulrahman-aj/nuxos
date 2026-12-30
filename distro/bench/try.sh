@@ -14,14 +14,18 @@ flock -n 9 || { echo "A try VM is already open."; exit 1; }
 # The gate's figure already leaves the host 3 GiB. With a person at the screen, 1 will do.
 free=$(($("$here/vm-gate.sh") + 3)) mem=4
 ((mem < free)) || mem=$((free - 1))
-need=${installer:+4} need=${need:-2} # the installer refuses a machine with less memory free
+need=${installer:+4} need=${need:-3} # the installer refuses a machine with less memory free
 ((mem >= need)) || { echo "Not enough memory: this needs $((need + 1)) GiB and $free are free. Close something and try again."; exit 1; }
 [[ $fresh ]] && rm -f "$disk" "$disk.vars"
+[[ $fresh && ! $installer ]] && rm -rf "$dir/nixos"
 
 TMPDIR=$(mktemp -d)
 trap 'rm -rf "$TMPDIR"' EXIT
 display=${DISPLAY-} opts=${QEMU_OPTS-}
 . "$here/vm-env.sh" "$dir"
+# QEMU offers the guest IPv6 even when the host has no route for it. pip, for one, then waits minutes
+# for each IPv6 address before it tries an IPv4 one.
+export QEMU_NET_OPTS=ipv6=off
 export DISPLAY=$display NIX_DISK_IMAGE=$disk TMPDIR USE_TMPDIR=1 RUST_LOG=off
 QEMU_OPTS="-vga none -device virtio-vga-gl,xres=1600,yres=900 -display gtk,gl=on,clipboard=on
     -device virtio-serial -chardev qemu-vdagent,id=vdagent,name=vdagent,clipboard=on
@@ -34,11 +38,21 @@ on and off; Ctrl+Alt+G can't take the keys back until it's off.
 Shut down from the desktop: closing the window cuts the power.
 END
 if [[ ! $installer ]]; then
-    nix build --out-link "$dir/vm" "path:$here/..#try"
+    export TRY_NIXOS=$dir/nixos TRY_NUXOS=${here%/*}
+    if [[ ! -e $TRY_NIXOS ]]; then
+        new=$(nix build --no-link --print-out-paths "path:$TRY_NUXOS#try-nixos")
+        (umask 022; cp -r --no-preserve=mode "$new" "$TRY_NIXOS") # the VM's user may be another one than the host's
+    fi
+    # The VM has this checkout in /nuxos. Here, Nix finds what the lock names in its store.
+    nix flake lock "path:$TRY_NIXOS" --override-input nuxos "path:$TRY_NUXOS"
+    sed -i "s|\"$TRY_NUXOS\"|\"/nuxos\"|" "$TRY_NIXOS/flake.lock"
+    nix build --out-link "$dir/vm" "path:$TRY_NIXOS#nixosConfigurations.nuxos.config.system.build.vm" ||
+        { echo "Your settings for the VM are in $TRY_NIXOS. make try-fresh starts over."; exit 1; }
+    echo "Restarting closes the window. The next make try keeps your apps and settings, but undoes nuxos rollback."
     echo "User: nuxos   Password: nuxos"
     # The memory is fixed in the script Nix writes.
     sed "s/-m 2048 /-m $((mem * 1024)) /; s/size=2048M/size=${mem}G/" "$dir"/vm/bin/run-*-vm >"$TMPDIR/run"
-    bash "$TMPDIR/run"
+    bash "$TMPDIR/run" -no-reboot # QEMU would start the system from before your changes again
     exit
 fi
 nix build --out-link "$dir/tools" "path:$here/..#try-tools"
