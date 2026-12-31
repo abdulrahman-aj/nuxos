@@ -10,6 +10,12 @@ sleep 0.3
 [[ $(logind LidClosed Docked PreparingForSleep) == $'b true\nb false\nb false' ]] || exit 0
 if [[ $(dms ipc call settings get lockBeforeSuspend) == true ]]; then
     dms ipc call lock lock
+    # Wait until the lock screen covers the desktop, or whoever opens the lid soon would see it.
+    for _ in {1..20}; do
+        [[ $(dms ipc call lock status) =~ \"sessionLockSecure\":\ *true ]] && break
+        sleep 0.05
+    done
 fi
-# The lid may have been opened again meanwhile.
-[[ $(logind LidClosed) == "b true" ]] && niri msg action power-off-monitors
+niri msg action power-off-monitors
+# The lid may have been opened, or a monitor found, since the first look.
+[[ $(logind LidClosed Docked) == $'b true\nb false' ]] || niri msg action power-on-monitors

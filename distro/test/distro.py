@@ -137,15 +137,15 @@ def suspend_and_resume():
 
 def lid_checks():
     """Close and open the lid while logind ignores it (distro.nix), unlocked and then locked."""
-    screen = "cat /sys/class/drm/card*-Virtual-1/dpms"
-    states = []
-    for name in ("unlocked", "locked"):
-        for closed, want in ((1, "Off"), (0, "On")):
-            machine.succeed(f"echo {closed} >/run/lid")
-            _, dpms = poll(screen, lambda o: o.strip() == want, timeout=15)
-            states.append((name, "closed" if closed else "open", dpms.strip(), locked()))
+    states = [locked()]
+    for dpms in ("Off", "On", "Off", "On"):
+        machine.succeed(f"echo {int(dpms == 'Off')} >/run/lid")
+        _, out = poll("cat /sys/class/drm/card*-Virtual-1/dpms; dms ipc call lock isLocked",
+                      lambda o: o.split() == [dpms, "true"])
+        states.append(out.split())
     record("lid: soon after a resume, closing it locks and turns the screen off, and opening it turns it on",
-           "pass" if [s[2:] for s in states] == [("Off", True), ("On", True)] * 2 else "fail", states)
+           "pass" if states == [False] + [["Off", "true"], ["On", "true"]] * 2 else "fail",
+           states)
 
 
 def set_lock_timeout(seconds):
