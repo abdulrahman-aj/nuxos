@@ -188,6 +188,12 @@ It never replaces a file of yours, and copies nothing into a folder that is a li
 
 To get a file back: `install -m644 /etc/nuxos/skel/FILE ~/FILE`, with a path from the list such as `.config/niri/dms/binds.kdl` as `FILE`. A plain `cp` makes it read-only.
 
+At login, NuxOS also links a guide to the `nuxos` commands into `~/.agents/skills/nuxos` and
+`~/.claude/skills/nuxos` for coding agents. Both point to `/etc/nuxos/skills/nuxos`, which changes
+with the system. NuxOS skips existing entries and leaves linked folders and Git checkouts at
+`.agents`, `.claude` or their `skills` folders alone. Delete either link and it stays deleted.
+OpenCode prefers the shared guide over a skill of the same name in `~/.claude/skills`.
+
 ## NVIDIA cards
 
 The installer sets up NVIDIA's driver for RTX and GTX 16xx cards, and for others of the Turing generation

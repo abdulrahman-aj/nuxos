@@ -1,8 +1,7 @@
 #!/usr/bin/env bash
-# nuxos-skel.sh SKELETON: copy each starter file into the home once, like Arch's /etc/skel but at
-# login, so that a file added by an update reaches the homes that exist. The list has the files
-# that were copied, and only those: a deleted one stays deleted, and a skipped one is offered again
-# once what stood in its way is gone. All logins of a user share one systemd, which runs this once.
+# nuxos-skel.sh SKELETON: offer starter files and links once at login, so updates reach existing
+# homes too. List only what was copied or linked: a deleted entry stays deleted, and a skipped one
+# is offered again once the way is clear. All logins of a user share one systemd, which runs this once.
 cd "$1" || exit
 list=$STATE_DIRECTORY/starter-files home=$(realpath ~)
 # Beside a config that isn't based on ours, these would undo it: Niri reads the binds after what is
@@ -27,4 +26,17 @@ find -L . -type f "${own[@]}" -printf '%P\n' | while read -r f; do
         mv -T --update=none-fail "$new" "$home/$f"; } || rm -f "$new"
     # Also what an earlier login copied but couldn't add to the list.
     if cmp -s "$f" "$home/$f"; then echo "$f" >>"$list"; fi
+done
+
+# Link the guide so it follows the installed command. Claude looks in its own folder.
+skill=${PWD%/*}/skills/nuxos
+[[ -d $skill ]] || exit 0
+for root in .agents .claude; do
+    f=$root/skills/nuxos
+    grep -qsxF "$f" "$list" && continue
+    for parent in "$home/$root" "$home/$root/skills"; do
+        [[ -L $parent || -e $parent/.git || ( -e $parent && ! -d $parent ) ]] && continue 2
+    done
+    [[ -e $home/$f || -L $home/$f ]] || { mkdir -p "$home/$root/skills" && ln -sT "$skill" "$home/$f"; }
+    if [[ $home/$f -ef $skill ]]; then echo "$f" >>"$list"; fi
 done

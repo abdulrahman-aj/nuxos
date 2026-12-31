@@ -7,6 +7,7 @@ let
   lines = name: names: pkgs.writeText "nuxos-${name}" (lib.concatLines names);
 in
 {
+  environment.etc."nuxos/skills/nuxos".source = ./skills/nuxos;
   environment.systemPackages = [
     (pkgs.writeShellApplication {
       name = "nuxos";
