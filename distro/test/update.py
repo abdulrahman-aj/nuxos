@@ -184,6 +184,27 @@ with subtest("Nothing to update, and the programs are old, by a clock that a tim
     status, out = update()
     assert status == 0 and "no program updates for 50 days" in out[1] and len(out) == 3, out
 
+with subtest("The switch restarts Wi-Fi before the Flatpak update"):
+    # The repository is reachable at this address only while the Wi-Fi connection is up.
+    write("/tmp/ap.conf", "interface=wlan0\nssid=test\nchannel=6")
+    machine.succeed("systemd-run --unit=ap hostapd /tmp/ap.conf", "systemd-run --unit=repo darkhttpd /srv/flatpaks",
+                    "nmcli con add type wifi ifname wlan1 con-name test ssid test ipv4.method manual ipv4.addresses 192.0.2.1/24 "
+                    "ipv4.gateway 192.0.2.254 ipv4.dns 192.0.2.1 ipv6.method disabled")
+    machine.wait_until_succeeds("curl -fsS http://192.0.2.1/summary >/dev/null", timeout=60)
+    # A container bridge can keep NetworkManager "connected (local only)" while Wi-Fi is down.
+    machine.succeed("systemd-run --unit=dns dnsmasq -k -R --bind-interfaces -a 192.0.2.1 -A /repo.test/192.0.2.1",
+                    "ip link add br0 type bridge; ip link add dummy0 type dummy; ip link set dummy0 master br0 up",
+                    "ip address add 172.17.0.1/16 dev br0; ip link set br0 up",
+                    "flatpak remote-modify --system --url=http://repo.test test",
+                    "echo wpa_supplicant.service >/run/nixos/restart-list")
+    publish("base")
+    publish_app()
+    status, out = update()
+    assert status == 0, out
+    assert apps_current() == [True, True], apps_current()
+    machine.succeed("flatpak remote-modify --system --url=file:///srv/flatpaks test", "nmcli con delete test",
+                    "systemctl stop ap repo dns", "ip link del dummy0; ip link del br0")
+
 with subtest("An update, from a directory with a flake of its own"):
     publish("next")
     publish_app()
