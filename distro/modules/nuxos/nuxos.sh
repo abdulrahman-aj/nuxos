@@ -529,9 +529,17 @@ rollback_system() {
     results+=("Your own settings in /etc/nixos, Flatpak apps and firmware stay as they are.")
 }
 
+# With a local bridge, nm-online can report success even while Wi-Fi is down.
+network_ready() {
+    [[ $(ip -4 route show default) || $(ip -6 route show default) ]] &&
+        grep -qs '^nameserver[[:space:]]' /etc/resolv.conf
+}
+
 update_flatpaks() {
     command -v flatpak >/dev/null || return 0 # a host may turn Flatpak off
-    local ok=true
+    local ok=true deadline=$((SECONDS + 30))
+    # Switching can restart wpa_supplicant. Wait only for a connection we had before.
+    while $was_online && ((SECONDS < deadline)) && ! network_ready; do sleep 1; done
     try_flatpaks --system || ok=false
     [[ -z ${SUDO_USER-} ]] || try_flatpaks --user sudo -u "$SUDO_USER" || ok=false
     if $ok; then results+=("Flatpak apps: up to date."); else fail "Flatpak apps: not all updated. The error is above."; fi
@@ -590,6 +598,8 @@ if [[ $1 != update ]]; then
     printf '%s\n' '' "${results[@]}"
     exit "$status"
 fi
+was_online=false
+network_ready && was_online=true
 update_system
 exec {running}>&- # or a helper that Flatpak leaves behind would keep the lock
 update_flatpaks

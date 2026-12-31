@@ -47,13 +47,18 @@
       boot.loader.external = { enable = true; installHook = pkgs.writeShellScript "boot-loader" "[ ! -e /var/boot-full ] && echo $1 >/var/boot-default"; };
       boot.loader.systemd-boot.configurationLimit = 10;
       virtualisation.writableStoreUseTmpfs = false; # systems built here must survive a restart
+      # One simulated radio for the access point, the other for NetworkManager.
+      boot.kernelModules = [ "mac80211_hwsim" ];
+      networking.wireless.enable = lib.mkOverride 0 true; # off in VMs
+      networking.networkmanager.enable = true;
+      networking.networkmanager.unmanaged = [ "interface-name:wlan0" "type:ethernet" ];
       services.flatpak.enable = true;
       services.fwupd.daemonSettings.TestDevices = true; # a webcam with firmware 1.2.2, and 1.2.4 for it
       xdg.portal = { enable = true; extraPortals = [ pkgs.xdg-desktop-portal-gtk ]; config.common.default = "*"; };
       users.users.tester = { isNormalUser = true; password = "nuxos-test"; extraGroups = [ "wheel" ]; };
       # Every sudo asks again, so a second one shows up as a second question.
       security.sudo.extraConfig = "Defaults timestamp_timeout=0";
-      environment.systemPackages = with pkgs; [ expect git jq nixfmt ntp fish ]; # fish without programs.fish, as Home Manager installs it
+      environment.systemPackages = with pkgs; [ expect git jq nixfmt ntp hostapd darkhttpd dnsmasq fish ]; # fish without programs.fish, as Home Manager installs it
       environment.etc."nuxos-test/update.exp".source = ./guest/update.exp;
       environment.etc."nuxos-test/tab.exp".source = ./guest/tab.exp;
       # An editor that waits for /tmp/edits, and saves the next line of that as a new file, as some do. It
