@@ -135,6 +135,19 @@ def suspend_and_resume():
     machine.wait_until_succeeds("journalctl -b -k -o cat | grep -x 'PM: suspend exit'", timeout=300)
 
 
+def lid_checks():
+    """Close and open the lid while logind ignores it (distro.nix), unlocked and then locked."""
+    states = [locked()]
+    for dpms in ("Off", "On", "Off", "On"):
+        machine.succeed(f"echo {int(dpms == 'Off')} >/run/lid")
+        _, out = poll("cat /sys/class/drm/card*-Virtual-1/dpms; dms ipc call lock isLocked",
+                      lambda o: o.split() == [dpms, "true"])
+        states.append(out.split())
+    record("lid: soon after a resume, closing it locks and turns the screen off, and opening it turns it on",
+           "pass" if states == [False] + [["Off", "true"], ["On", "true"]] * 2 else "fail",
+           states)
+
+
 def set_lock_timeout(seconds):
     """Returns once Dux has written it to its settings file, some time after it answers, or can't."""
     user(f"dms ipc call settings set acLockTimeout {seconds}")
@@ -166,6 +179,9 @@ def lock_checks():
            "pass" if (idle, asleep, after) == (False, True, True) else "fail",
            f"locked: idle={idle} going to sleep={asleep} resumed={after}")
     if after:
+        unlock()
+    lid_checks()
+    if locked():
         unlock()
 
     # The change goes through Dux, as from its Settings window, and must outlive the shell.

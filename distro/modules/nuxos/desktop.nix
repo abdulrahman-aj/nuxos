@@ -5,12 +5,13 @@ let
   # Dux's own Niri config and stock binds, from the dux-shell source nixpkgs builds, so
   # they always match the installed shell (`dms setup` deploys the same embedded files).
   dux = "${pkgs.dux-shell.src}/core/internal/config/embedded";
+  session = pkgs.replaceVars ./niri/session.kdl { lidClose = ./niri/lid-close.sh; };
   # What stays out of the home, so that updates change it: Dux's niri.kdl and NuxOS's own part, in
   # its own file because a section can't be twice in one. If Niri rejects it, the build fails;
   # at login, Niri would ignore the user's whole config.
   niriDefaults = pkgs.runCommand "nuxos-niri-defaults.kdl" { } ''
     sed '/^include .*"dms\//d' ${dux}/niri.kdl > $out
-    echo 'include "${./niri/session.kdl}"' >> $out
+    echo 'include "${session}"' >> $out
     ${lib.getExe pkgs.niri} validate -c $out
   '';
   # The user's config.kdl, a starter file. The includes of the files that Dux writes are here, as

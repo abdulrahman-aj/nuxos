@@ -17,3 +17,8 @@ window-rule {
     match app-id=r#"^dev\.duxlabs\.files\.chooser$"#
     open-floating true
 }
+
+switch-events {
+    lid-close { spawn "bash" "@lidClose@"; }
+    lid-open { spawn "niri" "msg" "action" "power-on-monitors"; }
+}
