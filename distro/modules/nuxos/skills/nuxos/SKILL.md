@@ -1,9 +1,11 @@
 ---
 name: nuxos
-description: Manage this NuxOS computer itself. Install, remove or try apps, set up system services, update or roll back the OS, change system settings or edit Niri shortcuts. Exclude project dependencies, project flakes and development shells.
+description: Manage this NuxOS computer itself. Install, remove or try apps, set up system services, update or roll back the OS, change system settings or edit Niri shortcuts. Exclude project dependencies, project flakes, dev shells and Compose services.
 ---
 
-For the computer itself, prefer `nuxos` over `nix-env`, `nix profile` or `nixos-rebuild`. Keep project dependencies in the project. Check local usage with `nuxos --help` (stderr, exit 2).
+For project work, use the project's tools or dev shell, even for a missing command such as Compose. Skip `nuxos` entirely.
+
+For the computer itself, prefer `nuxos` over `nix-env`, `nix profile` or `nixos-rebuild`. Check local usage with `nuxos --help` (stderr, exit 2).
 
 - Install with `nuxos add NAME`, undo with `nuxos remove NAME`. For integrated setup such as Docker or Steam use `nuxos enable NAME` and `nuxos disable NAME`. Both pairs manage `/etc/nixos/apps.nix`.
 - Try once with `nuxos run NAME [ARGS...]` or use `nuxos shell NAME...` temporarily.
