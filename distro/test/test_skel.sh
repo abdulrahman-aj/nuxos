@@ -113,4 +113,37 @@ ship .config/dms/config.d/new.json new
 login
 has .config/niri/dms/new.kdl .config/dms/config.d/new.json
 hasnt .bash_profile "$binds"
+
+# The guide arrives in an update. One link was already in place when a login was interrupted.
+skill=$tmp/skills/nuxos shared=.agents/skills/nuxos claude=.claude/skills/nuxos
+[[ ! -L $root/$shared && ! -L $root/$claude ]] || fail "linked a missing guide"
+mkdir -p "$skill" "$root/.git" "$root/.claude/skills"
+ln -s "$skill" "$root/$claude"
+login
+for f in "$shared" "$claude"; do [[ $root/$f -ef $skill ]] || fail "wrong guide at $f"; done
+rm "$root/$shared" "$root/$claude"
+login
+hasnt "$shared" "$claude"
+
+new_home personal
+put "$claude/SKILL.md" mine
+login
+[[ $root/$shared -ef $skill ]] || fail "a personal Claude skill blocked the shared guide"
+[[ $(<"$root/$claude/SKILL.md") == mine ]] || fail "replaced a personal skill"
+
+new_home managed
+mkdir -p "$root/dotfiles" "$root/.claude"
+ln -s "$root/dotfiles" "$root/.agents"
+ln -s "$root/dotfiles" "$root/.claude/skills"
+login
+[[ ! $(ls -A "$root/dotfiles") ]] || fail "linked into dotfiles"
+rm "$root/.agents" "$root/.claude/skills"
+mkdir -p "$root/.agents/skills/.git" "$root/.claude/.git"
+login
+hasnt "$shared" "$claude"
+rm -r "$root/.agents/skills/.git" "$root/.claude/.git"
+ln -s /nonexistent "$root/$shared"
+login
+[[ $(readlink "$root/$shared") == /nonexistent ]] || fail "replaced a broken skill link"
+[[ $root/$claude -ef $skill ]] || fail "skipped guide never offered again"
 echo ok
